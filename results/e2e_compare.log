@@ -1,0 +1,29 @@
+Tessera-440K · RTL vs Python golden 对拍
+
+prompt = 'tessera!'  tokens=[116, 101, 115, 115, 101, 114, 97, 33]
+golden 步数 = 8（argmax = [33, 33, 33, 33, 33, 33, 33, 33]）
+
+[对拍 1] prefill 末位 logits：512/512 相等
+         argmax：golden=33  rtl=33  一致
+
+[对拍 2] 逐步 logits（rtl_logits_all.txt 共 8 步）
+  step 0: 512/512 相等, argmax golden=33 rtl=33 OK
+  step 1: 512/512 相等, argmax golden=33 rtl=33 OK
+  step 2: 512/512 相等, argmax golden=33 rtl=33 OK
+  step 3: 512/512 相等, argmax golden=33 rtl=33 OK
+  step 4: 512/512 相等, argmax golden=33 rtl=33 OK
+  step 5: 512/512 相等, argmax golden=33 rtl=33 OK
+  step 6: 512/512 相等, argmax golden=33 rtl=33 OK
+  step 7: 512/512 相等, argmax golden=33 rtl=33 OK
+  RTL 输出 token 序列 = [33, 33, 33, 33, 33, 33, 33, 33]
+  golden argmax 序列  = [33, 33, 33, 33, 33, 33, 33, 33]
+
+结论：[PASS] 512/512 logits 完全相等
+
+附：softmax 整行 128 lane 与 Python 只算 j≤pos 的等价性
+  调度器在每个 query 行把分数重写成 s-m+100（行内 max 恒为 100，
+  softmax 的 d=m-s 不变），未用 lane 填 77 → d=100-77=23 →
+  EXP_LUT[23]=0；对 d≤22 的 lane 逐位一致，d>54 的 lane 被 sat8 饱和后
+  d'≥227 仍 clamp 到 31 → e=0。实测 8 步全部 512/512 逐值相等，
+  说明该映射与 Python 的"只对有效 lane 求和"完全等价。
+  （注意 p 也做 sat8：单元素行 e*R 会得到 128，CONTRACT §2.7 要求落回 127。）

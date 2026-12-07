@@ -1,0 +1,402 @@
+{
+ "total": 393728,
+ "lines": 229888,
+ "wmem_words": 28736,
+ "packing": "int4 低半字节在前，每字节 2 个；64 位字 = 16 个权重；尾部 512 字节为 int8 γ",
+ "offset_unit": "16 权重（wmem 64 位字地址）",
+ "table_unit": "行（每行一组 MUL/SH，MUL∈[64,127] Q7，SH∈[0,15]）",
+ "seed": 20261207,
+ "layout": [
+  {
+   "name": "emb",
+   "offset": 0,
+   "offset_hex": "0x00000",
+   "elem_off": 0,
+   "words": 4096,
+   "rows": 512,
+   "cols": 128,
+   "size": 65536,
+   "file": "emb.mem"
+  },
+  {
+   "name": "L0.wq",
+   "offset": 4096,
+   "offset_hex": "0x10000",
+   "elem_off": 65536,
+   "words": 1024,
+   "rows": 128,
+   "cols": 128,
+   "size": 16384,
+   "file": "L0_wq.mem"
+  },
+  {
+   "name": "L0.wk",
+   "offset": 5120,
+   "offset_hex": "0x12000",
+   "elem_off": 81920,
+   "words": 256,
+   "rows": 32,
+   "cols": 128,
+   "size": 4096,
+   "file": "L0_wk.mem"
+  },
+  {
+   "name": "L0.wv",
+   "offset": 5376,
+   "offset_hex": "0x12800",
+   "elem_off": 86016,
+   "words": 256,
+   "rows": 32,
+   "cols": 128,
+   "size": 4096,
+   "file": "L0_wv.mem"
+  },
+  {
+   "name": "L0.wo",
+   "offset": 5632,
+   "offset_hex": "0x13000",
+   "elem_off": 90112,
+   "words": 1024,
+   "rows": 128,
+   "cols": 128,
+   "size": 16384,
+   "file": "L0_wo.mem"
+  },
+  {
+   "name": "L0.gate",
+   "offset": 6656,
+   "offset_hex": "0x15000",
+   "elem_off": 106496,
+   "words": 2560,
+   "rows": 320,
+   "cols": 128,
+   "size": 40960,
+   "file": "L0_gate.mem"
+  },
+  {
+   "name": "L0.up",
+   "offset": 9216,
+   "offset_hex": "0x1A000",
+   "elem_off": 147456,
+   "words": 2560,
+   "rows": 320,
+   "cols": 128,
+   "size": 40960,
+   "file": "L0_up.mem"
+  },
+  {
+   "name": "L0.down",
+   "offset": 11776,
+   "offset_hex": "0x1F000",
+   "elem_off": 188416,
+   "words": 2560,
+   "rows": 128,
+   "cols": 320,
+   "size": 40960,
+   "file": "L0_down.mem"
+  },
+  {
+   "name": "L1.wq",
+   "offset": 14336,
+   "offset_hex": "0x24000",
+   "elem_off": 229376,
+   "words": 1024,
+   "rows": 128,
+   "cols": 128,
+   "size": 16384,
+   "file": "L1_wq.mem"
+  },
+  {
+   "name": "L1.wk",
+   "offset": 15360,
+   "offset_hex": "0x26000",
+   "elem_off": 245760,
+   "words": 256,
+   "rows": 32,
+   "cols": 128,
+   "size": 4096,
+   "file": "L1_wk.mem"
+  },
+  {
+   "name": "L1.wv",
+   "offset": 15616,
+   "offset_hex": "0x26800",
+   "elem_off": 249856,
+   "words": 256,
+   "rows": 32,
+   "cols": 128,
+   "size": 4096,
+   "file": "L1_wv.mem"
+  },
+  {
+   "name": "L1.wo",
+   "offset": 15872,
+   "offset_hex": "0x27000",
+   "elem_off": 253952,
+   "words": 1024,
+   "rows": 128,
+   "cols": 128,
+   "size": 16384,
+   "file": "L1_wo.mem"
+  },
+  {
+   "name": "L1.gate",
+   "offset": 16896,
+   "offset_hex": "0x29000",
+   "elem_off": 270336,
+   "words": 2560,
+   "rows": 320,
+   "cols": 128,
+   "size": 40960,
+   "file": "L1_gate.mem"
+  },
+  {
+   "name": "L1.up",
+   "offset": 19456,
+   "offset_hex": "0x2E000",
+   "elem_off": 311296,
+   "words": 2560,
+   "rows": 320,
+   "cols": 128,
+   "size": 40960,
+   "file": "L1_up.mem"
+  },
+  {
+   "name": "L1.down",
+   "offset": 22016,
+   "offset_hex": "0x33000",
+   "elem_off": 352256,
+   "words": 2560,
+   "rows": 128,
+   "cols": 320,
+   "size": 40960,
+   "file": "L1_down.mem"
+  },
+  {
+   "name": "L0.g1",
+   "offset": 24576,
+   "offset_hex": "0x38000",
+   "elem_off": 393216,
+   "words": 8,
+   "rows": 1,
+   "cols": 128,
+   "size": 128,
+   "file": "L0_g1.mem"
+  },
+  {
+   "name": "L0.g2",
+   "offset": 24584,
+   "offset_hex": "0x38080",
+   "elem_off": 393344,
+   "words": 8,
+   "rows": 1,
+   "cols": 128,
+   "size": 128,
+   "file": "L0_g2.mem"
+  },
+  {
+   "name": "L1.g1",
+   "offset": 24592,
+   "offset_hex": "0x38100",
+   "elem_off": 393472,
+   "words": 8,
+   "rows": 1,
+   "cols": 128,
+   "size": 128,
+   "file": "L1_g1.mem"
+  },
+  {
+   "name": "L1.g2",
+   "offset": 24600,
+   "offset_hex": "0x38180",
+   "elem_off": 393600,
+   "words": 8,
+   "rows": 1,
+   "cols": 128,
+   "size": 128,
+   "file": "L1_g2.mem"
+  }
+ ],
+ "per_row": {
+  "L0.wq": {
+   "mul": "mul_L0_wq.mem",
+   "sh": "sh_L0_wq.mem",
+   "rows": 128,
+   "base": 0
+  },
+  "L0.wk": {
+   "mul": "mul_L0_wk.mem",
+   "sh": "sh_L0_wk.mem",
+   "rows": 32,
+   "base": 128
+  },
+  "L0.wv": {
+   "mul": "mul_L0_wv.mem",
+   "sh": "sh_L0_wv.mem",
+   "rows": 32,
+   "base": 160
+  },
+  "L0.wo": {
+   "mul": "mul_L0_wo.mem",
+   "sh": "sh_L0_wo.mem",
+   "rows": 128,
+   "base": 192
+  },
+  "L0.gate": {
+   "mul": "mul_L0_gate.mem",
+   "sh": "sh_L0_gate.mem",
+   "rows": 320,
+   "base": 320
+  },
+  "L0.up": {
+   "mul": "mul_L0_up.mem",
+   "sh": "sh_L0_up.mem",
+   "rows": 320,
+   "base": 640
+  },
+  "L0.down": {
+   "mul": "mul_L0_down.mem",
+   "sh": "sh_L0_down.mem",
+   "rows": 128,
+   "base": 960
+  },
+  "L1.wq": {
+   "mul": "mul_L1_wq.mem",
+   "sh": "sh_L1_wq.mem",
+   "rows": 128,
+   "base": 1088
+  },
+  "L1.wk": {
+   "mul": "mul_L1_wk.mem",
+   "sh": "sh_L1_wk.mem",
+   "rows": 32,
+   "base": 1216
+  },
+  "L1.wv": {
+   "mul": "mul_L1_wv.mem",
+   "sh": "sh_L1_wv.mem",
+   "rows": 32,
+   "base": 1248
+  },
+  "L1.wo": {
+   "mul": "mul_L1_wo.mem",
+   "sh": "sh_L1_wo.mem",
+   "rows": 128,
+   "base": 1280
+  },
+  "L1.gate": {
+   "mul": "mul_L1_gate.mem",
+   "sh": "sh_L1_gate.mem",
+   "rows": 320,
+   "base": 1408
+  },
+  "L1.up": {
+   "mul": "mul_L1_up.mem",
+   "sh": "sh_L1_up.mem",
+   "rows": 320,
+   "base": 1728
+  },
+  "L1.down": {
+   "mul": "mul_L1_down.mem",
+   "sh": "sh_L1_down.mem",
+   "rows": 128,
+   "base": 2048
+  },
+  "lm": {
+   "mul": "mul_lm.mem",
+   "sh": "sh_lm.mem",
+   "rows": 512,
+   "base": 2176
+  }
+ },
+ "table_total": 2688,
+ "sh": {
+  "SH_WQ_L0": 2,
+  "SH_WK_L0": 1,
+  "SH_WV_L0": 1,
+  "SH_WO_L0": 5,
+  "SH_GATE_L0": 1,
+  "SH_UP_L0": 1,
+  "SH_DOWN_L0": 3,
+  "SH_WQ_L1": 1,
+  "SH_WK_L1": 1,
+  "SH_WV_L1": 1,
+  "SH_WO_L1": 4,
+  "SH_GATE_L1": 1,
+  "SH_UP_L1": 1,
+  "SH_DOWN_L1": 2,
+  "SH_AV_L0": 7,
+  "SH_AV_L1": 7,
+  "SH_ADD_L0": 5,
+  "SH_ADD_L1": 5
+ },
+ "scales": {
+  "emb": 0.0006569709525828984,
+  "L0.wq": 0.010856513137511377,
+  "L0.wk": 0.010205129140695157,
+  "L0.wv": 0.010591755193748362,
+  "L0.wo": 0.01263283623093971,
+  "L0.gate": 0.013000004436742449,
+  "L0.up": 0.013219939744179897,
+  "L0.down": 0.01257815785797541,
+  "L1.wq": 0.011477348048562087,
+  "L1.wk": 0.011781332119281606,
+  "L1.wv": 0.010215125667106967,
+  "L1.wo": 0.01137745568948305,
+  "L1.gate": 0.013789214935905994,
+  "L1.up": 0.012283702497376031,
+  "L1.down": 0.011434407290910081,
+  "L0.g1": 1.0,
+  "L0.g2": 1.0,
+  "L1.g1": 1.0,
+  "L1.g2": 1.0
+ },
+ "luts": {
+  "exp_lut": {
+   "file": "exp_lut.mem",
+   "len": 33,
+   "q": "8bit",
+   "one": 128,
+   "step": 4.0,
+   "prob_sh": 23
+  },
+  "silu_lut": {
+   "file": "silu_lut.mem",
+   "len": 256,
+   "q": "int8"
+  },
+  "rope_cos": {
+   "file": "rope_cos.mem",
+   "len": 1024,
+   "q": "Q15",
+   "shape": [
+    128,
+    8
+   ]
+  },
+  "rope_sin": {
+   "file": "rope_sin.mem",
+   "len": 1024,
+   "q": "Q15",
+   "shape": [
+    128,
+    8
+   ]
+  }
+ },
+ "notes": [
+  "w.mem 的行单位 = 1 字节。权重区每字节装 2 个 int4（低半字节在前，即 w[2i] 在 bits[3:0]、w[2i+1] 在 bits[7:4]）；一个 64 位字 = 16 个权重。",
+  "尾部 512 字节是 4 个 γ 的 int8 原值（γ=127 超出 int4 值域，不能打包）；因此 w.mem = 196,608 + 512 = 197,120 行（24,640 个 64 位字），比“纯 int4 的 196,864 行”多 512 字节，这是把 γ 留在 int8 的必然代价。",
+  "params.json 的 offset 单位 = 16 权重字（wmem 64 位字地址）；elem_off 是解包后的元素下标（393,728 个），供 ref_int.from_mem 回读切片。",
+  "L1 块起始按 0x38000 而非 CONTRACT 写的 0x36000：L0.down 占到 0x2E000+0xA000=0x38000，若用 0x36000 会与 L0.down 重叠 8192 元素且总长只有 385,536≠393,728。本布局紧密打包，终点 0x60200 = 393,728（打包后 196,608 字节）。",
+  "SH_ADD 由 quantize.RMS_TARGET 决定（int4 权重下残差 rms 自动变小，见results/python_selftest.log 备注 1/2）；quantize.RMS_TARGET=None 可退回纯公式。",
+  "EXP_LUT[d] = round(128*exp(-d/4))，d=0..32；统一 8 位（128 = 1.0），DSP/ROM 按 8 位字节存，d>32 记 0（softmax 里 d 先 clamp 到 31）。",
+  "softmax 的 p = sat8((e*R)>>23)，R = floor(2^30/S)；p 上限自然是 128→sat8 127",
+  "（AV 增益已由 SH_AV 吸收）。",
+  "SILU_LUT[g+128] = sat8(round(silu(g)))，用 g 的整数单位（silu(127)≈127）。",
+  "γ 初值 127（Q7≈1.0）；末层 norm 复用 L1.g2（CONTRACT 未定义独立末层 γ）。",
+  "GQA：q 头 h 使用 kv 头 h//4（每 kv 头服务 4 个连续 q 头）。",
+  "RoPE：头内相邻维成对 (2i, 2i+1)，表索引 pos*8+i。",
+  "prompt.mem 由 gen_vectors.py 生成（8 个字节级 token）。"
+ ]
+}

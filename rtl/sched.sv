@@ -1,0 +1,932 @@
+`timescale 1ns/1ps
+// ============================================================================
+//  sched.sv —— Tessera-440K 整模型调度器（单时钟 50 MHz）
+//
+//  一个 token（或一段 prefill token）的前向 = 下面这条固定流水，prefill 与
+//  decode 共用同一段代码，只有 nt（1..128）与 pos0 不同：
+//
+//    ① norm_pow2(X, γ=L{l}.g1)                    → X
+//    ② gemm X·Wq  → Q       (N=128,K=128,SH_WQ)
+//    ③ gemm X·Wk  → KVK     (N=32 ,K=128,SH_WK, ystride=4)
+//    ④ gemm X·Wv  → KVV     (N=32 ,K=128,SH_WV, ystride=4)
+//    ⑤ rope(Q, KVK, pos=pos0)                     就地旋转
+//    ⑥ 逐头 h=0..7：
+//         a) 分数 s[i][j]=(Q[i][h]·KVK[j][h/4])>>2  → P。行内 j>pos 的 lane 填
+//            m-23，使 d=m-s≥23 → EXP_LUT[d]=0，与 Python 只对 j≤pos 求和等价。
+//         b) softmax_row(rows=nt, stride=16)         → P
+//         c) AV：acc[i][d]=Σ_j p[i][j]·KVV[j][h/4][d] → 写回 Q 的 h 段（SH_AV）
+//    ⑦ gemm Q·Wo → 暂存；残差 X += rs(·,SH_ADD)
+//    ⑧ norm_pow2(X, γ=L{l}.g2) → X
+//    ⑨ gemm X·gate → H，X·up → G
+//    ⑩ 逐字节 H = sat8(rs(SILU_LUT[H+128]·G, 7))
+//    ⑪ gemm H·down → 暂存；残差 X += rs(·,SH_ADD)
+//    ⑫ 两层后：末位 token 再做一次 norm(γ=L1.g2，CONTRACT §1 的"末层 Norm")，
+//       然后 LM Head：logits[n]=X_last·emb[n] → argmax（并列取最小下标）
+//
+//  内存映射（amem，64 位字，共 7,680 字；X/Q/H/G 按 NP_MAX=32 分配，KV/P 按 TMAX=128）：
+//    X    0..511      (32 token × 16 字)     Q   512..1023    (32 token × 16 字)
+//    KVK  1024..2047  (2 层 × 128 × 4 字)    KVV 2048..3071  (2 层 × 128 × 4 字)
+//    P    3072..5119  (128 位置 × 16 字)     H   5120..6399  (32 token × 40 字)
+//    G    6400..7679  (32 token × 40 字)
+//  每 token 的 X/Q 占 16 字（128 字节），H/G 占 40 字（320 字节），KV 占 4 字。
+//  只有 KV 与 P 按"绝对位置"寻址；X/Q/H/G 是当前 token 块的暂存区，按块内
+//  下标 0..7 寻址（prefill 时块内下标 = pos0..pos0+nt-1 且 pos0=0，decode 时
+//  块里只有 1 个 token）——否则 pos0≥8 会顶穿到 KV/P 区。
+//
+//  地址口宽度：gemm_row/norm_pow2/softmax_row/rope 的 amem 地址口是 14 位
+//  （≤16383 字）。本布局最大地址 7679，仍在范围内。
+//
+//  RoPE LUT 适配：既有 rope.sv 的 caddr = pos*16 + j，而 mem/rope_cos.mem 是
+//  1024 个 int16 = 256 字（word[pos*2+w] 装 4 个 int16）。这里做一次地址映射
+//  rom_addr = pos*2 + j[0]（pos = caddr[11:4]），不改已通过自检的 rope.sv。
+// ============================================================================
+`include "tess_pkg.svh"
+`include "params.svh"
+
+module sched (
+  input  logic        clk,
+  input  logic        rst_n,
+  input  logic        start,          // 单拍启动
+  input  logic [6:0]  n_prompt,       // prefill token 数（1..76）
+  input  logic [7:0]  n_gen,          // 总共生成 token 数（含 prefill 末位的 argmax）
+
+  output logic        busy,
+  output logic        done,
+  output logic [8:0]  token_out,      // argmax 结果（0..511）
+  output logic        token_valid,    // 单拍
+
+  // ---- wmem（权重 ROM，64 位字，24,640 字；每字 16 个 int4）----
+  output logic [15:0] waddr,
+  input  logic [63:0] wdata,
+  // ---- amem（激活，64 位字，4,992 字）----
+  output logic [14:0] araddr,
+  input  logic [63:0] ardata,
+  output logic [14:0] wraddr,
+  output logic [63:0] wrdata,
+  output logic [7:0]  wrsel,
+  output logic        wr_en,
+  // ---- RoPE LUT（256 字 × 4 个 int16）----
+  output logic [7:0]  caddr,
+  input  logic [63:0] cdata,
+  output logic [7:0]  saddr,
+  input  logic [63:0] sdata,
+  // ---- SILU LUT（32 字 × 8 个 int8）----
+  output logic [4:0]  silu_addr,
+  input  logic [63:0] silu_data,
+  // ---- prompt ROM（9 位 token）----
+  output logic [6:0]  paddr,
+  input  logic [8:0]  pdata,
+  // ---- logits 对拍口（512 × int32，仿真采数用；顶层可不接）----
+  output logic        lg_we,
+  output logic [8:0]  lg_addr,
+  output logic signed [31:0] lg_data,
+  // ---- 性能计数 ----
+  output logic [31:0] perf_cycle,
+  output logic [31:0] perf_wbytes,
+  output logic [31:0] perf_macs
+);
+  // ============================================================ 常量
+  // amem 分区（字，64 位）。X/Q/H/G 按 NP_MAX 个 token 分配（prefill 上限），
+  // KV/P 按 TMAX。int4 腾出 ROM 后 NP_MAX 从 8 提到 32。
+  localparam int NPM = 32;                  // 一次 prefill 的 token 上限
+  localparam logic [14:0] XB   = 15'd0;                              // X
+  localparam logic [14:0] QB   = 15'd0 + NPM * 16;                   // Q
+  localparam logic [14:0] KKB  = QB  + NPM * 16;                     // KVK
+  localparam logic [14:0] KVB  = KKB + 2 * TMAX * 4;                 // KVV
+  localparam logic [14:0] PB   = KVB + 2 * TMAX * 4;                 // P
+  localparam logic [14:0] HB   = PB  + TMAX * 16;                    // H
+  localparam logic [14:0] GB   = HB  + NPM * 40;                     // G
+  localparam logic [14:0] AMAX = GB  + NPM * 40;                     // 区内总字数
+
+  // 权重基址一律用 AN_*（16 权重/字的 wmem 字地址）。int4 之后一个字装
+  // 16 个权重，所以"每 8 权重的字地址"这种旧口径不再存在。
+  localparam logic [15:0] AEW  = AN_EMB;
+  localparam logic [15:0] BWQ0 = AN_L0_WQ, BWK0 = AN_L0_WK, BWV0 = AN_L0_WV;
+  localparam logic [15:0] BWO0 = AN_L0_WO, BGA0 = AN_L0_GATE;
+  localparam logic [15:0] BUP0 = AN_L0_UP, BDN0 = AN_L0_DOWN;
+  localparam logic [15:0] BWQ1 = AN_L1_WQ, BWK1 = AN_L1_WK, BWV1 = AN_L1_WV;
+  localparam logic [15:0] BWO1 = AN_L1_WO, BGA1 = AN_L1_GATE;
+  localparam logic [15:0] BUP1 = AN_L1_UP, BDN1 = AN_L1_DOWN;
+  localparam logic [15:0] BG10 = AN_L0_G1, BG20 = AN_L0_G2;   // γ 仍是 int8（8/字）
+  localparam logic [15:0] BG11 = AN_L1_G1, BG21 = AN_L1_G2;
+
+  // ---- scratch 分配（norm 不能就地覆盖 X：残差要用"norm 前"的残差流）----
+  //   norm1 输出 → G 区（相对 token 0 起，nt*16 字，≤2048）
+  //   norm2 / 末层 norm 输出 → Q 区（相对 token 0 起）
+  //   Wo / down 的 gemm 输出 → H / Q 的暂存（相对 token 0 起）
+  localparam logic [13:0] NGO = 14'd0;      // norm1 暂存基址（G 区）
+  localparam logic [13:0] NQO = 14'd0;      // norm2/末层 norm 暂存基址（Q 区）
+
+  localparam logic [4:0] Q_EMB=5'd0, Q_N1=5'd1, Q_WQ=5'd2, Q_WK=5'd3, Q_WV=5'd4,
+                         Q_ROPE=5'd5, Q_ATT=5'd6, Q_WO=5'd7, Q_R1=5'd8,
+                         Q_N2=5'd9, Q_GATE=5'd10, Q_UP=5'd11, Q_SILU=5'd12,
+                         Q_DOWN=5'd13, Q_R2=5'd14, Q_LN=5'd15, Q_LM=5'd16,
+                         Q_CP1=5'd17, Q_CP2=5'd18, Q_CPL=5'd19;
+
+  localparam logic [6:0]
+    S_IDLE=0, S_DISP=1, S_L_GEMM=2, S_L_NORM=3, S_L_ROPE=4, S_L_GO=5,
+    S_WAIT=6, S_NEXT=7, S_FIN=8, S_DONE=9,
+    S_E0=10, S_E1=11, S_E2=12, S_E3=13, S_E4=14, S_E5=15,
+    S_R0=16, S_R1=17, S_R2=18, S_R3=19,
+    S_U0=20, S_U1=21, S_U2=22, S_U3=23, S_U4=24, S_U5=25, S_U6=26,
+    S_A_H=28, S_A_ROW=29,
+    S_A_Q0=30, S_A_Q1=31, S_A_Q2=32, S_A_Q3=33,
+    S_A_K0=34, S_A_K1=35, S_A_K2=36, S_A_K3=37,
+    S_A_PT=38, S_A_PT0=39, S_A_PT1=40, S_A_PT2=41,
+    S_A_SM0=42, S_A_SM1=43, S_A_SM2=44,
+    S_A_VROW=45, S_A_VP=46, S_A_VP1=47, S_A_VP2=48,
+    S_A_V0=49, S_A_V1=50, S_A_V2=51, S_A_V3=52, S_A_V4=53,
+    S_A_VW0=54, S_A_VW1=55, S_A_NEXT=56,
+    S_M0=57, S_M1=58, S_M1B=59, S_M2=60, S_M3=61, S_M4=62,
+    S_C0=63, S_C1=64, S_C2=65;
+
+  // ============================================================ 寄存器（先全部声明）
+  logic [6:0]  st;
+  logic [4:0]  seq;
+  logic [7:0]  pos0;
+  logic [6:0]  nt;
+  logic        layer;
+  logic [7:0]  gen_cnt;
+  logic [8:0]  tok_cur, best_n;
+  logic [3:0]  sel;
+
+  // 嵌入
+  logic [6:0]  ei, ew;
+  logic [8:0]  etok;
+  logic [63:0] ewr;
+  // 残差
+  logic [6:0]  rm, rw;
+  logic [63:0] xw, res_w;
+  logic [14:0] res_yb;
+  logic [4:0]  res_sh;
+  // SwiGLU
+  logic [6:0]  um, uw;
+  logic [3:0]  si;
+  logic [63:0] hw, gw, resw;
+  logic [7:0]  idx_r;
+  // 注意力
+  logic [2:0]  a_head;
+  logic [6:0]  a_r, a_j;
+  logic [7:0]  qi;
+  logic signed [7:0] mx, fill;
+  logic [63:0] q0, q1, k0, pword, v0, v1;
+  logic [4:0]  pw;
+  logic signed [31:0] acc [0:15];
+  logic [63:0] avw0, avw1, pat_w;
+  // LM Head
+  logic [63:0] xl [0:15];
+  logic [6:0]  mk;
+  logic [9:0]  mn;
+  logic signed [31:0] macc, mb;
+  // 自定义块总线出口
+  logic [14:0] c_araddr, c_wraddr;
+  logic [63:0] c_wrdata;
+  logic [7:0]  c_wrsel;
+  logic        c_wr_en;
+  logic [15:0] c_waddr;
+  // 引擎作业参数
+  logic [6:0]  g_nt;
+  logic [8:0]  g_nrows;
+  logic [9:0]  g_klen;
+  logic [15:0] g_wbase;
+  logic [11:0] g_trow;                // per-channel 表行基址
+  logic [13:0] g_abase, g_ybase;
+  logic [5:0]  g_ystride;
+  logic [4:0]  g_sh;
+  logic [6:0]  n_nt;
+  logic [13:0] n_base;
+  logic [5:0]  n_stride;
+  logic [15:0] n_gam;
+  logic [7:0]  m_rows;
+  logic [5:0]  m_stride;
+  logic [13:0] m_base;
+  logic [6:0]  r_nt;
+  logic [7:0]  r_pos0;
+  logic [13:0] r_qbase, r_kbase;
+  // FFN 320 行分 3 块（gemm_row 的行计数 n 只有 7 位，单次最多 128 行）
+  logic [1:0]  gch;
+  // 残差流 → 暂存的整块拷贝（norm 模块是"就地"的，必须先拷到 scratch 再 norm）
+  logic [14:0] cp_src, cp_dst;
+  logic [6:0]  cp_nt, cm, cw;
+
+  // ============================================================ 工具函数
+  function automatic int f_dot8(input logic [63:0] a, input logic [63:0] b);
+    int s;
+    s = 0;
+    for (int k = 0; k < 8; k++)
+      s = s + int'($signed(a[k*8 +: 8])) * int'($signed(b[k*8 +: 8]));
+    return s;
+  endfunction
+
+  function automatic int f_dot16(input logic [63:0] a0, input logic [63:0] a1,
+                                 input logic [63:0] b0, input logic [63:0] b1);
+    return f_dot8(a0, b0) + f_dot8(a1, b1);
+  endfunction
+
+  // 残差：o = sat8(x + rs(y, sh))
+  function automatic logic [63:0] f_addres(input logic [63:0] x,
+                                           input logic [63:0] y, input int sh);
+    logic [63:0] o;
+    for (int b = 0; b < 8; b++)
+      o[b*8 +: 8] = f_sat8(int'($signed(x[b*8 +: 8])) +
+                           f_rsh(int'($signed(y[b*8 +: 8])), sh));
+    return o;
+  endfunction
+
+  // ============================================================ 区域偏移
+  // X/Q/H/G 是"当前 token 块"的暂存区，一律按块内下标 0..NP_MAX-1 寻址：
+  // prefill 的块内下标就是 0..nt-1（pos0=0），decode 的块里只有 1 个 token。
+  // 绝不能按 pos0 偏移——旧版用 pos0*16 把 X/Q/H/G 顶到高地址，pos0≥8 时会
+  // 撞进 KVK/KVV 区（Q at 256 = KVK 基址）和 H/G 互撞，decode 因此出错。
+  // 只有 KV 与 P 按绝对位置寻址（它们是"每 position 一份"的）。
+  wire [14:0] po   = {7'd0, pos0} << 4;              // pos0*16：P 的行偏移
+  wire [14:0] ko   = {7'd0, pos0} << 2;              // pos0*4 ：KV 的绝对位置偏移
+  wire [14:0] xb15 = XB;
+  wire [14:0] qb15 = QB;
+  // KV 缓存按层分块：每层 512 字（TMAX=128 时 128*4），layer1 基址 +512
+  wire [14:0] kkb_l = KKB + (layer ? 15'd512 : 15'd0);
+  wire [14:0] kvb_l = KVB + (layer ? 15'd512 : 15'd0);
+  wire [14:0] kb15 = kkb_l + ko;
+  wire [14:0] vb15 = kvb_l + ko;
+  wire [14:0] pb15 = PB + po;
+  wire [14:0] hb15 = HB;
+  wire [14:0] gb15 = GB;
+  wire [14:0] xlast = XB + (({8'd0, nt} - 15'd1) * 15'd16);
+
+  // 注意力里按"绝对位置"寻址的行/表（P/KV），Q 行按块内下标
+  wire [14:0] prow_q = QB + ({8'd0, a_r} * 15'd16);
+  wire [14:0] prow_p = PB + (qi * 15'd16);
+  wire [14:0] krow_k = kkb_l + (a_j * 15'd4) + (a_head[2] ? 15'd2 : 15'd0);
+  wire [14:0] krow_v = kvb_l + (a_j * 15'd4) + (a_head[2] ? 15'd2 : 15'd0);
+
+  // 权重基址 / 移位量
+  wire [15:0] wb_wq   = layer ? BWQ1 : BWQ0;
+  wire [15:0] wb_wk   = layer ? BWK1 : BWK0;
+  wire [15:0] wb_wv   = layer ? BWV1 : BWV0;
+  wire [15:0] wb_wo   = layer ? BWO1 : BWO0;
+  wire [15:0] wb_gate = layer ? BGA1 : BGA0;
+  wire [15:0] wb_up   = layer ? BUP1 : BUP0;
+  wire [15:0] wb_dn   = layer ? BDN1 : BDN0;
+  wire [15:0] wb_g1   = layer ? BG11 : BG10;
+  // FFN 分块（每块最多 128 行 = 128*128/16 = 1024 个字；int4 后是原来的 1/2）
+  wire [8:0]  g_nrows_ch = (gch < 2'd2) ? 9'd128 : 9'd64;
+  wire [15:0] wb_gate_ch = wb_gate + (gch * 16'd1024);
+  wire [15:0] wb_up_ch   = wb_up   + (gch * 16'd1024);
+  wire [14:0] hb_ch      = hb15 + (gch * 15'd16);
+  wire [14:0] gb_ch      = gb15 + (gch * 15'd16);
+  wire [4:0]  sh_wq   = layer ? SH_WQ_L1   : SH_WQ_L0;
+  wire [4:0]  sh_wk   = layer ? SH_WK_L1   : SH_WK_L0;
+  wire [4:0]  sh_wv   = layer ? SH_WV_L1   : SH_WV_L0;
+  wire [4:0]  sh_wo   = layer ? SH_WO_L1   : SH_WO_L0;
+  wire [4:0]  sh_gate = layer ? SH_GATE_L1 : SH_GATE_L0;
+  wire [4:0]  sh_up   = layer ? SH_UP_L1   : SH_UP_L0;
+  wire [4:0]  sh_dn   = layer ? SH_DOWN_L1 : SH_DOWN_L0;
+  wire [4:0]  sh_av   = layer ? SH_AV_L1   : SH_AV_L0;
+  wire [4:0]  sh_add  = layer ? SH_ADD_L1  : SH_ADD_L0;
+
+  // 组合运算
+  wire signed [31:0] sc_dot = f_dot16(q0, q1, k0, ardata);
+  wire signed [7:0]  sc_val = f_sat8(f_rsh(sc_dot, 2));
+  wire signed [7:0]  av_p   = pword[a_j[2:0]*8 +: 8];
+  // LM Head：emb 是 int8（每字 8 个），每拍 8 次 MAC
+  wire signed [31:0] lg_acc = macc + f_dot8(xl[mk[3:0]], wdata);
+  wire [7:0]         silu_idx = int'($signed(hw[si*8 +: 8])) + 8'sd128;
+
+  // ============================================================ 引擎实例
+  logic        g_busy, g_done;
+  logic [15:0] gemm_waddr;
+  logic [13:0] gemm_araddr, gemm_wraddr;
+  logic [7:0]  gemm_wrbyte, gemm_wrsel;
+  logic        gemm_wr_en;
+
+  logic        n_busy, n_done;
+  logic [13:0] norm_araddr, norm_wraddr;
+  logic [63:0] norm_wrdata;
+  logic [7:0]  norm_wrsel;
+  logic        norm_wr_en;
+  logic [15:0] norm_gaddr;
+
+  logic        m_busy, m_done;
+  logic [13:0] sm_araddr, sm_wraddr;
+  logic [63:0] sm_wrdata;
+  logic [7:0]  sm_wrsel;
+  logic        sm_wr_en;
+
+  logic        r_busy, r_done;
+  logic [13:0] rope_araddr, rope_wraddr;
+  logic [63:0] rope_wrdata;
+  logic [7:0]  rope_wrsel;
+  logic        rope_wr_en;
+  logic [11:0] rope_caddr, rope_saddr;
+
+  // 启动脉冲：参数在 S_L_* / S_A_SM0 登记，下一拍才拉 start
+  wire g_start = (st == S_L_GO) && (sel == 4'd1);
+  wire n_start = (st == S_L_GO) && (sel == 4'd2);
+  wire r_start = (st == S_L_GO) && (sel == 4'd4);
+  wire m_start = ((st == S_L_GO) && (sel == 4'd3)) || (st == S_A_SM1);
+
+  gemm_row u_gemm (
+    .clk(clk), .rst_n(rst_n), .start(g_start),
+    .nt(g_nt), .nrows(g_nrows), .klen(g_klen), .wbase(g_wbase), .trow(g_trow),
+    .abase(g_abase), .ybase(g_ybase), .ystride(g_ystride), .sh(g_sh),
+    .busy(g_busy), .done(g_done),
+    .waddr(gemm_waddr), .wdata(wdata),
+    .araddr(gemm_araddr), .ardata(ardata),
+    .wraddr(gemm_wraddr), .wrbyte(gemm_wrbyte), .wrsel(gemm_wrsel), .wr_en(gemm_wr_en)
+  );
+
+  norm_pow2 u_norm (
+    .clk(clk), .rst_n(rst_n), .start(n_start),
+    .nt(n_nt), .base(n_base), .stride_w(n_stride), .gam_base(n_gam),
+    .busy(n_busy), .done(n_done),
+    .araddr(norm_araddr), .ardata(ardata),
+    .wraddr(norm_wraddr), .wrdata(norm_wrdata), .wrsel(norm_wrsel), .wr_en(norm_wr_en),
+    .gaddr(norm_gaddr), .gdata(wdata)
+  );
+
+  softmax_row u_sm (
+    .clk(clk), .rst_n(rst_n), .start(m_start),
+    .rows(m_rows), .stride_w(m_stride), .base(m_base),
+    .busy(m_busy), .done(m_done),
+    .araddr(sm_araddr), .ardata(ardata),
+    .wraddr(sm_wraddr), .wrdata(sm_wrdata), .wrsel(sm_wrsel), .wr_en(sm_wr_en)
+  );
+
+  rope u_rope (
+    .clk(clk), .rst_n(rst_n), .start(r_start),
+    .nt(r_nt), .pos0(r_pos0), .qbase(r_qbase), .kbase(r_kbase),
+    .busy(r_busy), .done(r_done),
+    .araddr(rope_araddr), .ardata(ardata),
+    .wraddr(rope_wraddr), .wrdata(rope_wrdata), .wrsel(rope_wrsel), .wr_en(rope_wr_en),
+    .caddr(rope_caddr), .cdata(cdata),
+    .saddr(rope_saddr), .sdata(sdata)
+  );
+
+  // RoPE LUT 地址适配：pos*16+j → pos*2 + j[0]
+  assign caddr = {rope_caddr[10:4], rope_caddr[0]};
+  assign saddr = {rope_saddr[10:4], rope_saddr[0]};
+
+  // ============================================================ 组合结果
+  assign silu_addr = silu_idx[7:3];
+  assign res_w     = f_addres(xw, ardata, int'(res_sh));
+
+  always_comb begin
+    for (int b = 0; b < 8; b++) begin
+      avw0[b*8 +: 8] = f_sat8(f_rsh(acc[b],   int'(sh_av)));
+      avw1[b*8 +: 8] = f_sat8(f_rsh(acc[b+8], int'(sh_av)));
+    end
+  end
+
+  always_comb begin
+    // 分数行重写：有效 lane 平移成 s-mx+100（max 恒为 100，softmax 的 d=m-s 不变），
+    // 未用 lane 填 100-23=77 → d=23 → EXP_LUT[23]=0，与 Python 只对 j≤pos 求和等价。
+    // 平移量只影响 d 的绝对值，故对 d≤22 的 lane 逐位一致；d>54 的 lane 会被 sat8
+    // 饱和，但那时 d'≥227 → clamp 31 → e=0，与 Python 的 e=0 相同。
+    for (int b = 0; b < 8; b++)
+      pat_w[b*8 +: 8] = ((pw * 8 + b) > qi)
+                        ? fill
+                        : f_sat8(int'($signed(ardata[b*8 +: 8])) - int'(mx) + 100);
+  end
+
+  // ============================================================ 总线复用
+  always_comb begin
+    araddr = 15'd0; wraddr = 15'd0; wrdata = 64'd0; wrsel = 8'd0; wr_en = 1'b0;
+    case (sel)
+      4'd1: begin
+        araddr = {1'b0, gemm_araddr};
+        wraddr = {1'b0, gemm_wraddr};
+        wrdata = {8{gemm_wrbyte}};
+        wrsel  = gemm_wrsel;
+        wr_en  = gemm_wr_en;
+      end
+      4'd2: begin
+        araddr = {1'b0, norm_araddr};
+        wraddr = {1'b0, norm_wraddr};
+        wrdata = norm_wrdata;
+        wrsel  = norm_wrsel;
+        wr_en  = norm_wr_en;
+      end
+      4'd3: begin
+        araddr = {1'b0, sm_araddr};
+        wraddr = {1'b0, sm_wraddr};
+        wrdata = sm_wrdata;
+        wrsel  = sm_wrsel;
+        wr_en  = sm_wr_en;
+      end
+      4'd4: begin
+        araddr = {1'b0, rope_araddr};
+        wraddr = {1'b0, rope_wraddr};
+        wrdata = rope_wrdata;
+        wrsel  = rope_wrsel;
+        wr_en  = rope_wr_en;
+      end
+      4'd5: begin
+        araddr = c_araddr;
+        wraddr = c_wraddr;
+        wrdata = c_wrdata;
+        wrsel  = c_wrsel;
+        wr_en  = c_wr_en;
+      end
+      default: ;
+    endcase
+  end
+
+  always_comb begin
+    case (sel)
+      4'd1:    waddr = gemm_waddr;
+      4'd2:    waddr = norm_gaddr;
+      4'd5:    waddr = c_waddr;
+      default: waddr = 16'd0;
+    endcase
+  end
+
+  // ============================================================ 主状态机
+  always_ff @(posedge clk) begin
+    if (!rst_n) begin
+      st <= S_IDLE; busy <= 1'b0; done <= 1'b0;
+      token_valid <= 1'b0; token_out <= 9'd0;
+      perf_cycle <= 32'd0; perf_wbytes <= 32'd0; perf_macs <= 32'd0;
+      pos0 <= 8'd0; nt <= 7'd0; layer <= 1'b0; gen_cnt <= 8'd0;
+      tok_cur <= 9'd0; best_n <= 9'd0; seq <= Q_EMB; sel <= 4'd0;
+      c_araddr <= '0; c_wraddr <= '0; c_wrdata <= '0; c_wrsel <= '0;
+      c_wr_en <= 1'b0; c_waddr <= '0;
+      ei <= '0; ew <= '0; etok <= '0; ewr <= '0;
+      rm <= '0; rw <= '0; xw <= '0; res_yb <= '0; res_sh <= '0;
+      um <= '0; uw <= '0; si <= '0; hw <= '0; gw <= '0; resw <= '0; idx_r <= '0;
+      a_head <= '0; a_r <= '0; a_j <= '0; qi <= '0; mx <= -8'sd128; fill <= -8'sd127;
+      q0 <= '0; q1 <= '0; k0 <= '0; pword <= '0; v0 <= '0; v1 <= '0; pw <= '0;
+      mk <= '0; mn <= '0; macc <= '0; mb <= -32'sd1;
+      lg_we <= 1'b0; lg_addr <= '0; lg_data <= '0;
+      for (int b = 0; b < 16; b++) begin acc[b] <= '0; xl[b] <= '0; end
+      g_nt <= '0; g_nrows <= '0; g_klen <= '0; g_wbase <= '0; g_trow <= '0;
+      g_abase <= '0; g_ybase <= '0; g_ystride <= '0; g_sh <= '0;
+      n_nt <= '0; n_base <= '0; n_stride <= '0; n_gam <= '0;
+      m_rows <= '0; m_stride <= '0; m_base <= '0;
+      r_nt <= '0; r_pos0 <= '0; r_qbase <= '0; r_kbase <= '0; gch <= 2'd0;
+      cp_src <= '0; cp_dst <= '0; cp_nt <= '0; cm <= '0; cw <= '0;
+    end else begin
+      c_wr_en <= 1'b0;
+      lg_we   <= 1'b0;
+      token_valid <= 1'b0;
+      done <= 1'b0;
+      if (busy) perf_cycle <= perf_cycle + 32'd1;
+
+      case (st)
+        // ---------------------------------------------------- 启动
+        S_IDLE: begin
+          if (start) begin
+            busy <= 1'b1;
+            perf_cycle <= 32'd0; perf_wbytes <= 32'd0; perf_macs <= 32'd0;
+            pos0 <= 8'd0; nt <= n_prompt; layer <= 1'b0; gen_cnt <= 8'd0;
+            tok_cur <= 9'd0; best_n <= 9'd0; seq <= Q_EMB; sel <= 4'd0;
+            st <= S_DISP;
+          end
+        end
+
+        // ---------------------------------------------------- 步骤分发
+        S_DISP: begin
+          case (seq)
+            Q_EMB:  begin sel <= 4'd5; ei <= '0; ew <= '0; st <= S_E0; end
+            Q_CP1:  begin sel <= 4'd5; cp_src <= xb15; cp_dst <= GB;
+                          cp_nt <= nt; cm <= '0; cw <= '0; st <= S_C0; end
+            Q_CP2:  begin sel <= 4'd5; cp_src <= xb15; cp_dst <= QB;
+                          cp_nt <= nt; cm <= '0; cw <= '0; st <= S_C0; end
+            Q_CPL:  begin sel <= 4'd5; cp_src <= xlast; cp_dst <= QB;
+                          cp_nt <= 7'd1; cm <= '0; cw <= '0; st <= S_C0; end
+            Q_N1, Q_N2, Q_LN: begin sel <= 4'd2; st <= S_L_NORM; end
+            Q_WQ, Q_WK, Q_WV, Q_WO, Q_DOWN:
+                    begin sel <= 4'd1; st <= S_L_GEMM; end
+            Q_GATE, Q_UP: begin sel <= 4'd1; gch <= 2'd0; st <= S_L_GEMM; end
+            Q_ROPE: begin sel <= 4'd4; st <= S_L_ROPE; end
+            Q_ATT:  begin sel <= 4'd5; a_head <= '0; st <= S_A_H; end
+            Q_R1:   begin sel <= 4'd5; res_yb <= HB; res_sh <= sh_add;
+                          rm <= '0; rw <= '0; st <= S_R0; end
+            Q_R2:   begin sel <= 4'd5; res_yb <= QB; res_sh <= sh_add;
+                          rm <= '0; rw <= '0; st <= S_R0; end
+            Q_SILU: begin sel <= 4'd5; um <= '0; uw <= '0; st <= S_U0; end
+            Q_LM:   begin sel <= 4'd5; mk <= '0; mn <= '0; macc <= '0;
+                          mb <= -32'sd1; best_n <= '0; st <= S_M0; end
+            default: st <= S_FIN;
+          endcase
+        end
+
+        // ---------------------------------------------------- 登记 gemm 作业
+        S_L_GEMM: begin
+          g_nt <= nt;
+          case (seq)
+            Q_WQ: begin
+              g_nrows <= 9'd128; g_klen <= 10'd128; g_wbase <= wb_wq;
+              g_trow <= layer ? T_L1_WQ : T_L0_WQ;
+              g_abase <= GB[13:0] + NGO;      // 读 norm1 的输出（G 区暂存）
+              g_ybase <= qb15[13:0];
+              g_ystride <= 6'd16; g_sh <= sh_wq;
+              perf_macs <= perf_macs + nt * 128 * 128;
+              perf_wbytes <= perf_wbytes + 128 * 8 * 8;   // int4：128 行 x 8 字 x 8 B
+            end
+            Q_WK: begin
+              g_nrows <= 9'd32; g_klen <= 10'd128; g_wbase <= wb_wk;
+              g_trow <= layer ? T_L1_WK : T_L0_WK;
+              g_abase <= GB[13:0] + NGO;
+              g_ybase <= kb15[13:0];
+              g_ystride <= 6'd4; g_sh <= sh_wk;
+              perf_macs <= perf_macs + nt * 32 * 128;
+              perf_wbytes <= perf_wbytes + 32 * 8 * 8;
+            end
+            Q_WV: begin
+              g_nrows <= 9'd32; g_klen <= 10'd128; g_wbase <= wb_wv;
+              g_trow <= layer ? T_L1_WV : T_L0_WV;
+              g_abase <= GB[13:0] + NGO;
+              g_ybase <= vb15[13:0];
+              g_ystride <= 6'd4; g_sh <= sh_wv;
+              perf_macs <= perf_macs + nt * 32 * 128;
+              perf_wbytes <= perf_wbytes + 32 * 8 * 8;
+            end
+            Q_WO: begin
+              g_nrows <= 9'd128; g_klen <= 10'd128; g_wbase <= wb_wo;
+              g_trow <= layer ? T_L1_WO : T_L0_WO;
+              g_abase <= qb15[13:0]; g_ybase <= HB[13:0];   // 暂存（相对 token 0）
+              g_ystride <= 6'd16; g_sh <= sh_wo;
+              perf_macs <= perf_macs + nt * 128 * 128;
+              perf_wbytes <= perf_wbytes + 128 * 8 * 8;   // int4：128 行 x 8 字 x 8 B
+            end
+            Q_GATE: begin
+              g_nrows <= g_nrows_ch; g_klen <= 10'd128; g_wbase <= wb_gate_ch;
+              g_trow <= (layer ? T_L1_GATE : T_L0_GATE) + (gch * 12'd128);
+              g_abase <= QB[13:0] + NQO;      // 读 norm2 的输出（Q 区暂存）
+              g_ybase <= hb_ch[13:0];
+              g_ystride <= 6'd40; g_sh <= sh_gate;
+              perf_macs <= perf_macs + nt * g_nrows_ch * 128;
+              perf_wbytes <= perf_wbytes + g_nrows_ch * 8 * 8;
+            end
+            Q_UP: begin
+              g_nrows <= g_nrows_ch; g_klen <= 10'd128; g_wbase <= wb_up_ch;
+              g_trow <= (layer ? T_L1_UP : T_L0_UP) + (gch * 12'd128);
+              g_abase <= QB[13:0] + NQO;
+              g_ybase <= gb_ch[13:0];
+              g_ystride <= 6'd40; g_sh <= sh_up;
+              perf_macs <= perf_macs + nt * g_nrows_ch * 128;
+              perf_wbytes <= perf_wbytes + g_nrows_ch * 8 * 8;
+            end
+            Q_DOWN: begin
+              g_nrows <= 9'd128; g_klen <= 10'd320; g_wbase <= wb_dn;
+              g_trow <= layer ? T_L1_DOWN : T_L0_DOWN;
+              g_abase <= hb15[13:0]; g_ybase <= QB[13:0] + NQO;  // 暂存（相对）
+              g_ystride <= 6'd16; g_sh <= sh_dn;
+              perf_macs <= perf_macs + nt * 128 * 320;
+              perf_wbytes <= perf_wbytes + 128 * 20 * 8;   // K=320 -> 20 字
+            end
+            default: ;
+          endcase
+          st <= S_L_GO;
+        end
+
+        // ---------------------------------------------------- 登记 norm 作业
+        S_L_NORM: begin
+          n_stride <= 6'd16;
+          n_nt <= nt;
+          if (seq == Q_LN) begin
+            n_base <= QB[13:0] + NQO;          // 末层 norm 只算末位 token → Q 暂存
+            n_gam  <= BG21;
+            n_nt   <= 7'd1;
+          end else if (seq == Q_N1) begin
+            n_base <= GB[13:0] + NGO;          // norm1 → G 区暂存（不覆盖 X）
+            n_gam  <= wb_g1;
+          end else begin
+            n_base <= QB[13:0] + NQO;          // norm2 → Q 区暂存
+            n_gam  <= wb_g1;
+          end
+          perf_macs   <= perf_macs + nt * 128;
+          perf_wbytes <= perf_wbytes + 128;
+          st <= S_L_GO;
+        end
+
+        // ---------------------------------------------------- 登记 rope 作业
+        S_L_ROPE: begin
+          r_nt <= nt; r_pos0 <= pos0;
+          r_qbase <= qb15[13:0]; r_kbase <= kb15[13:0];
+          st <= S_L_GO;
+        end
+
+        // ---------------------------------------------------- start 脉冲拍
+        S_L_GO: st <= S_WAIT;
+
+        // ---------------------------------------------------- 等 done
+        S_WAIT: begin
+          case (sel)
+            4'd1: if (g_done) st <= S_NEXT;
+            4'd2: if (n_done) st <= S_NEXT;
+            4'd4: if (r_done) st <= S_NEXT;
+            default: st <= S_NEXT;
+          endcase
+        end
+
+        // ---------------------------------------------------- 步骤推进
+        S_NEXT: begin
+          if ((seq == Q_GATE || seq == Q_UP) && gch != 2'd2) begin
+            gch <= gch + 1'b1;                 // 同一组件的下一块（128+128+64 行）
+            st  <= S_L_GEMM;
+          end else begin
+            case (seq)
+            Q_EMB:  seq <= Q_CP1;
+            Q_CP1:  seq <= Q_N1;
+            Q_N1:   seq <= Q_WQ;
+            Q_WQ:   seq <= Q_WK;
+            Q_WK:   seq <= Q_WV;
+            Q_WV:   seq <= Q_ROPE;
+            Q_ROPE: seq <= Q_ATT;
+            Q_WO:   seq <= Q_R1;
+            Q_R1:   seq <= Q_CP2;
+            Q_CP2:  seq <= Q_N2;
+            Q_N2:   seq <= Q_GATE;
+            Q_GATE: seq <= Q_UP;
+            Q_UP:   seq <= Q_SILU;
+            Q_SILU: seq <= Q_DOWN;
+            Q_DOWN: seq <= Q_R2;
+            Q_R2:   if (!layer) begin layer <= 1'b1; seq <= Q_CP1; end
+                    else seq <= Q_CPL;
+            Q_CPL:  seq <= Q_LN;
+            Q_LN:   seq <= Q_LM;
+            default: seq <= Q_EMB;
+          endcase
+            st <= S_DISP;
+          end
+        end
+
+        // ---------------------------------------------------- 整块拷贝（X → scratch）
+        S_C0: begin
+          if (cm == cp_nt) st <= S_NEXT;
+          else begin
+            c_araddr <= cp_src + ({8'b0, cm} * 15'd16) + {12'b0, cw};
+            st <= S_C1;
+          end
+        end
+        S_C1: st <= S_C2;
+        S_C2: begin
+          c_wraddr <= cp_dst + ({8'b0, cm} * 15'd16) + {12'b0, cw};
+          c_wrdata <= ardata; c_wrsel <= 8'hFF; c_wr_en <= 1'b1;
+          if (cw == 6'd15) begin cw <= '0; cm <= cm + 1'b1; end
+          else cw <= cw + 1'b1;
+          st <= S_C0;
+        end
+
+        // ---------------------------------------------------- 嵌入载入
+        // emb 保持 int8（每字 8 个），一行 128 维 = 16 个字，直接搬进 X。
+        // 这是刻意的：emb 是残差流的精度起点，int4 的 ±8 会让 layer1 在
+        // Pow2-RMSNorm 的 k=bitlen(ss)-7 阶跃上发散（见 docs/20_verify.md）。
+        S_E0: begin
+          if (ei == nt) st <= S_NEXT;
+          else begin paddr <= ei; st <= S_E1; end
+        end
+        S_E1: begin
+          etok <= (gen_cnt == 0) ? {1'b0, pdata[7:0]} : tok_cur;
+          st   <= S_E2;
+        end
+        S_E2: begin
+          c_waddr <= AEW + (etok * 16'd16) + {9'b0, ew};
+          st <= S_E3;
+        end
+        S_E3: st <= S_E4;
+        S_E4: begin ewr <= wdata; st <= S_E5; end
+        S_E5: begin
+          c_wraddr <= xb15 + (ei * 15'd16) + {8'b0, ew};
+          c_wrdata <= ewr; c_wrsel <= 8'hFF; c_wr_en <= 1'b1;
+          if (ew == 7'd15) begin ew <= '0; ei <= ei + 1'b1; end
+          else ew <= ew + 1'b1;
+          st <= S_E0;
+        end
+
+        // ---------------------------------------------------- 残差
+        S_R0: begin
+          if (rm == nt) st <= S_NEXT;
+          else begin
+            c_araddr <= xb15 + ({8'b0, rm} * 15'd16) + {8'b0, rw};
+            st <= S_R1;
+          end
+        end
+        S_R1: begin
+          c_araddr <= res_yb + ({8'b0, rm} * 15'd16) + {8'b0, rw};
+          st <= S_R2;
+        end
+        S_R2: begin xw <= ardata; st <= S_R3; end
+        S_R3: begin
+          c_wraddr <= xb15 + ({8'b0, rm} * 15'd16) + {8'b0, rw};
+          c_wrdata <= res_w; c_wrsel <= 8'hFF; c_wr_en <= 1'b1;
+          if (rw == 6'd15) begin rw <= '0; rm <= rm + 1'b1; end
+          else rw <= rw + 1'b1;
+          st <= S_R0;
+        end
+
+        // ---------------------------------------------------- SwiGLU
+        S_U0: begin
+          if (um == nt) st <= S_NEXT;
+          else begin
+            c_araddr <= hb15 + ({7'b0, um} * 15'd40) + {8'b0, uw};
+            st <= S_U1;
+          end
+        end
+        S_U1: begin
+          c_araddr <= gb15 + ({7'b0, um} * 15'd40) + {8'b0, uw};
+          st <= S_U2;
+        end
+        S_U2: begin hw <= ardata; st <= S_U3; end
+        S_U3: begin gw <= ardata; si <= '0; st <= S_U4; end
+        S_U4: begin idx_r <= silu_idx; st <= S_U5; end
+        S_U5: begin
+          resw[si*8 +: 8] <= f_sat8(f_rsh(
+              int'($signed(silu_data[(idx_r[2:0])*8 +: 8])) *
+              int'($signed(gw[si*8 +: 8])), 7));
+          si <= si + 1'b1;
+          st <= (si == 4'd7) ? S_U6 : S_U4;
+        end
+        S_U6: begin
+          c_wraddr <= hb15 + ({7'b0, um} * 15'd40) + {8'b0, uw};
+          c_wrdata <= resw; c_wrsel <= 8'hFF; c_wr_en <= 1'b1;
+          if (uw == 6'd39) begin uw <= '0; um <= um + 1'b1; end
+          else uw <= uw + 1'b1;
+          st <= S_U0;
+        end
+
+        // ---------------------------------------------------- 注意力：分数
+        S_A_H: begin a_r <= '0; st <= S_A_ROW; end
+        S_A_ROW: begin
+          if (a_r == nt) st <= S_A_SM0;
+          else begin
+            qi <= pos0 + {1'b0, a_r};
+            a_j <= '0; mx <= -8'sd128;
+            st <= S_A_Q0;
+          end
+        end
+        S_A_Q0: begin
+          c_araddr <= prow_q + {11'b0, a_head, 1'b0};
+          st <= S_A_Q1;
+        end
+        S_A_Q1: begin
+          c_araddr <= prow_q + {11'b0, a_head, 1'b0} + 15'd1;
+          st <= S_A_Q2;
+        end
+        S_A_Q2: begin q0 <= ardata; st <= S_A_Q3; end
+        S_A_Q3: begin q1 <= ardata; a_j <= '0; st <= S_A_K0; end
+        S_A_K0: begin c_araddr <= krow_k; st <= S_A_K1; end
+        S_A_K1: begin c_araddr <= krow_k + 15'd1; st <= S_A_K2; end
+        S_A_K2: begin k0 <= ardata; st <= S_A_K3; end
+        S_A_K3: begin
+          c_wraddr <= prow_p + {11'b0, a_j[6:3]};
+          c_wrdata <= {8{sc_val}};
+          c_wrsel  <= 8'd1 << a_j[2:0];
+          c_wr_en  <= 1'b1;
+          if (sc_val > mx) mx <= sc_val;
+          if (a_j == {1'b0, qi}) st <= S_A_PT;
+          else begin a_j <= a_j + 1'b1; st <= S_A_K0; end
+        end
+        S_A_PT: begin
+          fill <= 8'sd77;              // 未用 lane：d = m-s = 100-77 = 23 → e=0
+          pw   <= '0;
+          st   <= S_A_PT0;
+        end
+        S_A_PT0: begin
+          if (pw == 5'd16) begin a_r <= a_r + 1'b1; st <= S_A_ROW; end
+          else begin
+            c_araddr <= prow_p + {11'b0, pw[3:0]};
+            st <= S_A_PT1;
+          end
+        end
+        S_A_PT1: st <= S_A_PT2;
+        S_A_PT2: begin
+          c_wraddr <= prow_p + {11'b0, pw[3:0]};
+          c_wrdata <= pat_w; c_wrsel <= 8'hFF; c_wr_en <= 1'b1;
+          pw <= pw + 1'b1; st <= S_A_PT0;                    // 整行重写（平移 + 填洞）
+        end
+
+        // ---------------------------------------------------- 注意力：softmax
+        S_A_SM0: begin
+          m_rows   <= {1'b0, nt};
+          m_stride <= 6'd16;
+          m_base   <= pb15[13:0];
+          sel      <= 4'd3;
+          st       <= S_A_SM1;
+        end
+        S_A_SM1: st <= S_A_SM2;                              // start 脉冲拍
+        S_A_SM2: begin
+          if (m_done) begin a_r <= '0; sel <= 4'd5; st <= S_A_VROW; end
+        end
+
+        // ---------------------------------------------------- 注意力：AV
+        S_A_VROW: begin
+          if (a_r == nt) st <= S_A_NEXT;
+          else begin
+            qi <= pos0 + {1'b0, a_r};
+            a_j <= '0;
+            for (int b = 0; b < 16; b++) acc[b] <= '0;
+            st <= S_A_VP;
+          end
+        end
+        S_A_VP: begin
+          c_araddr <= prow_p + {11'b0, a_j[6:3]};
+          st <= S_A_VP1;
+        end
+        S_A_VP1: st <= S_A_VP2;
+        S_A_VP2: begin pword <= ardata; st <= S_A_V0; end
+        S_A_V0: begin c_araddr <= krow_v; st <= S_A_V1; end
+        S_A_V1: begin c_araddr <= krow_v + 15'd1; st <= S_A_V2; end
+        S_A_V2: begin v0 <= ardata; st <= S_A_V3; end
+        S_A_V3: begin
+          v1 <= ardata;
+          for (int b = 0; b < 8; b++)
+            acc[b] <= acc[b] + int'($signed(av_p)) * int'($signed(v0[b*8 +: 8]));
+          st <= S_A_V4;
+        end
+        S_A_V4: begin
+          for (int b = 8; b < 16; b++)
+            acc[b] <= acc[b] + int'($signed(av_p)) * int'($signed(v1[(b-8)*8 +: 8]));
+          if (a_j == {1'b0, qi}) st <= S_A_VW0;
+          else begin
+            a_j <= a_j + 1'b1;
+            st  <= (a_j[2:0] == 3'd7) ? S_A_VP : S_A_V0;
+          end
+        end
+        S_A_VW0: begin
+          c_wraddr <= prow_q + {11'b0, a_head, 1'b0};
+          c_wrdata <= avw0; c_wrsel <= 8'hFF; c_wr_en <= 1'b1;
+          st <= S_A_VW1;
+        end
+        S_A_VW1: begin
+          c_wraddr <= prow_q + {11'b0, a_head, 1'b0} + 15'd1;
+          c_wrdata <= avw1; c_wrsel <= 8'hFF; c_wr_en <= 1'b1;
+          a_r <= a_r + 1'b1;
+          st  <= S_A_VROW;
+        end
+        S_A_NEXT: begin
+          if (a_head == 3'd7) begin
+            a_head <= '0;
+            seq    <= Q_WO;
+            st     <= S_DISP;          // 回到分发，让 Q_WO 真正发一次 gemm
+          end else begin
+            a_head <= a_head + 1'b1;
+            st <= S_A_H;
+          end
+        end
+
+        // ---------------------------------------------------- LM Head
+        // logits[n] = X_last · emb[n]：emb 是 int8，一行 128 维 = 16 个字，
+        // 每拍吃一个字（8 个权重）配当前激活字。logits 不重量化（int32 直接比）。
+        S_M0: begin
+          if (mk == 7'd16) begin mn <= '0; macc <= '0; mb <= -32'sd1;
+                                   best_n <= '0; st <= S_M2; end
+          else begin c_araddr <= QB + NQO + {8'b0, mk}; st <= S_M1; end
+        end
+        S_M1: st <= S_M1B;
+        S_M1B: begin xl[mk] <= ardata; mk <= mk + 1'b1; st <= S_M0; end
+        S_M2: begin
+          if (mn == 10'd512) st <= S_FIN;
+          else begin
+            mk <= '0; macc <= '0;
+            c_waddr <= AEW + (mn * 16'd16);
+            st <= S_M3;
+          end
+        end
+        S_M3: st <= S_M4;
+        S_M4: begin
+          if (mk == 7'd15) begin
+            lg_addr <= mn[8:0];
+            lg_data <= lg_acc;
+            lg_we   <= 1'b1;
+            if (lg_acc > mb) begin mb <= lg_acc; best_n <= mn[8:0]; end
+            perf_macs   <= perf_macs + 32'd128;
+            perf_wbytes <= perf_wbytes + 32'd128;     // 128 个 int8 = 128 字节
+            mn <= mn + 10'd1;
+            st <= S_M2;
+          end else begin
+            mk    <= mk + 1'b1;
+            macc  <= lg_acc;
+            c_waddr <= AEW + (mn * 16'd16) + {9'b0, mk} + 16'd1;
+            st <= S_M3;
+          end
+        end
+
+        // ---------------------------------------------------- 收尾 / 生成循环
+        S_FIN: begin
+          token_out   <= best_n;
+          token_valid <= 1'b1;
+          if (gen_cnt + 8'd1 >= n_gen) st <= S_DONE;
+          else begin
+            pos0    <= pos0 + {1'b0, nt};
+            nt      <= 7'd1;
+            layer   <= 1'b0;
+            tok_cur <= best_n;
+            gen_cnt <= gen_cnt + 8'd1;
+            seq     <= Q_EMB;
+            st      <= S_DISP;
+          end
+        end
+        S_DONE: begin
+          busy <= 1'b0;
+          done <= 1'b1;
+          st   <= S_IDLE;
+        end
+        default: st <= S_IDLE;
+      endcase
+    end
+  end
+endmodule
+
+

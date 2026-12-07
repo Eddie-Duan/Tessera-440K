@@ -1,0 +1,10 @@
+tb_axil : [PASS] 25/25
+tb_gemm_row : [PASS] 48/48 cycles=720
+tb_gemm_simple : [PASS] 16/16 cycles=136
+tb_kv : [PASS] 2048/2048（DEPTH 字全量 + 256 次随机字节使能）
+tb_lcd_text : [PASS] 16/16
+tb_model : E2E PASS（8 步 × 512 logits）
+tb_norm : [PASS] 48/48 cycles=288
+tb_softmax : [PASS] 16/16 cycles=272
+tb_uart : [PASS] 5/5
+ALL PASS

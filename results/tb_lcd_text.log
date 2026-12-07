@@ -1,0 +1,48 @@
+
+****** xsim v2020.2 (64-bit)
+  **** SW Build 3064766 on Wed Nov 18 09:12:45 MST 2020
+  **** IP Build 3064653 on Wed Nov 18 14:17:31 MST 2020
+    ** Copyright 1986-2020 Xilinx, Inc. All Rights Reserved.
+
+source xsim.dir/sim_lcd/xsim_script.tcl
+# xsim {sim_lcd} -autoloadwcfg -runall
+Vivado Simulator 2020.2
+Time resolution is 1 ps
+run -all
+[INFO] font.mem 载入：'T' 首亮点=(0,4) 暗点=(7,4) 点数=23 ; 'K' 点数=24
+[INFO] 采样点 dx/dy: T=(0,4) dark=(7,4) bg=(400,200) cur=(795,479)
+
+========== LCD 时序/像素 实测 ==========
+ 行周期        : 1056 拍 (期望 1056 = 0..1055)
+ HS 低电平     : 128 拍 (期望 128)
+ 帧周期        : 554400 拍 (期望 554400 = 1056*525)
+ 帧内 HS 脉冲  : 525   (期望 525 = 0..524)
+ VS 低电平     : 2112 拍 (期望 2112 = 2*1056)
+ DE 像素/帧    : 384000   (期望 384000 = 800*480)
+ DE 行数       : 480   (期望 480)
+ 每行 DE 像素  : 800   (期望 800)
+ 'T' 单元亮点  : 23   (字模点数 23)
+ 'K' 单元亮点  : 24   (字模点数 24)
+ 采样颜色      : T=e0f0ff dark=101820 bg=101820 cursor=e0f0ff (v=1111)
+---------------------------------------
+ [ok] lcd_rst 低电平脉宽 = 201 拍 (RST_CYC=200)
+ [ok] lcd_bl 常为 1
+ [ok] HS 行周期 = 1056 (期望 1056)
+ [ok] HS 低电平 = 128 (期望 128)
+ [ok] VS 帧周期 = 554400 (期望 554400)
+ [ok] 帧内 HS 脉冲 = 525 (期望 525)
+ [ok] VS 低电平 = 2112 拍 (期望 2112)
+ [ok] DE 像素/帧 = 384000 (期望 384000)
+ [ok] DE 行数 = 480 (期望 480)
+ [ok] 每行 DE = 800 (期望 800)
+ [ok] 'T' 首亮点 (0,4) = e0f0ff (期望前景 e0f0ff)
+ [ok] 'T' 同行暗点 (7,4) = 101820 (期望背景 101820)
+ [ok] 背景点 (400,200) = 101820 (期望 101820)
+ [ok] 光标下划线 (795,479) = e0f0ff (期望前景 e0f0ff)
+ [ok] 'T' 单元亮点数 = 23 (字模 23)
+ [ok] 第11列 'K' 单元亮点数 = 24 (字模 24)
+---------------------------------------
+[PASS] 16/16
+$finish called at time : 22260990 ns : File "C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K/tb/tb_lcd_text.sv" Line 374
+exit
+INFO: [Common 17-206] Exiting xsim at Mon Dec  7 12:42:47 2026...

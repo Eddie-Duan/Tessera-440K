@@ -1,0 +1,104 @@
+# Tessera-440K
+
+Zynq-7020 上的一个 44 万参数 Transformer 推理加速器：**用真实硬件走一遍 prefill / decode / KV cache 的数据流**，
+并把 P0 里那些账（FLOPs、访存、算术强度、PPA）变成自己测出来的数。
+
+> 目标板：**ZYNQ MicroSYS V1.3（xc7z020clg400-2）** + 4.3" 800×480 RGB LCD（ATK-4384，AWM 排线）
+> 结论先行：**不需要 PS。** LCD 只是输出设备，不是主机；整套设计做成了纯 PL 独立运行
+> （片上调度器 + UART 输入 + LCD 显示），上电即跑，不依赖 ARM 和 Vitis。
+
+---
+
+## 1. 模型
+
+| 项 | 值 |
+|---|---|
+| 词表 / 上下文 | 512 / 128 |
+| d_model / 层数 | 128 / 2 |
+| 注意力 | 8 头 × 16 维；KV 头 2（GQA，h→h//4）；RoPE（Q15 查表） |
+| FFN | 320，SwiGLU |
+| 归一化 | Pow2-RMSNorm（`k = max(0, bitlen(Σx²) − 7)`，无 sqrt，硬件友好） |
+| 精度 | 权重 int8、激活 int8（块浮点 BFP）、累加 int32 |
+| 参数 | **393,728 B**（emb 65,536 + 2×163,840 + 4×128 γ） |
+| 采样 | argmax（确定性，便于位精确对拍） |
+
+## 2. 硬件结构
+
+```
+        ┌──────────── sched（微码状态机，prefill/decode 共用同一条通路）────────────┐
+        │  X(128×16字) Q(128×16) KVK/KVV(各512字) P(128×16) H/G(各128×40)          │
+        │  ┌──────────┐ ┌──────────┐ ┌────────────┐ ┌──────┐ ┌──────────┐          │
+        │  │ gemm_row │ │ norm_pow2│ │ softmax_row│ │ rope │ │ silu/残差│          │
+        │  │ 8 路 int8│ │ 平方和+  │ │ max/exp LUT│ │ Q15  │ │ 小 FSM   │          │
+        │  │ 行缓冲   │ │ bitlen   │ │ 2^30/S 除法│ │ 查表 │ │          │          │
+        │  └──────────┘ └──────────┘ └────────────┘ └──────┘ └──────────┘          │
+        │  权重 BRAM 384 KB（.mem 固化） · 激活/缓存 144 KB · LUT 4 KB               │
+        └───────────────────────────────┬──────────────────────────────────────────┘
+                                        │ token
+                          ┌─────────────┴─────────────┐
+                          │  lcd_text（100×30 字符）   │  uart_tx（115200）
+                          │  800×480 @25MHz           │
+                          └───────────────────────────┘
+```
+
+- **prefill 与 decode 是同一条通路**，只有“一次喂几个 token”不同（T = P 或 1）。
+  这样 prefill 的摊销（同一份权重喂给多个 token）是真实测出来的，不是估的。
+- 权重在 BRAM 里由 `.mem` 固化——这是 ASIC 里“权重刻进 ROM”在 FPGA 上的对应物。
+
+## 3. 已验证的东西（xsim 实测，日志在 `results/`）
+
+| 模块 | 测试 | 结果 |
+|---|---|---|
+| `gemm_row` | 确定性用例（权重全 1） | `[PASS] 16/16`，160 拍 |
+| `gemm_row` | 随机对拍（3 token × 16 行 × K=32） | `[PASS] 48/48`，816 拍 |
+| `norm_pow2` | 3 token × 128 维 | `[PASS] 48/48`，288 拍 |
+| `softmax_row` | 4 行 × 32 元素 | `[PASS] 16/16`，272 拍 |
+| `lcd_text` | 一帧时序 + 字模像素 | `[PASS] 16/16`（行 1056 拍、帧 554400 拍、DE 384000 像素） |
+| `uart_tx/rx` | 自发自收 6 字节 | `[PASS] 5/5`（434 拍/位 = 115207 bps） |
+
+Python 位精确参考模型（`tools/tessera/ref_int.py`）自检：
+
+- 参数量 **393,728** ✓
+- BFP 量化往返误差 **1.08%** ✓
+- 确定性：两次运行 logits md5 一致 ✓
+- 与 fp32 模型余弦 **0.9967**、8 步 argmax **8/8** 一致 ✓
+- prefill(8) 与 prefill(4)+decode×4 **完全一致** ✓（KV/位置编码正确）
+
+## 4. 目录
+
+```
+CONTRACT.md          实现契约（模型 + 整数语义，Python 与 RTL 的唯一真值）
+rtl/                 tess_pkg.svh（公共整数函数）· gemm_row · norm_pow2 · softmax_row
+                     · rope · kv_cache · sched · lcd_text · uart_tx/rx · tess_top
+                     · params.svh（Python 生成的 SH 与权重偏移）
+tb/                  自检 testbench（每个都能单独跑）
+tools/tessera/       ref_int.py（位精确参考）· quantize.py · export_mem.py
+                     · gen_vectors.py · make_font.py · run_all.py
+mem/                 w.mem（393,728 行）· 19 个张量 · exp/silu/rope LUT · font.mem · prompt.mem
+scripts/             仿真与综合脚本
+results/             仿真日志、golden.json、自检报告
+docs/                设计说明与验收报告
+```
+
+## 5. 跑起来
+
+```powershell
+# 1) 重新生成权重与 golden（可选，产物已在仓库里）
+Start-Process -FilePath <python> -ArgumentList 'tools\tessera\run_all.py' -Wait
+
+# 2) 单元仿真
+pwsh -File scripts\sim.ps1
+
+# 3) 综合
+D:\Xilinx\Vivado\2020.2\bin\vivado.bat -mode batch -source scripts\build.tcl
+```
+
+## 6. 已知限制（诚实清单）
+
+1. **顺序执行、非流水**：每 8 个 MAC 花 3 拍（BRAM 同步读的 1 拍延迟），peak 只有 2.67 MAC/cycle；
+   换来的是每个模块都能被逐字节验证。
+2. **Pow2-RMSNorm 无 sqrt**：把 1/rms 近似成 2 的幂，误差约 1 LSB 量级，为的是让 Python 与 RTL 严格可对拍。
+3. **softmax 的 exp 只覆盖 d ≤ 32**（d = max − s），d 更大直接记 0；分数经过 `>>2` 后 90% 被 sat8 压缩。
+   这是随机权重模型的产物，真实训练过的权重不会这样。
+4. **没有 PS**：不做 DMA/中断，输入靠 `mem/prompt.mem` 与 UART，输出靠 LCD 与 UART。
+5. **BRAM 占用**：权重 384 KB + 激活 144 KB + LUT 4 KB ≈ 87%，已接近 7020 上限；加 ILA 需减 TMAX。

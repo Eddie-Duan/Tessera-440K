@@ -1,0 +1,39 @@
+# ---- Vivado / 仿真中间产物 ----
+.Xil/
+xsim.dir/
+prj/
+*.jou
+*.log
+*.pb
+*.wdb
+*.dcp
+*.bit
+*.xsa
+*.ltx
+*.str
+*.rpt.tmp
+
+# ---- Python ----
+__pycache__/
+*.pyc
+
+# ---- 由 mem/*.mem 生成的十六进制副本（make_hexmem.py 可重生成）----
+mem/hex/
+
+# ---- 结果目录：只保留可复核的证据日志 ----
+results/*
+!results/python_selftest.log
+!results/e2e_compare.log
+!results/sim_after_ps.log
+!results/tb_axil.log
+!results/tb_lcd_text.log
+!results/tb_uart.log
+!results/tb_model.log
+!results/bd_vivado.log
+!results/ps_summary.md
+!results/synth_ps/
+!results/synth/
+!results/synth_core/
+
+# ---- 大文件（权重文本本体保留，备份不要）----
+*.backup.*
