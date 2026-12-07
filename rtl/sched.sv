@@ -132,12 +132,14 @@ module sched (
     S_A_H=28, S_A_ROW=29,
     S_A_Q0=30, S_A_Q1=31, S_A_Q2=32, S_A_Q3=33,
     S_A_K0=34, S_A_K1=35, S_A_K2=36, S_A_K3=37,
+    S_A_K4=27,                       // 分数点积流水第 2 级（树 + 重量化 + 比较）
     S_A_PT=38, S_A_PT0=39, S_A_PT1=40, S_A_PT2=41,
     S_A_SM0=42, S_A_SM1=43, S_A_SM2=44,
     S_A_VROW=45, S_A_VP=46, S_A_VP1=47, S_A_VP2=48,
     S_A_V0=49, S_A_V1=50, S_A_V2=51, S_A_V3=52, S_A_V4=53,
     S_A_VW0=54, S_A_VW1=55, S_A_NEXT=56,
     S_M0=57, S_M1=58, S_M1B=59, S_M2=60, S_M3=61, S_M4=62,
+    S_M4B=66,                        // LM Head 点积流水第 2 级（树 + 累加 / argmax）
     S_C0=63, S_C1=64, S_C2=65;
 
   // ============================================================ 寄存器（先全部声明）
@@ -285,11 +287,43 @@ module sched (
   wire [4:0]  sh_add  = layer ? SH_ADD_L1  : SH_ADD_L0;
 
   // 组合运算
-  wire signed [31:0] sc_dot = f_dot16(q0, q1, k0, ardata);
-  wire signed [7:0]  sc_val = f_sat8(f_rsh(sc_dot, 2));
+  // ---- 注意力分数点积：两级流水（流水化前 16 次 MAC + 重量化 + 比较全在一拍，
+  //      sched 里 43 级逻辑 / 28.8 ns，是 50 MHz 的真正关键路径）
+  //   级 1（S_A_K3）：16 个 int8×int8 乘积寄存
+  //   级 2（S_A_K4）：平衡加法树 + 舍入右移 + sat8 + 与 mx 比较
+  //   整数语义与 f_dot16(q0,q1,k0,ardata) 完全一致（整数加法精确、可重排）。
+  logic signed [15:0] prd_a [0:7];      // q0 · k0
+  logic signed [15:0] prd_b [0:7];      // q1 · k1(ardata)
+  logic signed [18:0] sc_t0 [0:3];
+  logic signed [19:0] sc_t1 [0:1];
+  logic signed [31:0] sc_sum;
+  logic signed [7:0]  sc_val;
+
+  always_comb begin
+    for (int i = 0; i < 4; i++) sc_t0[i] = prd_a[2*i] + prd_a[2*i+1]
+                                         + prd_b[2*i] + prd_b[2*i+1];
+    sc_t1[0] = sc_t0[0] + sc_t0[1];
+    sc_t1[1] = sc_t0[2] + sc_t0[3];
+    sc_sum   = sc_t1[0] + sc_t1[1];
+    sc_val   = f_sat8(f_rsh(sc_sum, 2));
+  end
+
   wire signed [7:0]  av_p   = pword[a_j[2:0]*8 +: 8];
   // LM Head：emb 是 int8（每字 8 个），每拍 8 次 MAC
-  wire signed [31:0] lg_acc = macc + f_dot8(xl[mk[3:0]], wdata);
+  // ---- 同样拆成两级流水（原 "8 乘 + 串行加 + macc + argmax 比较" 一拍 18.5 ns）：
+  //   级 1（S_M4）：8 个乘积寄存；级 2（S_M4B）：平衡树 + 累加 / 存 / argmax
+  //   周期数与原来持平：地址在 M4 发出，两拍后正好是下一次 M4。
+  logic signed [15:0] mp [0:7];
+  logic signed [17:0] mt0 [0:3];
+  logic signed [18:0] mt1 [0:1];
+  logic signed [31:0] ldot;
+  always_comb begin
+    for (int i = 0; i < 4; i++) mt0[i] = mp[2*i] + mp[2*i+1];
+    mt1[0] = mt0[0] + mt0[1];
+    mt1[1] = mt0[2] + mt0[3];
+    ldot   = mt1[0] + mt1[1];
+  end
+
   wire [7:0]         silu_idx = int'($signed(hw[si*8 +: 8])) + 8'sd128;
 
   // ============================================================ 引擎实例
@@ -770,6 +804,15 @@ module sched (
         S_A_K1: begin c_araddr <= krow_k + 15'd1; st <= S_A_K2; end
         S_A_K2: begin k0 <= ardata; st <= S_A_K3; end
         S_A_K3: begin
+          // 级 1：16 个 int8×int8 乘积寄存（让 DSP/乘法器后面直接进寄存器）
+          for (int i = 0; i < 8; i++) begin
+            prd_a[i] <= $signed(q0[i*8 +: 8]) * $signed(k0[i*8 +: 8]);
+            prd_b[i] <= $signed(q1[i*8 +: 8]) * $signed(ardata[i*8 +: 8]);
+          end
+          st <= S_A_K4;
+        end
+        S_A_K4: begin
+          // 级 2：加法树 + rs(·,2) + sat8 → 写分数 / 更新行内 max
           c_wraddr <= prow_p + {11'b0, a_j[6:3]};
           c_wrdata <= {8{sc_val}};
           c_wrsel  <= 8'd1 << a_j[2:0];
@@ -886,20 +929,29 @@ module sched (
         end
         S_M3: st <= S_M4;
         S_M4: begin
-          if (mk == 7'd15) begin
+          // 级 1：8 个乘积寄存 + 发下一字地址（两拍后正好是下一次 S_M4）
+          for (int i = 0; i < 8; i++)
+            mp[i] <= $signed(xl[mk[3:0]][i*8 +: 8]) * $signed(wdata[i*8 +: 8]);
+          if (mk != 7'd15)
+            c_waddr <= AEW + (mn * 16'd16) + {9'b0, mk} + 16'd1;
+          mk <= mk + 1'b1;
+          st <= S_M4B;
+        end
+        S_M4B: begin
+          // 级 2：平衡树 + macc + 存 logits / argmax
+          automatic logic signed [31:0] la = macc + ldot;
+          if (mk == 7'd16) begin
             lg_addr <= mn[8:0];
-            lg_data <= lg_acc;
+            lg_data <= la;
             lg_we   <= 1'b1;
-            if (lg_acc > mb) begin mb <= lg_acc; best_n <= mn[8:0]; end
+            if (la > mb) begin mb <= la; best_n <= mn[8:0]; end
             perf_macs   <= perf_macs + 32'd128;
             perf_wbytes <= perf_wbytes + 32'd128;     // 128 个 int8 = 128 字节
             mn <= mn + 10'd1;
             st <= S_M2;
           end else begin
-            mk    <= mk + 1'b1;
-            macc  <= lg_acc;
-            c_waddr <= AEW + (mn * 16'd16) + {9'b0, mk} + 16'd1;
-            st <= S_M3;
+            macc <= la;
+            st   <= S_M4;
           end
         end
 

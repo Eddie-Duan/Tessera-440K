@@ -26,6 +26,12 @@ synth_design -top tess_top -part $part -mode out_of_context
 write_checkpoint -force [file join $outdir post_synth.dcp]
 report_utilization  -file [file join $outdir utilization_synth.rpt]
 report_timing_summary -file [file join $outdir timing_synth.rpt]
+# 关键路径明细：前 20 条（按唯一目的引脚），流水化迭代时直接看这个
+report_timing -max_paths 20 -nworst 20 -unique_pins \
+  -file [file join $root results timing_paths.rpt]
+# 放宽到 slack < 3 ns：看"下一层"还要改哪个锥形域
+report_timing -max_paths 30 -nworst 30 -unique_pins -slack_lesser_than 3.0 \
+  -file [file join $root results timing_paths_near.rpt]
 report_power        -file [file join $outdir power_synth.rpt]
 
 puts "=== SYNTH DONE ==="

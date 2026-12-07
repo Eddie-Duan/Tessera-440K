@@ -1,7 +1,7 @@
 Copyright 1986-2020 Xilinx, Inc. All Rights Reserved.
 -----------------------------------------------------------------------------------------------------------------------------
 | Tool Version     : Vivado v.2020.2 (win64) Build 3064766 Wed Nov 18 09:12:45 MST 2020
-| Date             : Mon Dec  7 17:47:20 2026
+| Date             : Mon Dec  7 21:43:41 2026
 | Host             : EddieDuanLegionY7000P running 64-bit major release  (build 9200)
 | Command          : report_power -file C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K/results/synth/power_synth.rpt
 | Design           : tess_top
@@ -30,14 +30,14 @@ Table of Contents
 ----------
 
 +--------------------------+--------------+
-| Total On-Chip Power (W)  | 0.213        |
+| Total On-Chip Power (W)  | 0.209        |
 | Design Power Budget (W)  | Unspecified* |
 | Power Budget Margin (W)  | NA           |
-| Dynamic (W)              | 0.104        |
+| Dynamic (W)              | 0.100        |
 | Device Static (W)        | 0.109        |
 | Effective TJA (C/W)      | 11.5         |
-| Max Ambient (C)          | 82.5         |
-| Junction Temperature (C) | 27.5         |
+| Max Ambient (C)          | 82.6         |
+| Junction Temperature (C) | 27.4         |
 | Confidence Level         | Medium       |
 | Setting File             | ---          |
 | Simulation Activity File | ---          |
@@ -53,18 +53,18 @@ Table of Contents
 | On-Chip                  | Power (W) | Used     | Available | Utilization (%) |
 +--------------------------+-----------+----------+-----------+-----------------+
 | Clocks                   |     0.004 |        3 |       --- |             --- |
-| Slice Logic              |     0.012 |    20610 |       --- |             --- |
-|   LUT as Logic           |     0.010 |    11231 |     53200 |           21.11 |
-|   CARRY4                 |     0.002 |     2058 |     13300 |           15.47 |
-|   Register               |    <0.001 |     3672 |    106400 |            3.45 |
-|   F7/F8 Muxes            |    <0.001 |      359 |     53200 |            0.67 |
+| Slice Logic              |     0.010 |    20846 |       --- |             --- |
+|   LUT as Logic           |     0.008 |    11056 |     53200 |           20.78 |
+|   CARRY4                 |     0.002 |     1990 |     13300 |           14.96 |
+|   Register               |    <0.001 |     4279 |    106400 |            4.02 |
+|   F7/F8 Muxes            |    <0.001 |      215 |     53200 |            0.40 |
 |   LUT as Distributed RAM |    <0.001 |       86 |     17400 |            0.49 |
 |   Others                 |     0.000 |       21 |       --- |             --- |
-| Signals                  |     0.009 |    16606 |       --- |             --- |
+| Signals                  |     0.007 |    17090 |       --- |             --- |
 | Block RAM                |     0.078 |     85.5 |       140 |           61.07 |
-| DSPs                     |     0.002 |       34 |       220 |           15.45 |
+| DSPs                     |     0.001 |       34 |       220 |           15.45 |
 | Static Power             |     0.109 |          |           |                 |
-| Total                    |     0.213 |          |           |                 |
+| Total                    |     0.209 |          |           |                 |
 +--------------------------+-----------+----------+-----------+-----------------+
 
 
@@ -74,7 +74,7 @@ Table of Contents
 +-----------+-------------+-----------+-------------+------------+-------------+-------------+------------+
 | Source    | Voltage (V) | Total (A) | Dynamic (A) | Static (A) | Powerup (A) | Budget (A)  | Margin (A) |
 +-----------+-------------+-----------+-------------+------------+-------------+-------------+------------+
-| Vccint    |       1.000 |     0.107 |       0.097 |      0.009 |       NA    | Unspecified | NA         |
+| Vccint    |       1.000 |     0.103 |       0.093 |      0.009 |       NA    | Unspecified | NA         |
 | Vccaux    |       1.800 |     0.011 |       0.000 |      0.011 |       NA    | Unspecified | NA         |
 | Vcco33    |       3.300 |     0.000 |       0.000 |      0.000 |       NA    | Unspecified | NA         |
 | Vcco25    |       2.500 |     0.000 |       0.000 |      0.000 |       NA    | Unspecified | NA         |
@@ -150,9 +150,9 @@ Table of Contents
 +------------+-----------+
 | Name       | Power (W) |
 +------------+-----------+
-| tess_top   |     0.104 |
-|   u_sched  |     0.024 |
-|     u_gemm |     0.005 |
+| tess_top   |     0.100 |
+|   u_sched  |     0.021 |
+|     u_gemm |     0.002 |
 |     u_norm |     0.009 |
 |     u_rope |     0.002 |
 +------------+-----------+

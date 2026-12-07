@@ -2,8 +2,16 @@
 
 > **状态更新（int4 / TMAX=128 版本）**：本文记录的卡点已经解决——`tess_top` 的 `amem`
 > 改成了 8 个独立的字节 bank（`am_b0..am_b7`），综合现在一次跑完、0 error / 0 critical warning。
-> 当前 PPA 见 `docs/20_verify.md` §4：LUT 11,427、BRAM 83.5/140、DSP 32、WNS −8.843 ns。
+> 当前 PPA 见 `docs/20_verify.md` §4：LUT 11,142、BRAM 85.5/140、DSP 34、
+> WNS +6.766 ns（综合后）/ +1.469 ns（实现后）。
 > 下面保留最初的诊断记录作为历史。
+
+> **修正（时序流水化后）**：本页末尾"下一步：把 `dot8` 的 8 乘法器加法树打一拍"这个判断
+> **是错的**。`report_timing` 显示真正的关键路径不在 `gemm_row`，而在调度器的注意力分数
+> 点积（`sched.sv`：`ardata` → 16 次 MAC → `rs(·,2)` → `sat8` → `if (sc_val > mx)`，
+> 28.81 ns / 43 级）。实际做的是三级流水（注意力分数、`norm_pow2` pass1、LM Head），
+> `gemm_row` 的点积也一并流水化。逐级收益见 `docs/20_verify.md` §4.1。
+
 
 ## 现象
 `synth_design -top tess_top` 长时间停在 `Cross Boundary and Area Optimization` 之后（>90 min，CPU 持续增长，峰值内存 6.1 GB）。
@@ -109,3 +117,7 @@ end
 
 结论：**装得下、综合通过**，但 BRAM 只剩 0.5 块余量，且 50 MHz 时序未收敛。
 下一步：把 `dot8` 的 8 乘法器加法树打一拍（流水化），预计能把 WNS 拉回正；BRAM 余量为 0，加 ILA 需再缩区域或改 int4 权重。
+
+> 事后修正（同上）：这一页数值是 int8/TMAX=64 时期的。真正的关键路径不在 `dot8`；
+> 三级流水化后（详见 `docs/20_verify.md` §4.1）综合后 WNS +6.766 ns、实现后 +1.469 ns。
+
