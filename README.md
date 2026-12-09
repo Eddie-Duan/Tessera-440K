@@ -61,8 +61,9 @@ Python 位精确参考模型（`tools/tessera/ref_int.py`）自检：
 - 参数量 **393,728** ✓
 - BFP 量化往返误差 **1.08%** ✓
 - 确定性：两次运行 logits md5 一致 ✓
-- 与 fp32 模型余弦 **0.9967**、8 步 argmax **8/8** 一致 ✓
+- 与 fp32 模型余弦 **1.0000**、8 步 argmax **8/8** 一致 ✓（权重来自 `trained.npz`）
 - prefill(8) 与 prefill(4)+decode×4 **完全一致** ✓（KV/位置编码正确）
+- 训练流程与数据见 [docs/60_train.md](docs/60_train.md)
 
 ## 4. 目录
 
@@ -74,6 +75,8 @@ rtl/                 tess_pkg.svh（公共整数函数）· gemm_row · norm_pow
 tb/                  自检 testbench（每个都能单独跑）
 tools/tessera/       ref_int.py（位精确参考）· quantize.py · export_mem.py
                      · gen_vectors.py · make_font.py · run_all.py
+                     · train.py（字节级训练）· trained.npz（训练后的权重）
+                     · data/tinyshakespeare.txt（1.06 MiB 英文语料）
 mem/                 w.mem（393,728 行）· 19 个张量 · exp/silu/rope LUT · font.mem · prompt.mem
 scripts/             仿真与综合脚本
 results/             仿真日志、golden.json、自检报告
