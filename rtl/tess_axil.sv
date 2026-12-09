@@ -23,7 +23,9 @@
 //    0x10 TOKEN   读：弹出 FIFO 头（低 8 位）；FIFO 空时 bit8=1
 //    0x14 CYCLES  最近一次推理周期数低 16 位
 //    0x18 CYCLES  最近一次推理周期数高 16 位
-//    0x40..0x7FF  LCDTXT 写：字符写进 LCD 线性字符缓冲（0x40 → 行 0 列 0）
+//    0x40..0xC7F  LCDTXT 写：字符写进 LCD 线性字符缓冲（0x40 → 行 0 列 0）
+//                 窗口 = 3072 B（>= 100×30 = 3000），偏移按 3000 取模回卷；
+//                 0xC80..0xFFF 等未映射偏移一律"读回 0 / 写忽略"，但必须回 bvalid/rvalid
 //
 //  CDC 说明：AXI 侧与 PL 同属 sys_clk（同一块 FCLK_CLK0 = 50 MHz），
 //            所以全部寄存器都在一个时钟域里，不需要同步器；PS 侧 AXI 时序
@@ -128,14 +130,36 @@ module tess_axil_core #(
     end
   end
 
-  // 写响应
+  // 写响应：**每个写事务恰好一个 bvalid**。
+  // PS 的 Xil_Out32 是背靠背的写，后一笔 wr_fire 完全可能落在前一笔 B 还没被
+  // 接收的时候。若只用一个 bvalid 标志，后一笔的响应会被"合并"掉，主设备就永远
+  // 等不到那个 B —— 总线表现为挂死（CTRL=0、PC 不动）。这里用 pending 计数排队：
+  //   * 有 B 未接收时再来一笔 → pending++
+  //   * B 被接收，若 pending>0 → pending--（bvalid 保持 1），否则撤销 bvalid
+  //   * 同拍"来一笔 + 收一笔" → bvalid 保持 1，pending 不变
+  logic [3:0] b_pend;
+  wire        b_fire = s_axi_bvalid & s_axi_bready;
+
   always_ff @(posedge sys_clk) begin
     if (!rst_n) begin
       s_axi_bvalid <= 1'b0;
       s_axi_bresp  <= 2'b00;
+      b_pend       <= 4'd0;
     end else begin
-      if (wr_fire)                        s_axi_bvalid <= 1'b1;
-      else if (s_axi_bvalid && s_axi_bready) s_axi_bvalid <= 1'b0;
+      case ({wr_fire, b_fire})
+        2'b10: begin
+          if (s_axi_bvalid) begin
+            if (b_pend != 4'hF) b_pend <= b_pend + 4'd1;   // 饱和，不丢不绕回
+          end else begin
+            s_axi_bvalid <= 1'b1;
+          end
+        end
+        2'b01: begin
+          if (b_pend != 4'd0) b_pend       <= b_pend - 4'd1;
+          else                s_axi_bvalid <= 1'b0;
+        end
+        default: begin end       // 2'b00 无事件；2'b11 一来一往，bvalid 保持
+      endcase
     end
   end
 
@@ -270,7 +294,10 @@ module tess_axil_core #(
   wire        wr_is_ctrl  = (wa == 12'h000);
   wire        wr_is_np    = (wa == 12'h004);
   wire        wr_is_pr    = (wa == 12'h008);
-  wire        wr_is_lcd   = (wa >= 12'h040) && (wa <= 12'h7FF);
+  // LCDTXT 窗口：0x40..0xC7F = 3072 B（字符缓冲 100×30 = 3000 B）。
+  // 窗口内任何偏移都算 LCD 写；0xC80..0xFFF 未映射，走 default 分支
+  // （写忽略，但 bvalid 照常返回，不能挂总线）。
+  wire        wr_is_lcd   = (wa >= 12'h040) && (wa <= 12'hC7F);
   wire        axi_lcd_wr  = wr_fire && wr_is_lcd && w_strb_r[0];
 
   wire start_fire = wr_fire && wr_is_ctrl && w_data_r[0] && !busy;
@@ -370,10 +397,16 @@ module tess_axil_core #(
   logic [11:0] lcd_wr_addr;
   logic [7:0]  lcd_wr_data;
 
+  // 线性字符地址按 3000 取模（窗口最大偏移 0xC3F = 3135 < 2*3000，一次条件减即可）。
+  // 这样 +3000..+3135 回卷到 0..135，越界写也不会写到缓冲外、更不会让总线挂住。
+  wire [12:0] lcd_off_raw = {1'b0, wa} - 13'h040;
+  wire [12:0] lcd_off_wr  = (lcd_off_raw >= 13'd3000) ? (lcd_off_raw - 13'd3000)
+                                                      : lcd_off_raw;
+
   always_comb begin
     if (axi_lcd_wr) begin
       lcd_wr_en   = 1'b1;
-      lcd_wr_addr = wa - 12'h040;
+      lcd_wr_addr = lcd_off_wr[11:0];
       lcd_wr_data = w_data_r[7:0];
     end else if (hdr_i != 4'd12) begin
       lcd_wr_en   = 1'b1;
