@@ -32,7 +32,16 @@ bitlen(x)  = x == 0 ? 0 : (位数，即 floor(log2(x)) + 1)
    输出 `y_q[n] = sat8(rs(y32[n], SH))`，`SH` 见 `params.svh`（每矩阵一个）。
 3. **残差**：`r[i] = sat8(x[i] + rs(y[i], SH_ADD))`，`SH_ADD` 每层一个。
 4. **Pow2-RMSNorm**（硬件简化版，文档须注明）：
-   `ss = Σ x[i]^2`；`k = max(0, bitlen(ss) - 7)`；`y[i] = sat8(rs(x[i] * γ[i], k))`，γ 为 int8。
+   `ss = Σ x[i]^2`；`k = max(0, bitlen(ss) - 7) >> 1`（**指数取半，向下取整**）；
+   `y[i] = sat8(rs(x[i] * γ[i], k))`，γ 为 int8。
+   * 为什么要 `>> 1`：`2^k` 才是"除以 rms r"而不是"除以 r²"。设 `ss ≈ D·r²`，
+     `bitlen(ss) ≈ log2(ss)+1`，取半后 `2^k ≈ √(D·r²/128) = r`（D=128），
+     于是 `y ≈ x·γ/r`，输出保留 `≈ γ` 个量化电平。旧公式 `k = bitlen-7` 给出
+     `2^k ≈ r²`，等效除以 r²，norm 输出只剩 3~4 个电平（实测），后级有效位被吃掉。
+   * 取整方向：`k` 必须向下取整（`(bitlen-7)>>1`，bitlen 为奇数时也向下）。
+     Python `ref_int._norm()` 与 RTL `norm_pow2.sv` 用同一个表达式，逐位一致。
+   * 缩放量级变了之后，γ 与 `SH_ADD` 由 `quantize.calibrate()` 重新标定；
+     若残差饱和率 > 1% 再考虑恢复 `RMS_TARGET` 的额外右移。
 5. **RoPE**：`x'=rs(x*cos - y*sin, 15)`，`y'=rs(x*sin + y*cos, 15)`，cos/sin 为 int16 Q15，表 `rope_cos.mem` / `rope_sin.mem`（TMAX×HD/2 = 128×8 = 1024 项），按 `pos, dim/2` 索引。
 6. **注意力分数**：`s32 = Σ_d q[d]*k[d]`；`s = sat8(rs(s32, 9))`。
    * 为什么是 9：int8 的 q/k 均值幅值约 65–75（per-channel 标定后每行满量程），

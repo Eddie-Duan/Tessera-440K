@@ -59,7 +59,7 @@ module tb_norm;
       ss = 0;
       for (j = 0; j < stride_w; j++) ss = ss + f_sq8(xin[m*stride_w + j]);
       bl  = f_bitlen(ss);
-      ksh = (bl > 7) ? (bl - 7) : 0;
+      ksh = (bl > 7) ? ((bl - 7) >> 1) : 0;   // 指数取半（向下取整），与 RTL/ref_int 一致
       for (j = 0; j < stride_w; j++) begin
         expw = f_norm8(xin[m*stride_w + j], {8{8'sd100}}, ksh);
         gotw = amem[base + m*stride_w + j];

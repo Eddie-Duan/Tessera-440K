@@ -341,9 +341,14 @@ class Tessera:
         return sat8_arr(X + rs_arr(y, self.sh[key]))
 
     def _norm(self, X, gname):
-        """Pow2-RMSNorm：ss=Σx²；k=max(0,bitlen(ss)-7)；y=sat8(rs(x*γ, k))"""
+        """Pow2-RMSNorm：ss=Σx²；k=max(0,bitlen(ss)-7)>>1；y=sat8(rs(x*γ, k))
+
+        指数取半（向下取整）：2^k ≈ 2^(bitlen-7)/2 ≈ r（均方根），即除 r 而不是 r²，
+        这样 norm 输出才保留足够电平（原 k=bitlen-7 等效除以 r²，输出只剩 3~4 个电平）。
+        RTL 的 norm_pow2.sv 用 `((nbl-7)>>1)`，与此逐位一致。
+        """
         ss = (X * X).sum(axis=1)
-        k = np.array([max(0, bitlen(int(v)) - POW2_SHIFT) for v in ss], dtype=np.int64)
+        k = np.array([max(0, bitlen(int(v)) - POW2_SHIFT) >> 1 for v in ss], dtype=np.int64)
         return sat8_arr(rs_arr(X * self.w[gname], k[:, None]))
 
     def _rope(self, X, pos0, heads):
@@ -510,7 +515,8 @@ class TesseraFP32:
 
     def _norm(self, X, gname):
         ss = (X * X).sum(axis=1)
-        k = np.array([max(0, bitlen(int(v)) - POW2_SHIFT) for v in ss], dtype=np.float32)
+        k = np.array([max(0, bitlen(int(v)) - POW2_SHIFT) >> 1 for v in ss],
+                     dtype=np.float32)
         return self._q(X * self.w[gname] / (2.0 ** k)[:, None])
 
     def _rope(self, X, pos0, heads):

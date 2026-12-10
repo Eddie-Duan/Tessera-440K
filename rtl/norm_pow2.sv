@@ -1,7 +1,9 @@
 `timescale 1ns/1ps
 // Pow2-RMSNorm：两遍法
-//   pass1: ss = Σ x²        → k = max(0, bitlen(ss)-7)
+//   pass1: ss = Σ x²        → k = (bitlen(ss)-7) >> 1（指数取半、向下取整）
 //   pass2: y = sat8(rs(x*γ, k))，整字写回（8 字节）
+// 取半的原因：2^k ≈ r（均方根）而不是 r²，输出保留足够电平（见 CONTRACT §2.4）。
+// 与 tools/tessera/ref_int.py 的 _norm() 用同一表达式，Python 与 RTL 逐位一致。
 `include "tess_pkg.svh"
 module norm_pow2 (
   input  logic        clk,
@@ -79,11 +81,11 @@ module norm_pow2 (
             st <= S_P1D;
           end
           S_P1D: begin
-            // 级 2：平衡树 + 累加 + bitlen → ksh
+            // 级 2：平衡树 + 累加 + bitlen → ksh（指数取半：k = (bitlen-7)>>1）
             automatic int nbl = f_bitlen(ss + sq_sum);
             ss <= ss + sq_sum;
             if (j == stride_r - 1) begin
-              ksh <= (nbl > 7) ? (nbl[4:0] - 5'd7) : 5'd0;
+              ksh <= (nbl > 7) ? ((nbl[4:0] - 5'd7) >> 1) : 5'd0;
               j   <= 0;
               st  <= S_P2A;
             end else begin
