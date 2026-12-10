@@ -1,0 +1,42 @@
+Tessera-440K · Python 整数参考模型自检
+生成时间 2026-12-07 17:38:55
+CONTRACT: V=512 D=128 L=2 H=8 HD=16 KVH=2 F=320 TMAX=128；参数量 393,728
+
+SH 标定（11 趟前向，标定 prompt=b'tessera!'）：
+  SH_WQ_L0=2 SH_WK_L0=1 SH_WV_L0=1 SH_WO_L0=5 SH_GATE_L0=1 SH_UP_L0=1 SH_DOWN_L0=3 SH_WQ_L1=1 SH_WK_L1=1 SH_WV_L1=1 SH_WO_L1=4 SH_GATE_L1=1 SH_UP_L1=1 SH_DOWN_L1=2 SH_AV_L0=7 SH_AV_L1=7 SH_ADD_L0=5 SH_ADD_L1=5
+
+[PASS] 参数量：参数量 = 393,728（CONTRACT 393,728）
+[PASS] BFP 量化往返：BFP 往返相对误差 max = 1.076% (< 2%)；normal×1000: k=5, rel=1.076%；uniform×200: k=1, rel=0.650%；int8 输入恒等 = True
+[PASS] 确定性：两次运行 logits 完全一致 = True（md5 a46e34dd9ee5），权重一致 = True
+[PASS] fp32 对照：末位余弦：实数口径 0.9963、同网格口径 0.9985（阈值 0.98，达标）；逐位最小余弦 0.9904；8 步 argmax 与 fp32 一致 8/8
+[PASS] prefill/decode 等价：prefill(8) 与 prefill(4)+decode×4 的末位 logits 完全一致 = True，pos=8/8
+[PASS] int32 不溢出：标定 max|y32| 上界 = 16,256（int32 上限 2,147,483,647）
+[PASS] mem 回读一致：mem/ 回读后 logits 与内存模型完全一致 = True
+
+备注 1（SH_ADD 的取值）：CONTRACT §2.3 的加数是 §2.2 已经 sat8 的 y_q，按 max|y| 套同一公式必然得到 SH_ADD=0（等价写法：加数取 y32 则得到 max(SH_WO,SH_DOWN)，算术结果相同）。本次在公式值之上按“残差 rms ≤ 32”的准则再加 5 位，理由是下面备注 2 的量化有效位问题；把 quantize.RMS_TARGET 置 None 可退回纯公式标定。
+备注 2（SH_ADD=0 时的量化有效位，这是 fp32 余弦的诊断数据）：
+  SH_ADD=0（公式值）：残差 rms 87.5、L1 norm 输出 rms 1.24、残差饱和 24.0%、末位余弦 0.7375
+  SH_ADD=5（本次采用）：残差 rms 31.0、L1 norm 输出 rms 3.79、残差饱和 0.0%、末位余弦 0.9963
+  原因：Pow2-RMSNorm 的 k=max(0,bitlen(ss)-7) 等效于除以 r²，输出幅度 ≈ γ/r；残差 r 越大，后一层 norm 输出越少 bit，1 LSB 的相对误差就越大。
+备注 3（其它 CONTRACT 歧义与取舍）：
+  * L1 权重块起始 0x36000 与 L0.down（…+0x38000）重叠且总数只有 385,536，已按紧密打包改为 0x38000，终点 0x60200 = 393,728；
+  * 末层 Norm 无独立 γ，复用 L1.g2；
+  * GQA 映射 q 头 h → kv 头 h//4；RoPE 头内相邻维成对 (2i,2i+1)，索引 pos*8+i；
+  * EXP_LUT[d]=round(128*exp(-d/4))（统一 8 位）、SILU_LUT[g+128]=sat8(round(silu(g))) （CONTRACT 只固定了项数与 Q 格式；EXP_LUT[0]=128、p=(e*R)>>23）；
+  * softmax 的 p 上限天然是 64（2^30/2^24），AV 增益已由 SH_AV 吸收。
+
+备注 4（精度：per-channel 重量化 + emb 保持 int8，任务书要求 cosine ≥ 0.98）：
+  语义：y_q[n] = sat8(rs(y32[n]*MUL[n], 7+SH[n]))，MUL∈[64,127]（Q7 尾数）、SH∈[0,15]；每行一组，由标定给出（见 quantize.row_tables）。
+  演进（都是实测，逐位比较口径见 [fp32 对照]）：
+    全 int4 + 全局 SH            : 余弦 0.7401，argmax 5/8
+    全 int4 + per-channel        : 余弦 0.8594，argmax 3/8（只加逐行缩放不够）
+    emb int8 + 其余 int4 + per-channel : **余弦 0.9963，argmax 8/8**（本版）
+    全 int8 基线                 : 余弦 0.9969，argmax 8/8
+  为什么必须让 emb 留 int8：emb 同时是 embedding 查表源，int4 后残差流起点只有 ±8，layer1 的残差 ss 在 Pow2-RMSNorm 的 k=bitlen(ss)-7 阶跃边界附近抖动，k 翻转 → 整层放大/缩小 2 倍，余弦掉到 0.86（同网格口径 0.9105 也是这个原因）。per-channel 只作用于 GEMM 输出，救不了起点精度。
+  代价：emb 65,536 B（int8）+ 其余 163,840 B（int4）+ γ 512 B = 229,888 B，仍只有全 int8 的 58%；BRAM 85.5/140（NP_MAX=8）/ 见 docs/20_verify.md。
+  另外：AV 仍用全局 SH（AV 也上逐行表实测更差：0.48）；LM Head 的逐行表恒为 (127,0) 且 RTL 不消费 —— logits 是 int32、跨行必须可比，逐行缩放会改 argmax。
+
+输出：mem/w.mem 229,888 行、mem/params.json、rtl/params.svh、results/vectors/golden.json
+8 步 argmax = [33, 33, 33, 33, 33, 33, 33, 33]
+耗时：quantize 0.12s，export 0.21s，vectors 0.03s，自检 0.23s，合计 0.59s
+结论：全部通过

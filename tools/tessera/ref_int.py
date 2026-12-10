@@ -1,0 +1,580 @@
+# -*- coding: utf-8 -*-
+"""Tessera-440K 位精确整数参考模型（纯 Python + numpy，无 torch、无 GPU）。
+
+严格按 CONTRACT.md 第 2 节的整数语义实现：rs / sat8 / bitlen / BFP 量化 /
+GEMV·GEMM（int8×int8→int32）/ Pow2-RMSNorm / RoPE(Q15) / 注意力分数(>>2) /
+softmax(EXP_LUT + R + (e*R)>>23) / AV / SwiGLU / 残差 / LM Head + argmax。
+
+约定：
+  * 整数通路里没有任何浮点运算，全部是精确整数（numpy int64 只用于向量化加速，
+    绝不引入浮点；|y32| ≤ 320*127*127，远小于 int32 上限，但用 int64 更保险）。
+  * 右移一律用 `>>`：Python 与 numpy 对负数都是算术右移（向下取整），与 RTL 一致。
+  * 规格里用 `rs()` 显式表达"加半个 LSB 再右移"的 round-half-up。
+"""
+
+from __future__ import annotations
+
+import json
+import math
+from pathlib import Path
+
+import numpy as np
+
+# ---------------------------------------------------------------- 模型常量
+V, D, L, H, HD = 512, 128, 2, 8, 16
+KVH, F, TMAX = 2, 320, 128
+QPG = H // KVH            # 每个 KV 头服务的 q 头数（GQA 分组 = 4）
+GAMMA_INIT = 127          # γ 初值（Q7：127 ≈ 1.0）
+POW2_SHIFT = 7            # BFP / Pow2-RMSNorm 的目标位宽
+SILU_SH = 7               # SwiGLU：h = rs(SILU_LUT[g+128] * u, 7)
+ROPE_Q = 15               # cos/sin 为 Q15
+SCORE_SH = 2              # 注意力分数 s=(Q·K)>>SCORE_SH（除以 √HD=4）
+EXP_STEP = 4.0            # EXP_LUT[d] = round(128*exp(-d/4))，8 位可存（见 make_exp_lut）
+
+# ------------------------------------------------ 权重内存布局（元素偏移）
+# 与 CONTRACT 第 3 节逐项一致；唯一例外是 L1 块：CONTRACT 写 0x36000，
+# 但 L0.down 占到 0x2E000+0xA000=0x38000，按 0x36000 会与 L0.down 重叠 8192 个
+# 元素且总长变成 385,536（≠ 393,728）。这里按"紧密打包且总数=393,728"取 0x38000，
+# 终点正好 0x60200 = 393,728。
+LAYOUT = [
+    ("emb",     0x00000, 512, 128),
+    ("L0.wq",   0x10000, 128, 128),
+    ("L0.wk",   0x14000,  32, 128),
+    ("L0.wv",   0x15000,  32, 128),
+    ("L0.wo",   0x16000, 128, 128),
+    ("L0.gate", 0x1A000, 320, 128),
+    ("L0.up",   0x24000, 320, 128),
+    ("L0.down", 0x2E000, 128, 320),
+    ("L1.wq",   0x38000, 128, 128),
+    ("L1.wk",   0x3C000,  32, 128),
+    ("L1.wv",   0x3D000,  32, 128),
+    ("L1.wo",   0x3E000, 128, 128),
+    ("L1.gate", 0x42000, 320, 128),
+    ("L1.up",   0x4C000, 320, 128),
+    ("L1.down", 0x56000, 128, 320),
+    ("L0.g1",   0x60000,   1, 128),
+    ("L0.g2",   0x60080,   1, 128),
+    ("L1.g1",   0x60100,   1, 128),
+    ("L1.g2",   0x60180,   1, 128),
+]
+TOTAL_PARAMS = sum(r * c for _, _, r, c in LAYOUT)      # 393,728
+
+
+def is_gamma(name: str) -> bool:
+    """γ（Pow2-RMSNorm 的 scale）不参与 int4 量化，仍是 int8（初值 127）"""
+    return name.endswith(("g1", "g2"))
+
+
+# emb 保持 int8（残差流的精度起点；int4 后 X 只有 ±8，layer1 会在 Pow2-RMSNorm 的
+# k=bitlen(ss)-7 阶跃上发散），其余权重是 int4；γ 也仍是 int8。
+I8_TENSORS = ("emb",)
+EMB_PARAMS = 512 * 128                                  # 65,536
+I4_PARAMS = sum(r * c for nl, _o, r, c in LAYOUT
+                if not is_gamma(nl) and nl not in I8_TENSORS)   # 327,680
+WEIGHT_PARAMS = sum(r * c for nl, _o, r, c in LAYOUT if not is_gamma(nl))
+GAMMA_PARAMS = TOTAL_PARAMS - WEIGHT_PARAMS             # 512
+
+
+def packed_layout():
+    """int4 打包后 w.mem 的物理布局 → [(name, elem_off, byte_off, rows, cols)]
+
+    w.mem 的行 = 1 字节：
+      * [0, EMB_PARAMS)                       emb（int8，每行 1 个元素）
+      * [EMB_PARAMS, EMB_PARAMS+I4_PARAMS//2) 其余权重 int4，每字节 2 个（低半字节在前）
+      * [+ GAMMA_PARAMS)                      γ（int8，每行 1 个）
+
+    elem_off 仍是"元素流"里的下标（与 LAYOUT 一致，供 from_mem 回读拼接），
+    byte_off 才是 w.mem 的行号，也是 rtl/params.svh 里 A_* 的取值。
+    """
+    out, g = [], 0
+    for name, off, rows, cols in LAYOUT:
+        if is_gamma(name):
+            byte_off = EMB_PARAMS + I4_PARAMS // 2 + g   # γ 每个元素占 1 字节
+            g += rows * cols
+        elif name in I8_TENSORS:
+            byte_off = off                               # emb：1 元素 1 字节
+        else:
+            byte_off = EMB_PARAMS + (off - EMB_PARAMS) // 2
+        out.append((name, off, byte_off, rows, cols))
+    return out
+
+
+# w.mem 行数（字节数）= 65,536(int8 emb) + 163,840(int4) + 512(γ)
+WMEM_BYTES = EMB_PARAMS + I4_PARAMS // 2 + GAMMA_PARAMS  # 229,888
+# wmem ROM 字数（64 位字）
+WMEM_WORDS = WMEM_BYTES // 8                             # 28,736
+
+
+def table_rows():
+    """per-channel 表的行布局 [(name, rows)]（顺序固定，RTL 用行基址索引）
+
+    只有"输出要 sat8 重量化"的 14 个权重矩阵需要表（emb 只做查表/LM Head，
+    不重量化，所以不在表里）；最后一项 LM Head 是恒等行（见 params.svh 注释）。
+    MUL 与 SH 两张表共用同一套行号。
+    """
+    out = [(nm, r) for nm, _o, r, _c in LAYOUT
+           if not is_gamma(nm) and nm != "emb"]
+    out.append(("lm", 512))
+    return out
+
+
+TABLE_TOTAL = sum(r for _n, r in table_rows())           # 2,688
+
+# 矩阵 → SH 键；与 CONTRACT 第 2 节一致（SwiGLU 的 SH_G/SH_U 就是 gate/up 矩阵的 SH）
+MAT_SH = [
+    ("L0.wq", "SH_WQ_L0"), ("L0.wk", "SH_WK_L0"), ("L0.wv", "SH_WV_L0"),
+    ("L0.wo", "SH_WO_L0"), ("L0.gate", "SH_GATE_L0"), ("L0.up", "SH_UP_L0"),
+    ("L0.down", "SH_DOWN_L0"),
+    ("L1.wq", "SH_WQ_L1"), ("L1.wk", "SH_WK_L1"), ("L1.wv", "SH_WV_L1"),
+    ("L1.wo", "SH_WO_L1"), ("L1.gate", "SH_GATE_L1"), ("L1.up", "SH_UP_L1"),
+    ("L1.down", "SH_DOWN_L1"),
+]
+SH_KEYS = [k for _, k in MAT_SH] + ["SH_AV_L0", "SH_AV_L1", "SH_ADD_L0", "SH_ADD_L1"]
+# CONTRACT 2.9 用的是 SH_G / SH_U / SH_DN 名字，params.svh 里写成别名
+SH_ALIAS = {
+    "SH_G_L0": "SH_GATE_L0", "SH_U_L0": "SH_UP_L0", "SH_DN_L0": "SH_DOWN_L0",
+    "SH_G_L1": "SH_GATE_L1", "SH_U_L1": "SH_UP_L1", "SH_DN_L1": "SH_DOWN_L1",
+}
+
+
+# ------------------------------------------------------------------ 整数原语
+def bitlen(x: int) -> int:
+    """bitlen(x) = x==0 ? 0 : floor(log2|x|)+1（CONTRACT 2 节）"""
+    x = abs(int(x))
+    return 0 if x == 0 else x.bit_length()
+
+
+def rs(x: int, s: int) -> int:
+    """标量算术右移，round-half-up：rs(x,s) = (x + (1<<(s-1))) >> s；s=0 时等于 x"""
+    x = int(x)
+    return x if s == 0 else (x + (1 << (s - 1))) >> s
+
+
+def sat8(x: int) -> int:
+    """饱和到 int8 对称范围 [-127, 127]"""
+    x = int(x)
+    return -127 if x < -127 else (127 if x > 127 else x)
+
+
+def rs_arr(x, s):
+    """rs 的数组版；s 可以是标量，也可以是每行一个的 (T,1) 数组"""
+    x = np.asarray(x, dtype=np.int64)
+    if np.isscalar(s) or np.ndim(s) == 0:
+        s = int(s)
+        return x if s == 0 else (x + (1 << (s - 1))) >> s
+    s = np.asarray(s, dtype=np.int64)
+    add = np.where(s > 0, np.int64(1) << np.maximum(s - 1, 0), np.int64(0))
+    return (x + add) >> s
+
+
+def sat8_arr(x):
+    """sat8 的数组版"""
+    return np.clip(np.asarray(x, dtype=np.int64), -127, 127)
+
+
+# ------------------------------------------------------------------- 查表生成
+def make_exp_lut() -> np.ndarray:
+    """EXP_LUT：33 项 8 位（128 = 1.0），EXP_LUT[0]=128，指数底数见 EXP_STEP。
+
+    统一成 8 位的原因：DSP 的 ROM 端口只存 8 位字节，256 需要 9 bit 存不下。
+    d>32 的位置（softmax 里 d 先 clamp 到 31）恒为 0，不进表。
+    """
+    return np.array([int(round(128.0 * math.exp(-d / EXP_STEP)))
+                     for d in range(33)], dtype=np.int64)
+
+
+def make_silu_lut() -> np.ndarray:
+    """SILU_LUT：256 项 int8，SILU_LUT[g+128] = sat8(round(silu(g)))，g∈[-128,127]。
+
+    取值范围即 g 的整数单位（silu(127)≈127），所以 rs(LUT*u,7) 相当于乘一个
+    Q7 的门控系数。
+    """
+    return np.array([sat8(int(round(g * 0.5 * (1.0 + math.tanh(g / 2.0)))))
+                     for g in range(-128, 128)], dtype=np.int64)
+
+
+def make_rope_tables():
+    """RoPE cos/sin：int16 Q15，形状 (TMAX, HD/2)，索引 [pos, dim/2]"""
+    cos = np.zeros((TMAX, HD // 2), dtype=np.int64)
+    sin = np.zeros((TMAX, HD // 2), dtype=np.int64)
+    for i in range(HD // 2):
+        theta = 10000.0 ** (-2.0 * i / HD)          # 频率
+        for p in range(TMAX):
+            ang = p * theta
+            cos[p, i] = int(round(math.cos(ang) * 32767))
+            sin[p, i] = int(round(math.sin(ang) * 32767))
+    return cos, sin
+
+
+def default_luts() -> dict:
+    """默认参数表（quantize.py 会把它落盘成 .mem）"""
+    cos, sin = make_rope_tables()
+    return {"exp": make_exp_lut(), "silu": make_silu_lut(), "cos": cos, "sin": sin}
+
+
+# --------------------------------------------------------------- BFP 块量化
+def bfp_quantize_k(x):
+    """向量（或若干行）→ int8 块浮点，返回 (q, k)。k 随向量走，不存盘。"""
+    X = np.atleast_2d(np.asarray(x, dtype=np.int64))
+    m = np.abs(X).max(axis=1)
+    k = np.array([max(0, bitlen(int(v)) - POW2_SHIFT) for v in m], dtype=np.int64)
+    return sat8_arr(rs_arr(X, k[:, None])), k
+
+
+def bfp_quantize(x):
+    """BFP 量化（只要 q）。注意：输入若已在 int8 范围内，则 k=0、输出恒等于输入。"""
+    q, k = bfp_quantize_k(x)
+    return q if np.ndim(x) == 2 else q[0]
+
+
+def bfp_dequantize(q, k) -> np.ndarray:
+    """BFP 反量化：xd = q << k（自检用）"""
+    return np.asarray(q, dtype=np.int64) << np.asarray(k, dtype=np.int64)
+
+
+def need_sh(x) -> int:
+    """SH = max(0, bitlen(max|x|) - 7)：把满量程压到 ≤127 所需的最小右移量"""
+    return max(0, bitlen(int(np.abs(x).max())) - POW2_SHIFT)
+
+
+# =============================================================== 整数参考模型
+class Tessera:
+    """位精确整数参考模型。prefill 与 decode 共用 _run，只有 T 不同。"""
+
+    def __init__(self, weights: dict, luts: dict | None = None, sh: dict | None = None,
+                 mul: dict | None = None, shq: dict | None = None):
+        self.w = {k: np.asarray(v, dtype=np.int64) for k, v in weights.items()}
+        luts = luts or default_luts()
+        self.cos, self.sin = luts["cos"], luts["sin"]
+        self.exp_lut, self.silu_lut = luts["exp"], luts["silu"]
+        self.sh = {k: 0 for k in SH_KEYS}
+        self.sh.update({k: int(v) for k, v in (sh or {}).items()})
+        # per-channel（逐输出行）重量化表：y_q[n] = sat8(rs(y32[n]*MUL[n], 7+SH[n]))
+        self.mul = {k: np.asarray(v, dtype=np.int64) for k, v in (mul or {}).items()}
+        self.shq = {k: np.asarray(v, dtype=np.int64) for k, v in (shq or {}).items()}
+        self.cal_rows = None              # 标定时记录每个矩阵的逐行 max|y32|
+        self.auto_sh = False              # True 时边跑边按 need_sh 标定 SH
+        self.freeze = set()               # auto_sh 下不重算的 SH 键
+        self.trace = None                 # 非 None 时记录注意力中间量
+        self.reset()
+
+    # ---- 构造 / 复位
+    @classmethod
+    def from_mem(cls, mem_dir) -> "Tessera":
+        """从 mem/ 目录（params.json + w.mem + LUT）加载
+
+        w.mem 是 int4 打包后的字节流（每行 1 字节）：前 WEIGHT_PARAMS//2 行每字节
+        装 2 个 int4（低半字节在前），尾部 512 行是 int8 γ。这里做一次解包，
+        还原成 393,728 个"int4 值域里的整数"，再用 params.json 的 elem_off 切片。
+        """
+        d = Path(mem_dir)
+        params = json.loads((d / "params.json").read_text(encoding="utf-8"))
+        raw = np.loadtxt(d / "w.mem", dtype=np.int64).reshape(-1)
+        assert raw.size == params["lines"], "w.mem 行数与 params.json 不符"
+        i4b = EMB_PARAMS
+        i4e = EMB_PARAMS + I4_PARAMS // 2
+        emb = raw[:i4b]
+        emb = np.where(emb >= 128, emb - 256, emb)           # emb：int8
+        wbytes, gbytes = raw[i4b:i4e], raw[i4e:]
+        lo = (wbytes & 0x0F)
+        hi = (wbytes >> 4) & 0x0F
+        vals = np.empty(wbytes.size * 2, dtype=np.int64)
+        vals[0::2] = np.where(lo >= 8, lo - 16, lo)          # 低半字节在前
+        vals[1::2] = np.where(hi >= 8, hi - 16, hi)
+        gam = np.where(gbytes >= 128, gbytes - 256, gbytes)  # γ：int8
+        flat = np.concatenate([emb, vals, gam])
+        assert flat.size == params["total"], "w.mem 解包后元素数与 params.json 不符"
+        w = {t["name"]: flat[t["elem_off"]:t["elem_off"] + t["rows"] * t["cols"]]
+             .reshape(t["rows"], t["cols"]) for t in params["layout"]}
+        luts = {
+            "exp": np.loadtxt(d / "exp_lut.mem", dtype=np.int64),
+            "silu": np.loadtxt(d / "silu_lut.mem", dtype=np.int64),
+            "cos": np.loadtxt(d / "rope_cos.mem", dtype=np.int64).reshape(TMAX, HD // 2),
+            "sin": np.loadtxt(d / "rope_sin.mem", dtype=np.int64).reshape(TMAX, HD // 2),
+        }
+        mul, shq = {}, {}
+        for name, t in (params.get("per_row") or {}).items():
+            mul[name] = np.loadtxt(d / t["mul"], dtype=np.int64).reshape(-1)
+            shq[name] = np.loadtxt(d / t["sh"], dtype=np.int64).reshape(-1)
+        return cls(w, luts, params["sh"], mul, shq)
+
+    def reset(self):
+        """清空 KV cache 与位置计数"""
+        self.pos = 0
+        self.kv_k = [np.zeros((TMAX, KVH, HD), np.int64) for _ in range(L)]
+        self.kv_v = [np.zeros((TMAX, KVH, HD), np.int64) for _ in range(L)]
+
+    # ---- 单算子
+    def _lin(self, A, name, sh_key, cal=None):
+        """矩阵乘 + 重量化：y32 = A·wᵀ（int8×int8→int32）
+
+        * 有逐行表（self.mul[name]）时用 per-channel 公式
+          y_q[n] = sat8(rs(y32[n]*MUL[n], 7+SH[n]))；
+        * 否则退回全局 SH：y_q = sat8(rs(y32, SH))。
+        """
+        y32 = A @ self.w[name].T
+        _bump(cal, sh_key, y32)
+        if self.cal_rows is not None:                 # 标定：逐行最大幅值
+            r = np.abs(y32).max(axis=0)
+            old = self.cal_rows.get(name)
+            self.cal_rows[name] = r if old is None else np.maximum(old, r)
+        if self.auto_sh and sh_key not in self.freeze:
+            self.sh[sh_key] = need_sh(y32)            # 全局 SH 始终当兜底维护
+        if name in self.mul:
+            m = self.mul[name][None, :]
+            s = 7 + self.shq[name][None, :]
+            return sat8_arr(rs_arr(y32 * m, s))
+        return sat8_arr(rs_arr(y32, self.sh[sh_key]))
+
+    def _add_res(self, X, y, layer, cal=None):
+        """残差：r = sat8(x + rs(y, SH_ADD))"""
+        key = f"SH_ADD_L{layer}"
+        _bump(cal, key, y)
+        if self.auto_sh and key not in self.freeze:
+            self.sh[key] = need_sh(y)
+        return sat8_arr(X + rs_arr(y, self.sh[key]))
+
+    def _norm(self, X, gname):
+        """Pow2-RMSNorm：ss=Σx²；k=max(0,bitlen(ss)-7)；y=sat8(rs(x*γ, k))"""
+        ss = (X * X).sum(axis=1)
+        k = np.array([max(0, bitlen(int(v)) - POW2_SHIFT) for v in ss], dtype=np.int64)
+        return sat8_arr(rs_arr(X * self.w[gname], k[:, None]))
+
+    def _rope(self, X, pos0, heads):
+        """RoPE：按 (pos, dim/2) 查 Q15 表，对每个头的相邻维对做复数旋转
+
+        注意 sat8：|x*cos-y*sin|>>15 最大 (2*127*32767)>>15 = 254，必须饱和回
+        int8（激活是 int8 存储；rtl/rope.sv 的 f_rope8 也是 f_sat8）。
+        """
+        T = X.shape[0]
+        pos = np.arange(pos0, pos0 + T)
+        idx = np.arange(HD // 2)[None, :]
+        c = self.cos[pos[:, None], idx][:, None, :]
+        s = self.sin[pos[:, None], idx][:, None, :]
+        Xh = X.reshape(T, heads, HD)
+        a = Xh[:, :, 0::2].copy()
+        b = Xh[:, :, 1::2].copy()
+        Xh[:, :, 0::2] = sat8_arr(rs_arr(a * c - b * s, ROPE_Q))
+        Xh[:, :, 1::2] = sat8_arr(rs_arr(a * s + b * c, ROPE_Q))
+        return Xh.reshape(T, heads * HD)
+
+    def _softmax(self, s):
+        """softmax：d=m-s（>31 记 31）→ EXP_LUT → S → R=floor(2^30/S) → sat8((e*R)>>23)
+
+        注意 sat8：e[0]=128 时单元素行的 p=(128*2^23)>>23=128，超出 int8，
+        CONTRACT §2.7 规定 p 落回 [-127,127]，RTL 的 f_prob8 也做同样的饱和。
+        """
+        m = int(s.max())
+        d = np.minimum(m - s, 31)
+        e = self.exp_lut[d]
+        R = (1 << 30) // int(e.sum())
+        return sat8_arr((e * R) >> 23)
+
+    def _av(self, layer, q, pos0, T, cal=None):
+        """注意力分数 + softmax + AV（逐 q 头；GQA：kvh = h//4）"""
+        K, Vv = self.kv_k[layer], self.kv_v[layer]
+        key = f"SH_AV_L{layer}"
+        out = np.zeros((T, D), np.int64)
+        for ti in range(T):
+            t = pos0 + ti                       # 当前 query 的绝对位置（因果）
+            for h in range(H):
+                kh = h // QPG
+                s32 = K[:t + 1, kh] @ q[ti, h * HD:(h + 1) * HD]
+                s = sat8_arr(rs_arr(s32, SCORE_SH))    # 除以 √HD = 4
+                p = self._softmax(s)
+                y32 = Vv[:t + 1, kh].T @ p
+                _bump(cal, key, y32)
+                if self.auto_sh and key not in self.freeze:
+                    self.sh[key] = max(self.sh[key], need_sh(y32))
+                out[ti, h * HD:(h + 1) * HD] = sat8_arr(rs_arr(y32, self.sh[key]))
+                if self.trace is not None:
+                    self.trace.append({"layer": layer, "pos": t, "head": h,
+                                       "s32": s32.tolist(), "scores": s.tolist(),
+                                       "p": p.tolist()})
+        return out
+
+    # ---- 主干（prefill 与 decode 共用这一段）
+    def _run(self, tokens, cal=None, dbg=None):
+        T = len(tokens)
+        pos0 = self.pos
+        assert T > 0 and pos0 + T <= TMAX, f"上下文越界：{pos0}+{T} > {TMAX}"
+        X = bfp_quantize(self.w["emb"][np.asarray(tokens)])        # (T,D) 残差流
+        for layer in range(L):
+            p = f"L{layer}"
+            db = dbg.setdefault(p, {}) if dbg is not None else None
+            # ---- 注意力分支
+            xn = self._norm(X, f"{p}.g1")
+            q = self._lin(xn, f"{p}.wq", f"SH_WQ_L{layer}", cal)
+            k = self._lin(xn, f"{p}.wk", f"SH_WK_L{layer}", cal)
+            v = self._lin(xn, f"{p}.wv", f"SH_WV_L{layer}", cal)
+            q = self._rope(q, pos0, H)
+            k = self._rope(k, pos0, KVH)
+            self.kv_k[layer][pos0:pos0 + T] = k.reshape(T, KVH, HD)
+            self.kv_v[layer][pos0:pos0 + T] = v.reshape(T, KVH, HD)
+            att = self._av(layer, q, pos0, T, cal)
+            o = self._lin(att, f"{p}.wo", f"SH_WO_L{layer}", cal)
+            x1 = self._add_res(X, o, layer, cal)                       # 残差 1
+            X = x1
+            # ---- FFN 分支（SwiGLU）
+            xn2 = self._norm(X, f"{p}.g2")
+            g = self._lin(xn2, f"{p}.gate", f"SH_GATE_L{layer}", cal)
+            u = self._lin(xn2, f"{p}.up", f"SH_UP_L{layer}", cal)
+            h = sat8_arr(rs_arr(self.silu_lut[g + 128] * u, SILU_SH))
+            d = self._lin(h, f"{p}.down", f"SH_DOWN_L{layer}", cal)
+            X = self._add_res(X, d, layer, cal)                        # 残差 2
+            if db is not None:
+                db.update({"xn1": xn, "q": q, "k": k, "v": v, "attn": att, "o": o,
+                           "x1": x1, "xn2": xn2, "gate": g, "up": u, "h": h,
+                           "down": d, "x_out": X})
+        xn = self._norm(X, f"L{L - 1}.g2")     # 末层 norm 复用最后一层的 g2（无独立 γ）
+        logits = xn @ self.w["emb"].T          # LM Head（与 embedding 共享权重）
+        self.pos += T
+        return logits, xn
+
+    # ---- 对外接口
+    def prefill(self, tokens, dbg=None):
+        """整段 prompt 一次算完，返回 (T,V) logits（每行一个位置）"""
+        logits, _ = self._run(list(tokens), dbg=dbg)
+        return logits
+
+    def decode_one(self, token, dbg=None):
+        """单 token 增量解码（与 prefill 同一段代码，只有 T=1）"""
+        logits, _ = self._run([int(token)], dbg=dbg)
+        return logits[0]
+
+    def forward(self, tokens, n_steps=0):
+        """prefill + n_steps 步自回归解码，返回 [(logits(512), argmax), ...]"""
+        lg = self.prefill(tokens)
+        steps = [(lg[-1].copy(), int(np.argmax(lg[-1])))]
+        for _ in range(n_steps):
+            lg = self.decode_one(steps[-1][1])
+            steps.append((lg, int(np.argmax(lg))))
+        return steps
+
+
+def _bump(cal, key, y32):
+    """标定：记录某个中间量的 max|x|（cal 为 None 时什么都不做）"""
+    if cal is not None:
+        cal[key] = max(cal.get(key, 0), int(np.abs(y32).max()))
+
+
+# ================================================================ fp32 对照模型
+class TesseraFP32:
+    """"同一结构"的 float32 版，用于结构正确性抽查。
+
+    两种口径（round_to_grid 开关）：
+      * False（默认）：纯实数前向，只在 ±127 处裁剪 —— 与整数模型的差异 = 量化噪声；
+      * True：在所有激活边界按整数模型的网格取整（rs/rnd-half-up），
+              exp/silu 仍用精确实数 —— 与整数模型的差异只剩 LUT 近似，
+              用来判定"整数实现 == 同一结构的实数实现"，即结构/算术正确性。
+    两者都不共用 _run（独立写一遍），这样同一处结构 bug 要两边都写错才会漏掉。
+    """
+
+    def __init__(self, m: Tessera):
+        self.w = {k: v.astype(np.float32) for k, v in m.w.items()}
+        self.sh = m.sh
+        self.mul = m.mul
+        self.shq = m.shq
+        self.cos = m.cos.astype(np.float32) / 32768.0
+        self.sin = m.sin.astype(np.float32) / 32768.0
+        self.round_to_grid = False      # True：把激活也落到整数模型的量化网格上
+        self.reset()
+
+    def reset(self):
+        self.pos = 0
+        self.kv_k = [np.zeros((TMAX, KVH, HD), np.float32) for _ in range(L)]
+        self.kv_v = [np.zeros((TMAX, KVH, HD), np.float32) for _ in range(L)]
+
+    @staticmethod
+    def _clip(x):
+        return np.clip(x, -127.0, 127.0)
+
+    def _q(self, x, clip=True):
+        """输出落到激活网格：round_to_grid 时按 rs(x,0) 的 round-half-up 取整"""
+        x = np.floor(x + 0.5) if self.round_to_grid else x
+        return self._clip(x) if clip else x
+
+    def _lin(self, A, name, sh_key):
+        y = A @ self.w[name].T
+        if name in self.mul:                          # per-channel：乘 MUL/2^(7+SH)
+            y = y * self.mul[name] / np.float32(2.0) ** (7 + self.shq[name])
+        else:
+            y = y / np.float32(2.0 ** self.sh[sh_key])
+        return self._q(y)
+
+    def _norm(self, X, gname):
+        ss = (X * X).sum(axis=1)
+        k = np.array([max(0, bitlen(int(v)) - POW2_SHIFT) for v in ss], dtype=np.float32)
+        return self._q(X * self.w[gname] / (2.0 ** k)[:, None])
+
+    def _rope(self, X, pos0, heads):
+        T = X.shape[0]
+        pos = np.arange(pos0, pos0 + T)
+        idx = np.arange(HD // 2)[None, :]
+        c = self.cos[pos[:, None], idx][:, None, :]
+        s = self.sin[pos[:, None], idx][:, None, :]
+        Xh = X.reshape(T, heads, HD)
+        a = Xh[:, :, 0::2].copy()
+        b = Xh[:, :, 1::2].copy()
+        Xh[:, :, 0::2] = self._q(a * c - b * s, clip=True)
+        Xh[:, :, 1::2] = self._q(a * s + b * c, clip=True)
+        return Xh.reshape(T, heads * HD)
+
+    def _softmax(self, s):
+        """与 EXP_LUT 同一指数的实数版：p ≈ 128*e_i/Σe（128 = 2^30/2^23）"""
+        m = float(s.max())
+        e = np.exp(-np.minimum(m - s, 31.0) / EXP_STEP)
+        return (128.0 * e / e.sum()).astype(np.float32)
+
+    def _av(self, layer, q, pos0, T):
+        K, Vv = self.kv_k[layer], self.kv_v[layer]
+        sh = np.float32(2.0 ** self.sh[f"SH_AV_L{layer}"])
+        out = np.zeros((T, D), np.float32)
+        for ti in range(T):
+            t = pos0 + ti
+            for h in range(H):
+                kh = h // QPG
+                s = self._clip((K[:t + 1, kh] @ q[ti, h * HD:(h + 1) * HD]) / (2.0 ** SCORE_SH))
+                p = self._softmax(s.astype(np.float32))
+                out[ti, h * HD:(h + 1) * HD] = self._q(
+                    (Vv[:t + 1, kh].T @ p) / sh)
+        return out
+
+    def _run(self, tokens, dbg=None):
+        T = len(tokens)
+        pos0 = self.pos
+        assert T > 0 and pos0 + T <= TMAX
+        X = self.w["emb"][np.asarray(tokens)].astype(np.float32)
+        for layer in range(L):
+            p = f"L{layer}"
+            db = dbg.setdefault(p, {}) if dbg is not None else None
+            xn = self._norm(X, f"{p}.g1")
+            q = self._rope(self._lin(xn, f"{p}.wq", f"SH_WQ_L{layer}"), pos0, H)
+            k = self._rope(self._lin(xn, f"{p}.wk", f"SH_WK_L{layer}"), pos0, KVH)
+            v = self._lin(xn, f"{p}.wv", f"SH_WV_L{layer}")
+            self.kv_k[layer][pos0:pos0 + T] = k.reshape(T, KVH, HD)
+            self.kv_v[layer][pos0:pos0 + T] = v.reshape(T, KVH, HD)
+            att = self._av(layer, q, pos0, T)
+            o = self._lin(att, f"{p}.wo", f"SH_WO_L{layer}")
+            x1 = self._q(X + o / np.float32(2.0 ** self.sh[f"SH_ADD_L{layer}"]))
+            X = x1
+            xn2 = self._norm(X, f"{p}.g2")
+            g = self._lin(xn2, f"{p}.gate", f"SH_GATE_L{layer}")
+            u = self._lin(xn2, f"{p}.up", f"SH_UP_L{layer}")
+            sig = 1.0 / (1.0 + np.exp(-np.clip(g, -80.0, 80.0)))   # silu 的精确版
+            h = self._q(g * sig * u / np.float32(2.0 ** SILU_SH))
+            d = self._lin(h, f"{p}.down", f"SH_DOWN_L{layer}")
+            X = self._q(X + d / np.float32(2.0 ** self.sh[f"SH_ADD_L{layer}"]))
+            if db is not None:
+                db.update({"xn1": xn, "q": q, "k": k, "v": v, "attn": att, "o": o,
+                           "x1": x1, "xn2": xn2, "gate": g, "up": u, "h": h,
+                           "down": d, "x_out": X})
+        xn = self._norm(X, f"L{L - 1}.g2")
+        self.pos += T
+        return xn @ self.w["emb"].T
+
+    def prefill(self, tokens, dbg=None):
+        return self._run(list(tokens), dbg=dbg)
+
+    def decode_one(self, token):
+        return self._run([int(token)])[0]

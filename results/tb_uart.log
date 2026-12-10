@@ -1,0 +1,35 @@
+
+****** xsim v2020.2 (64-bit)
+  **** SW Build 3064766 on Wed Nov 18 09:12:45 MST 2020
+  **** IP Build 3064653 on Wed Nov 18 14:17:31 MST 2020
+    ** Copyright 1986-2020 Xilinx, Inc. All Rights Reserved.
+
+source xsim.dir/sim_uart/xsim_script.tcl
+# xsim {sim_uart} -autoloadwcfg -runall
+Vivado Simulator 2020.2
+Time resolution is 1 ps
+run -all
+  [rx] #0 0x55 一致
+  [rx] #1 0xa5 一致
+  [rx] #2 0x55 一致
+  [rx] #3 0xa5 一致
+  [rx] #4 0x55 一致
+  [rx] #5 0xa5 一致
+
+========== UART 自发自收 实测 ==========
+ 发送字节数    : 6 (期望 6)
+ 接收字节数    : 6 (期望 6)
+ 一致/不一致   : 6 / 0
+ 起始位宽度    : 434 拍 (期望 434, 50MHz/115200)
+ 波特率反算    : 115207 bps
+---------------------------------------
+ [ok] 位宽 = 434 拍 (期望 434)
+ [ok] 发送 6 字节
+ [ok] 接收 6 字节
+ [ok] 数据一致 6/6
+ [ok] 无错误字节 (0)
+---------------------------------------
+[PASS] 5/5
+$finish called at time : 560790 ns : File "C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K/tb/tb_uart.sv" Line 148
+exit
+INFO: [Common 17-206] Exiting xsim at Mon Dec  7 12:42:53 2026...

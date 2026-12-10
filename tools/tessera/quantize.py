@@ -1,0 +1,249 @@
+# -*- coding: utf-8 -*-
+"""Tessera-440K 权重/查找表生成 + SH 标定。
+
+流程：
+  1. 固定 seed=20261207 生成 N(0, 0.02) 随机权重，per-tensor 对称量化成 **int4**
+     （scale = max|w|/7，clamp(round(w/scale), -8, 7)，仍按有符号 [-8,7] 解释）；
+  2. 生成 γ（int8 初值 127）、EXP_LUT(33,8 位，EXP_LUT[0]=128)、SILU_LUT(256,int8)、RoPE Q15 表；
+  3. 跑前向标定每个矩阵输出的 SH = max(0, bitlen(max|y32|) - 7)，
+     以及 SH_ADD / SH_AV / SH_G / SH_U，结果写进 rtl/params.svh。
+
+注意：权重值的类型在这里就变成"值域 [-8,7] 的普通整数"，ref_int.py 的算术
+（int8 激活 × int8 值 → int32）完全不用改 —— int4 只是存储/量化方式。
+
+单独运行：python tools/tessera/quantize.py
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import numpy as np
+
+import ref_int as R
+
+SEED = 20261207
+W_SIGMA = 0.02
+CALIB_PROMPT = b"tessera!"          # 标定用 prompt（8 个字节级 token）
+# 残差加数额外右移的选取准则：残差流 rms 上限。
+# Pow2-RMSNorm 的输出幅度 ≈ γ/r，r 越大第 2 层的有效位越少。按 CONTRACT §2.3 的标定
+# 公式 SH_ADD 必为 0，此时残差 rms 长到 ~54、Pow2-RMSNorm 输出只剩 ±2 个电平。
+# 取最小的额外右移使残差 rms ≤ RMS_TARGET，可把 int8 有效位恢复到 ~4 bit
+# （int/fp32 末端余弦 0.961 → 0.997）。置 None 则完全按公式（SH_ADD=0）。
+RMS_TARGET = 32.0
+ROOT = Path(__file__).resolve().parents[2]
+SVH = ROOT / "rtl" / "params.svh"
+
+
+# ------------------------------------------------------------- 权重与量化
+W_QMAX = 7                  # int4 正向饱和（-8 只通过 clamp 下界出现）
+
+
+def quantize_tensor(w, denom=W_QMAX, qmin=-8):
+    """per-tensor 对称量化：scale = max|w|/denom，q = clamp(round(w/scale), qmin, denom)
+
+    int4 时 denom=7、qmin=-8：负向多一个电平，是"对称但不居中"的量化；
+    emb 例外，保持 int8（denom=127、qmin=-127），因为它是残差流的精度起点。
+    """
+    w = np.asarray(w, dtype=np.float64)
+    scale = float(np.abs(w).max()) / float(denom)
+    q = np.clip(np.rint(w / scale), qmin, denom).astype(np.int64)
+    return q, scale
+
+
+def build_weights():
+    """按 LAYOUT 顺序生成随机权重并量化；γ 单独用常数 127。
+
+    返回 (weights: dict[name]->int64 二维数组, scales: dict[name]->float)。
+    """
+    rng = np.random.default_rng(SEED)
+    weights, scales = {}, {}
+    for name, _, rows, cols in R.LAYOUT:
+        if name.endswith(("g1", "g2")):                 # γ 不量化
+            weights[name] = np.full((1, cols), R.GAMMA_INIT, dtype=np.int64)
+            scales[name] = 1.0
+            continue
+        a = rng.normal(0.0, W_SIGMA, (rows, cols))
+        if name in R.I8_TENSORS:                        # emb 保持 int8
+            q, sc = quantize_tensor(a, 127, -127)
+        else:
+            q, sc = quantize_tensor(a)
+        weights[name], scales[name] = q, sc
+    return weights, scales
+
+
+# ---------------------------------------------------------------- SH 标定
+def row_tables(m):
+    """逐输出行的 (MUL, SH) 表：把 127/M 表示成 MUL·2^-(7+SH)。
+
+    MUL ∈ [64,127]（Q7 尾数，8 位有符号可装），SH ≥ 0（uint8）。
+      SH  = max(0, bitlen(M) - 8)  →  2^(7+SH) ≤ M，于是 127*2^(7+SH)/M ∈ (63.5, 127]；
+      MUL = round(127 * 2^(7+SH) / M)（四舍五入的整数版），再 clamp 到 [64,127]。
+    有效增益 MUL/2^(7+SH) ≈ 127/M，与"per-row 浮点 scale"等价，但只需一次整数乘
+    加一次移位；M=0（整行全零）时退化成 (127, 0)，输出恒为 0。
+    """
+    M = np.maximum(np.asarray(m, dtype=np.int64), 1)
+    SH = np.array([max(0, R.bitlen(int(v)) - 8) for v in M], dtype=np.int64)
+    one = np.int64(1)
+    num = 127 * np.left_shift(one, 7 + SH)          # 127 * 2^(7+SH)
+    MUL = (num + (M >> 1)) // M                     # round-half-up
+    return np.clip(MUL, 64, 127).astype(np.int64), SH.astype(np.int64)
+
+
+def _residual_rms(model, tokens, sh, extra):
+    """在给定 SH（SH_ADD 再 +extra）下跑一遍，返回两层残差流 rms 的最大值"""
+    model.sh, model.freeze, model.pos = dict(sh), set(R.SH_KEYS), 0
+    for k in ("SH_ADD_L0", "SH_ADD_L1"):
+        model.sh[k] += extra
+    dbg = {}
+    model._run(list(tokens), dbg=dbg)
+    return max(float(np.sqrt((dbg[f"L{i}"]["x_out"] ** 2).mean())) for i in range(R.L))
+
+
+def calibrate(weights, luts, tokens=CALIB_PROMPT):
+    """标定 SH 与 per-channel 慢表（确定性，逐趟前进，不做可能发散的迭代）。
+
+    第 1 趟：auto_sh（全局 SH 兜底值），边跑边记录每个矩阵的**逐行** max|y32|；
+              SH_AV 暂按 0 处理，只记录 max|AV y32|。
+    第 2 趟：冻结 SH_AV，其余重新 auto —— 让下游 SH 在正确的 SH_AV 下重算。
+    第 3 趟：按第 1+2 趟的逐行 max 生成 (MUL, SH) 表并实跑一遍；
+    第 4 趟：用前三趟累计的逐行 max 重算表再跑一遍（防"换表后幅值变大→饱和"）。
+    第 5 趟：按 RMS_TARGET 选最小的 SH_ADD 额外右移；
+    第 6 趟：全部冻结，作为最终校核趟（记录 svh 注释里的 max|y32|）。
+    """
+    model = R.Tessera(weights, luts, dict.fromkeys(R.SH_KEYS, 0))
+    model.auto_sh = True
+    model.cal_rows = {}                 # 逐行 max|y32| 累加器（跨趟取最大）
+    passes = 0
+    cal1 = {}
+    model._run(list(tokens), cal1)
+    passes += 1
+    sh = dict(model.sh)
+    av = ("SH_AV_L0", "SH_AV_L1")
+    for k in av:
+        sh[k] = max(0, R.bitlen(cal1.get(k, 0)) - R.POW2_SHIFT)
+
+    model.sh, model.freeze, model.pos = dict(sh), set(av), 0
+    cal2 = {}
+    model._run(list(tokens), cal2)
+    passes += 1
+    sh.update(model.sh)
+
+    # ---- per-channel 慢表：两轮定表（第 2 轮用累计 max，避免换表后饱和）
+    tables = {nm: row_tables(model.cal_rows[nm])
+              for nm, _k in R.MAT_SH if nm in model.cal_rows}
+    for nm, (mul, shq) in tables.items():
+        model.mul[nm], model.shq[nm] = mul, shq
+    model.pos = 0
+    cal3 = {}
+    model._run(list(tokens), cal3)
+    passes += 1
+    tables = {nm: row_tables(model.cal_rows[nm])
+              for nm, _k in R.MAT_SH if nm in model.cal_rows}
+    for nm, (mul, shq) in tables.items():
+        model.mul[nm], model.shq[nm] = mul, shq
+    model.pos = 0
+    cal4 = {}
+    model._run(list(tokens), cal4)
+    passes += 1
+    model.cal_rows = None
+
+    if RMS_TARGET is not None:                  # 残差分辨率修正
+        extra = next((e for e in range(8)
+                      if _residual_rms(model, tokens, sh, e) <= RMS_TARGET), 7)
+        passes += extra + 1
+        for k in ("SH_ADD_L0", "SH_ADD_L1"):
+            sh[k] += extra
+    else:
+        extra = 0
+
+    model.sh, model.freeze, model.pos = dict(sh), set(R.SH_KEYS), 0
+    cal5 = {}
+    model._run(list(tokens), cal5)
+    passes += 1
+    return sh, cal5, passes, extra, tables
+
+
+def write_svh(sh, maxabs, iters, extra=0, tables=None, path=SVH):
+    """把 SH 与 per-channel 表地址写成 rtl/params.svh（localparam int，一层一组）"""
+    lines = [
+        "// Tessera-440K 量化参数 —— 由 tools/tessera/quantize.py 自动生成，勿手改",
+        "`ifndef TESS_PARAMS_SVH",
+        "`define TESS_PARAMS_SVH",
+        f"// seed={SEED}, 标定 prompt={CALIB_PROMPT!r} ({len(CALIB_PROMPT)} token), "
+        f"标定前向 {iters} 趟",
+        "// 语义（有 per-channel 表时）：y_q[n] = sat8(rs(y32[n]*MUL[n], 7+SH[n]))",
+        "// 语义（无表 / 兜底）：y_q = sat8(rs(y32, SH))；SH = max(0, bitlen(max|y32|) - 7)",
+        "// 残差：r = sat8(x + rs(y_q, SH_ADD))，加数就是上一步的 y_q",
+        "",
+    ]
+    for _, key in R.MAT_SH:
+        lines.append(f"localparam int {key:<13s} = {sh[key]:2d};"
+                     f"   // max|y32| = {maxabs.get(key, 0)}")
+    lines.append("")
+    for k in ("SH_AV_L0", "SH_AV_L1"):
+        lines.append(f"localparam int {k:<13s} = {sh[k]:2d};"
+                     f"   // max|AV y32| = {maxabs.get(k, 0)}")
+    for k in ("SH_ADD_L0", "SH_ADD_L1"):
+        lines.append(f"localparam int {k:<13s} = {sh[k]:2d};"
+                     f"   // 公式值 0 + 残差分辨率修正 {extra}（加数 max|y_q| = "
+                     f"{maxabs.get(k, 0)}）")
+    lines += ["", "// CONTRACT 2.9 的命名（与上面对应项等值）"]
+    for alias, base in R.SH_ALIAS.items():
+        lines.append(f"localparam int {alias:<13s} = {base};")
+    lines += ["", "// w.mem 起始偏移：A_* = 行号（w.mem 每行 = 1 字节，int4 两个/字节）；",
+              "// AN_* = 64 位字地址（每字 16 个 int4 权重），RTL 的 wbase 用这个"]
+    for name, elem_off, byte_off, rows, cols in R.packed_layout():
+        key = name.replace('.', '_').upper()
+        tag = "int8 γ" if R.is_gamma(name) else ("int8" if name in R.I8_TENSORS else "int4")
+        lines.append(f"localparam int A_{key:<9s} = {byte_off:6d};"
+                     f"   // 0x{byte_off:05X}  {rows}x{cols} {tag}")
+        lines.append(f"localparam int AN_{key:<8s} = {byte_off // 8:6d};"
+                     f"   // 0x{byte_off // 8:05X}  字地址（16 权重/字）")
+    lines.append(f"localparam int A_TOTAL   = {R.WMEM_BYTES};   // w.mem 行数（字节）")
+    lines.append(f"localparam int AN_TOTAL  = {R.WMEM_WORDS};   // wmem 字数（64 位）")
+    lines += ["", "// per-channel 重量化表的行基址（MUL/SH 两张表共用；表长 = 权重行数）",
+              "// y_q[n] = sat8(rs(y32[n] * MUL[T_<名> + n], 7 + SH[T_<名> + n]))"]
+    b = 0
+    for nm, rows in R.table_rows():
+        key = nm.replace('.', '_').upper()
+        lines.append(f"localparam int T_{key:<9s} = {b:5d};   // +{rows} 行")
+        b += rows
+    lines.append(f"localparam int T_TOTAL   = {R.TABLE_TOTAL};   // 表行数（MUL/SH 各这么多字节）")
+    lines.append(f"// LM Head 不用 per-channel（logits 跨行必须可比，逐行缩放会改 argmax）；"
+                 f"T_LM 那 512 行在表里恒为 (MUL=127, SH=0)，RTL 不消费。")
+    lines += ["", "`endif  // TESS_PARAMS_SVH"]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def read_sh(path=SVH):
+    """从 params.svh 读回 SH（供 export_mem.py / gen_vectors.py 单跑时使用）"""
+    txt = Path(path).read_text(encoding="utf-8")
+    sh = {k: int(v) for k, v in re.findall(r"localparam int (\w+)\s*=\s*(\d+);", txt)}
+    for alias, base in R.SH_ALIAS.items():
+        if alias in sh:
+            sh[base] = sh[alias]
+    return sh
+
+
+# ------------------------------------------------------------------- 入口
+def main():
+    weights, scales = build_weights()
+    luts = R.default_luts()
+    sh, maxabs, passes, extra, tables = calibrate(weights, luts)
+    write_svh(sh, maxabs, passes, extra, tables)
+    print(f"[quantize] 参数量={sum(v.size for v in weights.values())} "
+          f"标定前向={passes} 趟（SH_ADD 额外 +{extra}）-> {SVH}")
+    print("[quantize] SH:", " ".join(f"{k}={v}" for k, v in sh.items()))
+    print("[quantize] per-channel 表行数="
+          f"{sum(t[0].size for t in tables.values())}，"
+          f"MUL 范围 {min(int(t[0].min()) for t in tables.values())}"
+          f"..{max(int(t[0].max()) for t in tables.values())}")
+    return {"weights": weights, "scales": scales, "luts": luts, "sh": sh,
+            "maxabs": maxabs, "iters": passes, "extra": extra, "tables": tables}
+
+
+if __name__ == "__main__":
+    main()
