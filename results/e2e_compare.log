@@ -1,22 +1,22 @@
 Tessera-440K · RTL vs Python golden 对拍
 
 prompt = 'First:\n\n'  tokens=[70, 105, 114, 115, 116, 58, 10, 10]
-golden 步数 = 8（argmax = [65, 110, 32, 104, 101, 32, 116, 104]）
+golden 步数 = 8（argmax = [84, 104, 101, 32, 115, 104, 97, 108]）
 
 [对拍 1] prefill 末位 logits：512/512 相等
-         argmax：golden=65  rtl=65  一致
+         argmax：golden=84  rtl=84  一致
 
 [对拍 2] 逐步 logits（rtl_logits_all.txt 共 8 步）
-  step 0: 512/512 相等, argmax golden=65 rtl=65 OK
-  step 1: 512/512 相等, argmax golden=110 rtl=110 OK
-  step 2: 512/512 相等, argmax golden=32 rtl=32 OK
-  step 3: 512/512 相等, argmax golden=104 rtl=104 OK
-  step 4: 512/512 相等, argmax golden=101 rtl=101 OK
-  step 5: 512/512 相等, argmax golden=32 rtl=32 OK
-  step 6: 512/512 相等, argmax golden=116 rtl=116 OK
-  step 7: 512/512 相等, argmax golden=104 rtl=104 OK
-  RTL 输出 token 序列 = [65, 110, 32, 104, 101, 32, 116, 104]
-  golden argmax 序列  = [65, 110, 32, 104, 101, 32, 116, 104]
+  step 0: 512/512 相等, argmax golden=84 rtl=84 OK
+  step 1: 512/512 相等, argmax golden=104 rtl=104 OK
+  step 2: 512/512 相等, argmax golden=101 rtl=101 OK
+  step 3: 512/512 相等, argmax golden=32 rtl=32 OK
+  step 4: 512/512 相等, argmax golden=115 rtl=115 OK
+  step 5: 512/512 相等, argmax golden=104 rtl=104 OK
+  step 6: 512/512 相等, argmax golden=97 rtl=97 OK
+  step 7: 512/512 相等, argmax golden=108 rtl=108 OK
+  RTL 输出 token 序列 = [84, 104, 101, 32, 115, 104, 97, 108]
+  golden argmax 序列  = [84, 104, 101, 32, 115, 104, 97, 108]
 
 结论：[PASS] 512/512 logits 完全相等
 
