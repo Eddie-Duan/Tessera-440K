@@ -31,11 +31,22 @@ SEED = 20261207
 W_SIGMA = 0.02
 CALIB_PROMPT = b"tessera!"          # 标定用 prompt（8 个字节级 token）
 # 残差加数额外右移的选取准则：残差流 rms 上限。
-# Pow2-RMSNorm 的输出幅度 ≈ γ/r，r 越大第 2 层的有效位越少。按 CONTRACT §2.3 的标定
-# 公式 SH_ADD 必为 0，此时残差 rms 长到 ~54、Pow2-RMSNorm 输出只剩 ±2 个电平。
-# 取最小的额外右移使残差 rms ≤ RMS_TARGET，可把 int8 有效位恢复到 ~4 bit
-# （int/fp32 末端余弦 0.961 → 0.997）。置 None 则完全按公式（SH_ADD=0）。
-RMS_TARGET = 32.0
+# Pow2-RMSNorm 的指数取半之后（k=(bitlen-7)>>1，CONTRACT §2.4），norm 输出幅度 ≈ γ，
+# 后级 per-channel 表又把分支输出归一化到满量程，所以残差 add 仍然需要一点压缩：
+#   实测（v2 权重 + 新 norm 语义，8 val batch 口径）：
+#     RMS_TARGET=None（纯公式，SH_ADD=0）→ 残差饱和率最大 38.09%（>1%，不达标）
+#     RMS_TARGET=48/64（SH_ADD 额外 +2）  → 残差饱和率最大 0.05%（<1%，达标）
+#     RMS_TARGET=32（SH_ADD 额外 +3）     → 0.00%（更保守，但残差只剩 1/8 分辨率）
+# 取 64：在满足 <1% 的前提下让残差多留 1 bit 分辨率。若以后残差分布变化，
+# 往小调（32）是安全方向。
+#
+# v3 实测（**不要**为了追指标把这里改小）：v3 权重下 64 给出 SH_ADD 额外 +2，
+# 与训练时 recalibrate() 的取值一致（训练每 250 步重标定，末段就是 extra=2）；
+# 部署口径（hard=True）24 val batch 准确率 40.65%、演示 prompt 生成 "The so t"。
+# 试过 48（额外 +3）：int vs fp32 的 8 步 argmax 反而 8/8，但**部署准确率塌到
+# 6.26%**、贪心解码变成 "::::::::" —— 因为训练看到的是 SH_ADD=2，改 3 等于换了
+# 一个模型。int-vs-fp32 一致只说明两个参考模型彼此接近，不代表贴近训练语义。
+RMS_TARGET = 64.0
 ROOT = Path(__file__).resolve().parents[2]
 SVH = ROOT / "rtl" / "params.svh"
 
