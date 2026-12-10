@@ -11,7 +11,7 @@
 //    ④ gemm X·Wv  → KVV     (N=32 ,K=128,SH_WV, ystride=4)
 //    ⑤ rope(Q, KVK, pos=pos0)                     就地旋转
 //    ⑥ 逐头 h=0..7：
-//         a) 分数 s[i][j]=(Q[i][h]·KVK[j][h/4])>>2  → P。行内 j>pos 的 lane 填
+//         a) 分数 s[i][j]=(Q[i][h]·KVK[j][h/4])>>8  → P。行内 j>pos 的 lane 填
 //            m-23，使 d=m-s≥23 → EXP_LUT[d]=0，与 Python 只对 j≤pos 求和等价。
 //         b) softmax_row(rows=nt, stride=16)         → P
 //         c) AV：acc[i][d]=Σ_j p[i][j]·KVV[j][h/4][d] → 写回 Q 的 h 段（SH_AV）
@@ -305,7 +305,7 @@ module sched (
     sc_t1[0] = sc_t0[0] + sc_t0[1];
     sc_t1[1] = sc_t0[2] + sc_t0[3];
     sc_sum   = sc_t1[0] + sc_t1[1];
-    sc_val   = f_sat8(f_rsh(sc_sum, 2));
+    sc_val   = f_sat8(f_rsh(sc_sum, 9));   // 9 = SCORE_SH（v3）：int8 q/k 均值 ~65，16 维点积经 >>9 后基本不进 sat8 饱和区（标定权重探针 0.2%/0.07%）；v2 的 8 训练后回升到 21%/35%
   end
 
   wire signed [7:0]  av_p   = pword[a_j[2:0]*8 +: 8];

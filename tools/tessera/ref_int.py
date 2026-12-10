@@ -2,7 +2,7 @@
 """Tessera-440K 位精确整数参考模型（纯 Python + numpy，无 torch、无 GPU）。
 
 严格按 CONTRACT.md 第 2 节的整数语义实现：rs / sat8 / bitlen / BFP 量化 /
-GEMV·GEMM（int8×int8→int32）/ Pow2-RMSNorm / RoPE(Q15) / 注意力分数(>>2) /
+GEMV·GEMM（int8×int8→int32）/ Pow2-RMSNorm / RoPE(Q15) / 注意力分数(>>9) /
 softmax(EXP_LUT + R + (e*R)>>23) / AV / SwiGLU / 残差 / LM Head + argmax。
 
 约定：
@@ -28,7 +28,13 @@ GAMMA_INIT = 127          # γ 初值（Q7：127 ≈ 1.0）
 POW2_SHIFT = 7            # BFP / Pow2-RMSNorm 的目标位宽
 SILU_SH = 7               # SwiGLU：h = rs(SILU_LUT[g+128] * u, 7)
 ROPE_Q = 15               # cos/sin 为 Q15
-SCORE_SH = 2              # 注意力分数 s=(Q·K)>>SCORE_SH（除以 √HD=4）
+SCORE_SH = 9              # 注意力分数 s=(Q·K)>>SCORE_SH（原为 2=除 √HD=4；int8 q/k
+                          # 均值 ~65、16 维点积可达 10⁴，>>2 后仍几乎全部 sat8 饱和，
+                          # 梯度为 0、注意力学不动）。
+                          # 先按任务书试 6：实测饱和率 70.7%/68.1%（仍 >20%），
+                          # 加到 8 后标定权重上 12.7%/9.6%，但训练 3000 步后回升到
+                          # 21.2%/35.3%（L1 未达标）；v3 再挪到 9 → 标定权重探针
+                          # 0.22%/0.07%（results/_probe_sat.log），留足训练余量。
 EXP_STEP = 4.0            # EXP_LUT[d] = round(128*exp(-d/4))，8 位可存（见 make_exp_lut）
 
 # ------------------------------------------------ 权重内存布局（元素偏移）
@@ -380,7 +386,7 @@ class Tessera:
             for h in range(H):
                 kh = h // QPG
                 s32 = K[:t + 1, kh] @ q[ti, h * HD:(h + 1) * HD]
-                s = sat8_arr(rs_arr(s32, SCORE_SH))    # 除以 √HD = 4
+                s = sat8_arr(rs_arr(s32, SCORE_SH))    # 除以 2^SCORE_SH（6）
                 p = self._softmax(s)
                 y32 = Vv[:t + 1, kh].T @ p
                 _bump(cal, key, y32)
