@@ -322,10 +322,40 @@ module tess_axil_core #(
 
   assign app_rst_n = rst_n & ~sw_rst_req;
 
+  // ---- PROMPT 写口（独立于 NP/CTRL 寄存器，也不受 PL 显示逻辑影响）--------
+  // PS 侧是 posted write：连写 6 个字节时 AWVALID/WVALID 一直拉高、也不等 BRESP，
+  // 所以这三条必须在 RTL 里同时成立（tb_axil 10a/10b/10c 场景守着）：
+  //   1. 每写一次 PROMPT，指针 +1，到 31 后回卷到 0（0..31 循环，不能停在 31）；
+  //   2. 写 0x100 / 软复位只清指针，不动已写入的字节；
+  //   3. 写 NP / CTRL.start 只触发 PL 重画第 1 行，绝不碰指针或 prompt_ram；
+  //      显示侧对 prompt_ram 是异步读（不占写口），所以 PS 写字节和 PL 画屏
+  //      不会互相阻塞，显示最多滞后一个字符的绘制节拍。
+  // 这里把 PROMPT 的写使能/指针/存储器单独拆出来，避免和 NP/CTRL/done 那组
+  // 寄存器挤在同一个 always_ff 里（v2 的显示逻辑就挂在那组寄存器上）。
+  wire [4:0] prompt_ptr_next = (prompt_ptr == 5'd31) ? 5'd0 : (prompt_ptr + 5'd1);
+  wire       prompt_wr_fire  = wr_fire && wr_is_pr;
+  wire       prompt_clr_fire = prompt_wr_fire && (w_data_r[8:0] == 9'h100);
+  wire       prompt_byte_wr  = prompt_wr_fire && !prompt_clr_fire;
+
+  always_ff @(posedge sys_clk) begin
+    if (!app_rst_n) begin
+      prompt_ptr <= 5'd0;
+    end else if (prompt_clr_fire) begin
+      prompt_ptr <= 5'd0;                       // 写 0x100：指针归零
+    end else if (prompt_byte_wr) begin
+      prompt_ptr <= prompt_ptr_next;            // 0..31 回卷
+    end
+  end
+
+  // prompt_ram 的写口不放进任何带复位的 always_ff，Vivado 才能稳定推断出
+  // 分布式 RAM（32x8 -> RAM32M），而不是被"寄存器 + 异步复位"实现掉。
+  always_ff @(posedge sys_clk) begin
+    if (app_rst_n && prompt_byte_wr) prompt_ram[prompt_ptr] <= w_data_r[7:0];
+  end
+
   always_ff @(posedge sys_clk) begin
     if (!app_rst_n) begin
       np_reg      <= 8'd8;
-      prompt_ptr  <= 5'd0;
       done_sticky <= 1'b0;
       ctrl_shadow <= 32'd0;
     end else begin
@@ -335,13 +365,6 @@ module tess_axil_core #(
         if (w_data_r[7:0] == 8'd0)      np_reg <= 8'd1;
         else if (w_data_r[7:0] > 8'd32) np_reg <= 8'd32;
         else                            np_reg <= w_data_r[7:0];
-      end
-      if (wr_fire && wr_is_pr) begin
-        if (w_data_r[8:0] == 9'h100) prompt_ptr <= 5'd0;
-        else begin
-          prompt_ram[prompt_ptr] <= w_data_r[7:0];
-          if (prompt_ptr != 5'd31) prompt_ptr <= prompt_ptr + 5'd1;
-        end
       end
       if (done) done_sticky <= 1'b1;
     end
