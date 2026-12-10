@@ -20,7 +20,11 @@ import ref_int as R
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "results" / "vectors"
 
-PROMPT = b"tessera!"        # 8 个字节级 token
+# 演示 prompt（8 个字节级 token）：板上 NGEN=48，所以这 8 字节后面会接 48 个生成 token。
+# 用英文开头而不是 b"tessera!"：训练语料是英文，"tessera!" 不在分布内，训练后的模型
+# 会把它当"一段话结束"，接着连发换行（屏幕上看起来是空白）；换成 ENGLISH SEED 之后
+# 能直接看到训练出来的英文续写。
+PROMPT = b"First:\n\n"      # 8 个字节级 token
 N_STEPS = 8                 # prefill 后取 8 个 logits 向量
 
 

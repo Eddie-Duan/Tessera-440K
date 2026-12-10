@@ -1,7 +1,7 @@
 Copyright 1986-2020 Xilinx, Inc. All Rights Reserved.
 ------------------------------------------------------------------------------------------------------------------------------
 | Tool Version : Vivado v.2020.2 (win64) Build 3064766 Wed Nov 18 09:12:45 MST 2020
-| Date         : Wed Dec  9 08:32:50 2026
+| Date         : Wed Dec  9 14:38:53 2026
 | Host         : EddieDuanLegionY7000P running 64-bit major release  (build 9200)
 | Command      : report_timing_summary -file C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K/results/synth_ps/timing_synth.rpt
 | Design       : system_wrapper
@@ -128,7 +128,7 @@ Table of Contents
 
     WNS(ns)      TNS(ns)  TNS Failing Endpoints  TNS Total Endpoints      WHS(ns)      THS(ns)  THS Failing Endpoints  THS Total Endpoints     WPWS(ns)     TPWS(ns)  TPWS Failing Endpoints  TPWS Total Endpoints  
     -------      -------  ---------------------  -------------------      -------      -------  ---------------------  -------------------     --------     --------  ----------------------  --------------------  
-      5.994        0.000                      0                15928        0.035        0.000                      0                15928        8.870        0.000                       0                  5051  
+      5.752        0.000                      0                15970        0.035        0.000                      0                15970        8.870        0.000                       0                  5062  
 
 
 All user specified timing constraints are met.
@@ -151,7 +151,7 @@ clk_fpga_0  {0.000 10.000}     20.000          50.000
 
 Clock             WNS(ns)      TNS(ns)  TNS Failing Endpoints  TNS Total Endpoints      WHS(ns)      THS(ns)  THS Failing Endpoints  THS Total Endpoints     WPWS(ns)     TPWS(ns)  TPWS Failing Endpoints  TPWS Total Endpoints  
 -----             -------      -------  ---------------------  -------------------      -------      -------  ---------------------  -------------------     --------     --------  ----------------------  --------------------  
-clk_fpga_0          5.994        0.000                      0                15928        0.035        0.000                      0                15928        8.870        0.000                       0                  5051  
+clk_fpga_0          5.752        0.000                      0                15970        0.035        0.000                      0                15970        8.870        0.000                       0                  5062  
 
 
 ------------------------------------------------------------------------------------------------
@@ -182,7 +182,7 @@ Path Group    From Clock    To Clock          WNS(ns)      TNS(ns)  TNS Failing 
 From Clock:  clk_fpga_0
   To Clock:  clk_fpga_0
 
-Setup :            0  Failing Endpoints,  Worst Slack        5.994ns,  Total Violation        0.000ns
+Setup :            0  Failing Endpoints,  Worst Slack        5.752ns,  Total Violation        0.000ns
 Hold  :            0  Failing Endpoints,  Worst Slack        0.035ns,  Total Violation        0.000ns
 PW    :            0  Failing Endpoints,  Worst Slack        8.870ns,  Total Violation        0.000ns
 ---------------------------------------------------------------------------------------------------
@@ -190,15 +190,15 @@ PW    :            0  Failing Endpoints,  Worst Slack        8.870ns,  Total Vio
 
 Max Delay Paths
 --------------------------------------------------------------------------------------
-Slack (MET) :             5.994ns  (required time - arrival time)
-  Source:                 system_i/tess_axil_0/inst/u_core/am_b0_reg_0/CLKBWRCLK
+Slack (MET) :             5.752ns  (required time - arrival time)
+  Source:                 system_i/tess_axil_0/inst/u_core/am_b1_reg_0/CLKBWRCLK
                             (rising edge-triggered cell RAMB36E1 clocked by clk_fpga_0  {rise@0.000ns fall@10.000ns period=20.000ns})
   Destination:            system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx_reg[0]/CE
                             (rising edge-triggered cell FDSE clocked by clk_fpga_0  {rise@0.000ns fall@10.000ns period=20.000ns})
   Path Group:             clk_fpga_0
   Path Type:              Setup (Max at Slow Process Corner)
   Requirement:            20.000ns  (clk_fpga_0 rise@20.000ns - clk_fpga_0 rise@0.000ns)
-  Data Path Delay:        13.394ns  (logic 5.658ns (42.244%)  route 7.736ns (57.756%))
+  Data Path Delay:        13.636ns  (logic 5.631ns (41.296%)  route 8.005ns (58.704%))
   Logic Levels:           16  (CARRY4=5 LUT2=1 LUT3=1 LUT4=3 LUT6=6)
   Clock Path Skew:        -0.145ns (DCD - SCD + CPR)
     Destination Clock Delay (DCD):    1.191ns = ( 21.191 - 20.000 ) 
@@ -217,49 +217,49 @@ Slack (MET) :             5.994ns  (required time - arrival time)
     PS7_X0Y0             PS7                          0.000     0.000 r  system_i/processing_system7_0/inst/PS7_i/FCLKCLK[0]
                          net (fo=1, unplaced)         0.646     0.646    system_i/processing_system7_0/inst/FCLK_CLK_unbuffered[0]
                          BUFG (Prop_bufg_I_O)         0.085     0.731 r  system_i/processing_system7_0/inst/buffer_fclk_clk_0.FCLK_CLK_0_BUFG/O
-                         net (fo=5069, unplaced)      0.646     1.376    system_i/tess_axil_0/inst/u_core/sys_clk
-                         RAMB36E1                                     r  system_i/tess_axil_0/inst/u_core/am_b0_reg_0/CLKBWRCLK
+                         net (fo=5080, unplaced)      0.646     1.376    system_i/tess_axil_0/inst/u_core/sys_clk
+                         RAMB36E1                                     r  system_i/tess_axil_0/inst/u_core/am_b1_reg_0/CLKBWRCLK
   -------------------------------------------------------------------    -------------------
                          RAMB36E1 (Prop_ramb36e1_CLKBWRCLK_DOBDO[1])
-                                                      2.125     3.501 f  system_i/tess_axil_0/inst/u_core/am_b0_reg_0/DOBDO[1]
-                         net (fo=111, unplaced)       0.646     4.147    system_i/tess_axil_0/inst/u_core/u_sched/u_sm/ardata_r_reg[1]
-                         LUT4 (Prop_lut4_I2_O)        0.125     4.272 r  system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx[7]_i_122__0/O
-                         net (fo=1, unplaced)         0.000     4.272    system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx[7]_i_122__0_n_0
+                                                      2.125     3.501 r  system_i/tess_axil_0/inst/u_core/am_b1_reg_0/DOBDO[1]
+                         net (fo=112, unplaced)       0.646     4.147    system_i/tess_axil_0/inst/u_core/u_sched/u_sm/ardata_r_reg[9]
+                         LUT4 (Prop_lut4_I2_O)        0.125     4.272 r  system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx[7]_i_120/O
+                         net (fo=1, unplaced)         0.000     4.272    system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx[7]_i_120_n_0
                          CARRY4 (Prop_carry4_DI[0]_CO[3])
-                                                      0.477     4.749 r  system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx_reg[7]_i_94/CO[3]
-                         net (fo=24, unplaced)        0.834     5.583    system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx_reg[7]_i_94_n_0
+                                                      0.477     4.749 r  system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx_reg[7]_i_108/CO[3]
+                         net (fo=24, unplaced)        0.834     5.583    system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx_reg[7]_i_108_n_0
                          LUT3 (Prop_lut3_I1_O)        0.105     5.688 f  system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx[3]_i_4/O
                          net (fo=3, unplaced)         0.365     6.053    system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx[3]_i_4_n_0
-                         LUT6 (Prop_lut6_I4_O)        0.105     6.158 r  system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx[7]_i_97__0/O
-                         net (fo=1, unplaced)         0.537     6.695    system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx[7]_i_97__0_n_0
+                         LUT6 (Prop_lut6_I5_O)        0.105     6.158 r  system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx[7]_i_111/O
+                         net (fo=1, unplaced)         0.537     6.695    system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx[7]_i_111_n_0
                          CARRY4 (Prop_carry4_DI[1]_CO[3])
-                                                      0.430     7.125 r  system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx_reg[7]_i_57__0/CO[3]
-                         net (fo=8, unplaced)         0.808     7.933    system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx_reg[7]_i_57__0_n_0
-                         LUT6 (Prop_lut6_I3_O)        0.105     8.038 r  system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx[0]_i_3/O
+                                                      0.430     7.125 r  system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx_reg[7]_i_87/CO[3]
+                         net (fo=8, unplaced)         0.808     7.933    system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx_reg[7]_i_87_n_0
+                         LUT6 (Prop_lut6_I5_O)        0.105     8.038 f  system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx[0]_i_3/O
                          net (fo=6, unplaced)         0.360     8.398    system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx[0]_i_3_n_0
-                         LUT4 (Prop_lut4_I0_O)        0.125     8.523 r  system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx[7]_i_71__0/O
-                         net (fo=1, unplaced)         0.000     8.523    system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx[7]_i_71__0_n_0
+                         LUT4 (Prop_lut4_I0_O)        0.125     8.523 r  system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx[7]_i_79/O
+                         net (fo=1, unplaced)         0.000     8.523    system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx[7]_i_79_n_0
                          CARRY4 (Prop_carry4_DI[0]_CO[3])
                                                       0.477     9.000 r  system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx_reg[7]_i_20/CO[3]
-                         net (fo=16, unplaced)        0.824     9.824    system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx_reg[7]_i_20_n_0
-                         LUT6 (Prop_lut6_I4_O)        0.105     9.929 r  system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx[0]_i_2/O
-                         net (fo=5, unplaced)         0.356    10.285    system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx[0]_i_2_n_0
-                         LUT4 (Prop_lut4_I0_O)        0.125    10.410 r  system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx[7]_i_43__0/O
-                         net (fo=1, unplaced)         0.000    10.410    system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx[7]_i_43__0_n_0
+                         net (fo=10, unplaced)        0.813     9.813    system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx_reg[7]_i_20_n_0
+                         LUT6 (Prop_lut6_I3_O)        0.105     9.918 f  system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx[0]_i_2/O
+                         net (fo=5, unplaced)         0.356    10.274    system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx[0]_i_2_n_0
+                         LUT4 (Prop_lut4_I0_O)        0.125    10.399 r  system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx[7]_i_47/O
+                         net (fo=1, unplaced)         0.000    10.399    system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx[7]_i_47_n_0
                          CARRY4 (Prop_carry4_DI[0]_CO[3])
-                                                      0.477    10.887 f  system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx_reg[7]_i_16__0/CO[3]
-                         net (fo=10, unplaced)        0.813    11.700    system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx_reg[7]_i_16__0_n_0
-                         LUT2 (Prop_lut2_I1_O)        0.105    11.805 f  system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx[7]_i_4/O
-                         net (fo=17, unplaced)        0.403    12.208    system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx[7]_i_4_n_0
-                         LUT6 (Prop_lut6_I5_O)        0.105    12.313 f  system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx[7]_i_31/O
-                         net (fo=2, unplaced)         0.358    12.671    system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx[7]_i_31_n_0
-                         LUT6 (Prop_lut6_I5_O)        0.105    12.776 r  system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx[7]_i_10__0/O
-                         net (fo=1, unplaced)         0.258    13.034    system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx[7]_i_10__0_n_0
-                         CARRY4 (Prop_carry4_DI[0]_CO[3])
-                                                      0.457    13.491 r  system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx_reg[7]_i_3/CO[3]
-                         net (fo=1, unplaced)         0.770    14.261    system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx_reg[7]_i_3_n_0
-                         LUT6 (Prop_lut6_I5_O)        0.105    14.366 r  system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx[7]_i_1/O
-                         net (fo=8, unplaced)         0.404    14.770    system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx[7]_i_1_n_0
+                                                      0.477    10.876 f  system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx_reg[7]_i_16/CO[3]
+                         net (fo=11, unplaced)        0.816    11.692    system_i/tess_axil_0/inst/u_core/u_sched/u_sm/m1
+                         LUT2 (Prop_lut2_I1_O)        0.105    11.797 f  system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx[7]_i_4/O
+                         net (fo=16, unplaced)        0.401    12.198    system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx[7]_i_4_n_0
+                         LUT6 (Prop_lut6_I5_O)        0.105    12.303 f  system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx[7]_i_30/O
+                         net (fo=2, unplaced)         0.358    12.661    system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx[7]_i_30_n_0
+                         LUT6 (Prop_lut6_I4_O)        0.105    12.766 r  system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx[7]_i_9/O
+                         net (fo=1, unplaced)         0.537    13.303    system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx[7]_i_9_n_0
+                         CARRY4 (Prop_carry4_DI[1]_CO[3])
+                                                      0.430    13.733 r  system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx_reg[7]_i_3/CO[3]
+                         net (fo=1, unplaced)         0.770    14.503    system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx_reg[7]_i_3_n_0
+                         LUT6 (Prop_lut6_I5_O)        0.105    14.608 r  system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx[7]_i_1/O
+                         net (fo=8, unplaced)         0.404    15.012    system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx[7]_i_1_n_0
                          FDSE                                         r  system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx_reg[0]/CE
   -------------------------------------------------------------------    -------------------
 
@@ -268,16 +268,16 @@ Slack (MET) :             5.994ns  (required time - arrival time)
     PS7_X0Y0             PS7                          0.000    20.000 r  system_i/processing_system7_0/inst/PS7_i/FCLKCLK[0]
                          net (fo=1, unplaced)         0.613    20.613    system_i/processing_system7_0/inst/FCLK_CLK_unbuffered[0]
                          BUFG (Prop_bufg_I_O)         0.077    20.690 r  system_i/processing_system7_0/inst/buffer_fclk_clk_0.FCLK_CLK_0_BUFG/O
-                         net (fo=5069, unplaced)      0.501    21.191    system_i/tess_axil_0/inst/u_core/u_sched/u_sm/sys_clk
+                         net (fo=5080, unplaced)      0.501    21.191    system_i/tess_axil_0/inst/u_core/u_sched/u_sm/sys_clk
                          FDSE                                         r  system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx_reg[0]/C
                          clock pessimism              0.040    21.231    
                          clock uncertainty           -0.302    20.929    
                          FDSE (Setup_fdse_C_CE)      -0.165    20.764    system_i/tess_axil_0/inst/u_core/u_sched/u_sm/mx_reg[0]
   -------------------------------------------------------------------
                          required time                         20.764    
-                         arrival time                         -14.770    
+                         arrival time                         -15.012    
   -------------------------------------------------------------------
-                         slack                                  5.994    
+                         slack                                  5.752    
 
 
 
@@ -307,7 +307,7 @@ Slack (MET) :             0.035ns  (arrival time - required time)
     PS7_X0Y0             PS7                          0.000     0.000 r  system_i/processing_system7_0/inst/PS7_i/FCLKCLK[0]
                          net (fo=1, unplaced)         0.320     0.320    system_i/processing_system7_0/inst/FCLK_CLK_unbuffered[0]
                          BUFG (Prop_bufg_I_O)         0.026     0.346 r  system_i/processing_system7_0/inst/buffer_fclk_clk_0.FCLK_CLK_0_BUFG/O
-                         net (fo=5069, unplaced)      0.192     0.538    system_i/tess_axil_0/inst/u_core/u_sched/sys_clk
+                         net (fo=5080, unplaced)      0.192     0.538    system_i/tess_axil_0/inst/u_core/u_sched/sys_clk
                          FDRE                                         r  system_i/tess_axil_0/inst/u_core/u_sched/token_out_reg[0]/C
   -------------------------------------------------------------------    -------------------
                          FDRE (Prop_fdre_C_Q)         0.147     0.685 r  system_i/tess_axil_0/inst/u_core/u_sched/token_out_reg[0]/Q
@@ -320,7 +320,7 @@ Slack (MET) :             0.035ns  (arrival time - required time)
     PS7_X0Y0             PS7                          0.000     0.000 r  system_i/processing_system7_0/inst/PS7_i/FCLKCLK[0]
                          net (fo=1, unplaced)         0.337     0.337    system_i/processing_system7_0/inst/FCLK_CLK_unbuffered[0]
                          BUFG (Prop_bufg_I_O)         0.029     0.366 r  system_i/processing_system7_0/inst/buffer_fclk_clk_0.FCLK_CLK_0_BUFG/O
-                         net (fo=5069, unplaced)      0.337     0.703    system_i/tess_axil_0/inst/u_core/fifo_mem_reg_0_15_0_5/WCLK
+                         net (fo=5080, unplaced)      0.337     0.703    system_i/tess_axil_0/inst/u_core/fifo_mem_reg_0_15_0_5/WCLK
                          RAMD32                                       r  system_i/tess_axil_0/inst/u_core/fifo_mem_reg_0_15_0_5/RAMA/CLK
                          clock pessimism             -0.020     0.683    
                          RAMD32 (Hold_ramd32_CLK_I)

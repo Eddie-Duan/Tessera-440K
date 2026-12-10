@@ -2,9 +2,13 @@
 """Tessera-440K 权重/查找表生成 + SH 标定。
 
 流程：
-  1. 固定 seed=20261207 生成 N(0, 0.02) 随机权重，per-tensor 对称量化成 **int4**
-     （scale = max|w|/7，clamp(round(w/scale), -8, 7)，仍按有符号 [-8,7] 解释）；
-  2. 生成 γ（int8 初值 127）、EXP_LUT(33,8 位，EXP_LUT[0]=128)、SILU_LUT(256,int8)、RoPE Q15 表；
+  1. 权重来源二选一：
+     * 若存在 tools/tessera/trained.npz（tools/tessera/train.py 的产物），加载训练权重；
+     * 否则退回固定 seed=20261207 生成 N(0, 0.02) 随机权重（向后兼容旧流程）。
+     两种来源都做 per-tensor 对称量化：emb 保持 **int8**（scale=max|w|/127），
+     其余权重 **int4**（scale=max|w|/7，clamp(round(w/scale), -8, 7)，按有符号 [-8,7]
+     解释）；γ 不量化，是 int8（Q7，127 ≈ 1.0）；
+  2. 生成 EXP_LUT(33,8 位，EXP_LUT[0]=128)、SILU_LUT(256,int8)、RoPE Q15 表；
   3. 跑前向标定每个矩阵输出的 SH = max(0, bitlen(max|y32|) - 7)，
      以及 SH_ADD / SH_AV / SH_G / SH_U，结果写进 rtl/params.svh。
 
@@ -47,24 +51,49 @@ def quantize_tensor(w, denom=W_QMAX, qmin=-8):
     emb 例外，保持 int8（denom=127、qmin=-127），因为它是残差流的精度起点。
     """
     w = np.asarray(w, dtype=np.float64)
-    scale = float(np.abs(w).max()) / float(denom)
+    scale = max(float(np.abs(w).max()) / float(denom), 1e-12)
     q = np.clip(np.rint(w / scale), qmin, denom).astype(np.int64)
     return q, scale
 
 
+TRAINED = Path(__file__).with_name("trained.npz")
+WEIGHT_SOURCE = ""          # build_weights() 填，write_svh() 写进 params.svh 注释
+
+
 def build_weights():
-    """按 LAYOUT 顺序生成随机权重并量化；γ 单独用常数 127。
+    """权重来源：优先 tools/tessera/trained.npz（训练权重），否则随机种子兜底。
+
+    两种来源走同一套量化：
+      * emb（R.I8_TENSORS）保持 int8：quantize_tensor(a, 127, -127)；
+      * 其余矩阵 per-tensor int4：quantize_tensor(a)；
+      * γ 不量化，int8（训练后是每个维度的 scale，127 ≈ 1.0）。
 
     返回 (weights: dict[name]->int64 二维数组, scales: dict[name]->float)。
     """
-    rng = np.random.default_rng(SEED)
+    global WEIGHT_SOURCE
+    trained = np.load(TRAINED) if TRAINED.exists() else None
+    if trained is not None:
+        missing = [n for n, _o, _r, _c in R.LAYOUT if n not in trained]
+        if missing:
+            raise KeyError(f"{TRAINED.name} 缺少权重 {missing}")
+        WEIGHT_SOURCE = f"训练权重 {TRAINED.name}"
+    else:
+        rng = np.random.default_rng(SEED)
+        WEIGHT_SOURCE = f"随机权重 seed={SEED}"
     weights, scales = {}, {}
     for name, _, rows, cols in R.LAYOUT:
         if name.endswith(("g1", "g2")):                 # γ 不量化
-            weights[name] = np.full((1, cols), R.GAMMA_INIT, dtype=np.int64)
+            if trained is not None:
+                g = np.asarray(trained[name], dtype=np.float64).reshape(rows, cols)
+                weights[name] = np.clip(np.rint(g), -127, 127).astype(np.int64)
+            else:
+                weights[name] = np.full((1, cols), R.GAMMA_INIT, dtype=np.int64)
             scales[name] = 1.0
             continue
-        a = rng.normal(0.0, W_SIGMA, (rows, cols))
+        if trained is not None:
+            a = np.asarray(trained[name], dtype=np.float64).reshape(rows, cols)
+        else:
+            a = rng.normal(0.0, W_SIGMA, (rows, cols))
         if name in R.I8_TENSORS:                        # emb 保持 int8
             q, sc = quantize_tensor(a, 127, -127)
         else:
@@ -171,8 +200,8 @@ def write_svh(sh, maxabs, iters, extra=0, tables=None, path=SVH):
         "// Tessera-440K 量化参数 —— 由 tools/tessera/quantize.py 自动生成，勿手改",
         "`ifndef TESS_PARAMS_SVH",
         "`define TESS_PARAMS_SVH",
-        f"// seed={SEED}, 标定 prompt={CALIB_PROMPT!r} ({len(CALIB_PROMPT)} token), "
-        f"标定前向 {iters} 趟",
+        f"// {WEIGHT_SOURCE or f'seed={SEED}'}, 标定 prompt={CALIB_PROMPT!r} "
+        f"({len(CALIB_PROMPT)} token), 标定前向 {iters} 趟",
         "// 语义（有 per-channel 表时）：y_q[n] = sat8(rs(y32[n]*MUL[n], 7+SH[n]))",
         "// 语义（无表 / 兜底）：y_q = sat8(rs(y32, SH))；SH = max(0, bitlen(max|y32|) - 7)",
         "// 残差：r = sat8(x + rs(y_q, SH_ADD))，加数就是上一步的 y_q",
@@ -234,7 +263,8 @@ def main():
     luts = R.default_luts()
     sh, maxabs, passes, extra, tables = calibrate(weights, luts)
     write_svh(sh, maxabs, passes, extra, tables)
-    print(f"[quantize] 参数量={sum(v.size for v in weights.values())} "
+    print(f"[quantize] 权重来源={WEIGHT_SOURCE}；参数量="
+          f"{sum(v.size for v in weights.values())} "
           f"标定前向={passes} 趟（SH_ADD 额外 +{extra}）-> {SVH}")
     print("[quantize] SH:", " ".join(f"{k}={v}" for k, v in sh.items()))
     print("[quantize] per-channel 表行数="

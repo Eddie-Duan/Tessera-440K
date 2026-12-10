@@ -12,7 +12,7 @@
 //    4. CTRL.start → STATUS.busy 拉高 → STATUS.done 拉高（轮询）
 //    5. CYCLES 低/高字段 == sched.perf_cycle
 //    6. TOKEN 弹出：先空（bit8=1），跑完读出一个 token == tb_model 对拍过的首 token
-//       （prompt "tessera!" / NP=8 → token 33），再读一次回到空（bit8=1）
+//       （prompt "First:\n\n" / NP=8 → token 0x41 'A'），再读一次回到空（bit8=1）
 //    7. CTRL.soft_reset 清 done / NP 回默认值 / prompt 指针回 0
 //
 //  说明：本 tb 用 #(.NGEN(1)) 只产生 1 个 token（prefill 的 argmax），
@@ -146,8 +146,8 @@ module tb_axil;
   logic [7:0]  p4   [0:3];
 
   initial begin
-    pstr[0] = "t"; pstr[1] = "e"; pstr[2] = "s"; pstr[3] = "s";
-    pstr[4] = "e"; pstr[5] = "r"; pstr[6] = "a"; pstr[7] = "!";
+    pstr[0] = "F"; pstr[1] = "i"; pstr[2] = "r"; pstr[3] = "s";
+    pstr[4] = "t"; pstr[5] = ":"; pstr[6] = 8'h0A; pstr[7] = 8'h0A;
     p4[0] = "t";   p4[1] = "e";   p4[2] = "s";   p4[3] = "t";
 
     $display("[TB] tess_axil AXI-Lite slave test start");
@@ -191,15 +191,15 @@ module tb_axil;
         (dut.u_core.prompt_ram[0] == 8'h74) && (dut.u_core.prompt_ram[1] == 8'h65) &&
         (dut.u_core.prompt_ram[2] == 8'h73) && (dut.u_core.prompt_ram[3] == 8'h74));
 
-    // ---- 4. 换成与标定一致的 8 字节 prompt "tessera!"
+    // ---- 4. 换成与 gen_vectors.PROMPT 一致的 8 字节 prompt "First:\n\n"
     axw(32'h004, 32'd8);
     axw(32'h008, 32'h0000_0100);
     for (i = 0; i < 8; i++) axw(32'h008, {24'd0, pstr[i]});
     axr(32'h008, v);
     chk("write 8 prompt bytes -> pointer = 8", (v[4:0] == 5'd8));
-    chk("prompt_ram[4..7] == 'era!'",
-        (dut.u_core.prompt_ram[4] == 8'h65) && (dut.u_core.prompt_ram[5] == 8'h72) &&
-        (dut.u_core.prompt_ram[6] == 8'h61) && (dut.u_core.prompt_ram[7] == 8'h21));
+    chk("prompt_ram[4..7] == 't:\\n\\n'",
+        (dut.u_core.prompt_ram[4] == 8'h74) && (dut.u_core.prompt_ram[5] == 8'h3A) &&
+        (dut.u_core.prompt_ram[6] == 8'h0A) && (dut.u_core.prompt_ram[7] == 8'h0A));
 
     // ---- 5. LCDTXT 线性窗口（行 1 列 0/1 = 100/101）
     axw(32'h040 + 12'd100, 32'h0000_0054);   // 'T'
@@ -274,7 +274,8 @@ module tb_axil;
              v[8:0], (v[7:0] >= 8'h20 && v[7:0] < 8'h7F) ? v[7:0] : 8'h2E, tok_seen);
     chk("TOKEN not empty (bit8=0)", (v[8] == 1'b0));
     chk("TOKEN value == sched.token_out", (v[8:0] == tok_seen));
-    chk("TOKEN == 33 (prefill first token verified by tb_model)", (v[7:0] == 8'h21));
+    chk("TOKEN == golden first token 0x41 'A' (trained weights, prompt 'First:')",
+        (v[7:0] == 8'h41));
 
     axr(32'h010, v);
     chk("read TOKEN again -> empty (bit8=1)", (v[8] == 1'b1));
