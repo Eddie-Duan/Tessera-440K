@@ -59,3 +59,151 @@ D:\Xilinx\Vivado\2020.2\bin\vivado.bat -mode batch -source scripts\build.tcl
 板子的 XDC 里没有 PL 侧 UART 引脚（PS 的 UART 走 MIO）。`uart_tx/rx` 已通过自发自收测试
 （`[PASS] 5/5`，434 拍/位 = 115207 bps），要用的话先查《系统板原理图.pdf》确认引脚，再取消
 `xdc/tessera.xdc` 里两行注释。**LCD 输出不依赖 UART。**
+
+### 6.1 裸机控制台为什么是 UART0（MIO14/15）
+
+| 项 | 值 |
+|---|---|
+| 板载 USB-UART | CH340，物理接 PS **UART0**（MIO14/15） |
+| UART1（MIO48/49） | BD 里仍使能，但这块板没有引出到任何接插件 |
+| 帧格式 | 115200 8N1 |
+
+这根线是这块板上唯一连到 PC 的串口，所以裸机控制台只能走 UART0：`scripts/bd.tcl` 里 PS7 同时置
+`PCW_UART0_PERIPHERAL_ENABLE {1}` / `PCW_UART0_UART0_IO {MIO 14 .. 15}`（UART1 的两项保留）；
+`sw/tess_main.c` 里 `#define TESS_CONSOLE_UART 0` 选中 UART0 的 `XUartPs` 实例，Vitis BSP 的
+stdin/stdout 也选 `ps7_uart_0`（Vitis 默认值）。
+
+反例（实测）：之前只使能 UART1 时，裸机一进 `outbyte()` 就卡在 `while (XIsTransmitFull)`——
+JTAG 读到 CPU Running、PC 固定 `0x0010244C`、AXI 仍可读写、UART CTRL=0。原因是 MIO48/49 没有
+物理引脚，发送 FIFO 永远腾不空，程序就死在轮询里。
+
+**"UART0 是 Linux 控制台"的顾虑**：这块板的 Linux 控制台确实在 UART0/MIO14-15 上，但本项目是
+**裸机 standalone + Vitis 经 JTAG 下载/抢核**，板上没有 Linux 在跑，UART0 处于空闲，串口直接
+连到 PC。真要跑 Linux 时两者才需要二选一。
+
+**SD 卡不受影响**：BD 里没有使能任何 SD 控制器（SD 的 MIO 组与 UART0 的 MIO14/15 不重叠），
+启动方式由 BOOT_MODE 拨码 + BootROM 决定，不在 BD 配置里；本次改动不写 SD 卡、不跑
+`program_flash`。对 SD 启动流程唯一的可见变化是 FSBL 的调试输出从"没引出的 UART1"换成了
+"引出了的 UART0"。
+
+## 7. AXI-Lite 地址窗口（PS 裸机侧）
+
+`tess_axil` 在 BD 里占 **4 KB @ `0x43C0_0000`**（`assign_bd_address -range 4K`），从机只看
+地址低 12 位。PS 侧用的偏移：
+
+| 偏移 | 名称 | 行为 |
+|---|---|---|
+| `0x000` | CTRL | bit0=start，bit1=soft_reset |
+| `0x004` | NP | prompt 长度（1..32，越界钳位） |
+| `0x008` | PROMPT | 写低 8 位，指针自增；写 `0x100` 清指针；读回指针 |
+| `0x00C` | STATUS | bit0=busy，bit1=done |
+| `0x010` | TOKEN | 读弹出 FIFO 头；空时 bit8=1 |
+| `0x014` / `0x018` | CYCLES | 最近一次推理周期数低/高 16 位 |
+| **`0x040..0xC7F`** | **LCDTXT** | **3072 B 线性字符窗口（100×30 = 3000 字符缓冲，偏移按 3000 取模）** |
+| `0xC80..0xFFF` | 未映射 | 读回 0、写忽略，但 `rvalid`/`bvalid` 必须照常返回 |
+
+LCDTXT 的两条硬约束（`rtl/tess_axil.sv`）：
+
+1. 窗口必须 **≥ 3000 B**。早期版本是 `0x40..0x7FF`（1984 B），PS 清满 3000 个字符时
+   第 1985 个起就落在窗口外，字符被丢弃（屏幕后 10 行画不出来）。现在窗口 3072 B，
+   并且线性地址 `idx % 3000`——写 `+3000..+3135` 回卷到字符 `0..135`
+   （例如 `+3072 -> 72`），不会写到缓冲外。
+2. 落在这个 4 KB 地址窗口里的**任何**访问都必须有响应。早期实现的写响应只有一个
+   `bvalid` 标志，PS 背靠背连写时下一笔的响应会被合并，主设备只收到 1 个 B 就永远
+   等第二笔——这正是板上 `[2] axi probe ok` 之后挂死的原因。现在写响应走 pending 计数
+   （`b_pend`）：上一笔的 `BREADY` 还没来，下一笔的 `bvalid` 也排队保留，每笔事务一个 B。
+
+## 8. PS UART 时钟必须显式配置，否则 TX FIFO 永不排空
+
+### 8.1 症状与最初的判断
+
+2026-12-08：旧比特流（23:17）COM11 正常打印 banner，`scripts/bd.tcl` 重建 BD 后（23:44）
+变成零字节输出。停机读 PS UART0（基址 `0xE000_0000`）：
+
+| 寄存器 | 读回 | 判读 |
+|---|---|---|
+| CR `0x00` | `0x114` | TXEN/RXEN 已开 |
+| MR `0x04` | `0x20` | 8N1 |
+| BAUDGEN `0x18` | `0x7C` | 与旧版完全相同 |
+| FIFO `0x30` | `0x0000` | **当时被当成 "SR=0 / TXEMPTY=0"** |
+
+最初的结论是"配置全对、FIFO 有数据却发不出去 → UART 输入时钟没在跑，CPU 卡在
+`while(TXFIFO full)`"。这个结论**不成立**，理由见 8.3 / 8.4。
+
+### 8.2 取证一：`bd.tcl` 里原先没有任何 UART 时钟属性
+
+`git show HEAD:scripts/bd.tcl` 的 PS7 属性里，与时钟有关的只有 `PCW_FPGA0_PERIPHERAL_FREQMHZ {50}`；
+UART 参考频率 / 时钟源 / 波特率全部靠 IP 默认值。重建后 XSA 的 `system.hwh` 里能看到 IP 反算结果：
+
+| hwh 参数 | 值 |
+|---|---|
+| `PCW_UART_PERIPHERAL_FREQMHZ` | 100 |
+| `PCW_UART_PERIPHERAL_CLKSRC` | IO PLL |
+| `PCW_UART_PERIPHERAL_DIVISOR0` | 18 |
+| `PCW_ACT_UART_PERIPHERAL_FREQMHZ` | 100.000000 |
+| `PCW_ACT_FPGA0_PERIPHERAL_FREQMHZ` | 50.000000 |
+
+也就是说"100 MHz + IO PLL"只是**碰巧等于默认值**，脚本里没有任何一行保证它。
+
+### 8.3 取证二：`ps7_init.tcl` 里 UART 时钟寄存器到底写了什么
+
+XSA 是 zip，解出来的 `ps7_init.tcl`（JTAG 连接时写 SLCR 的就是它）：
+
+```
+mask_write 0XF8000118 0x003FFFF0 0x000FA240   ; IO_PLL_CFG
+mask_write 0XF8000108 0x0007F000 0x00036000   ; IO_PLL_CTRL: FBDIV=0x36=54 -> 33.333 x 54 = 1800 MHz
+mask_write 0XF8000108 0x00000010 0x00000010   ; PWRDWN=1
+mask_write 0XF8000108 0x00000001 0x00000001   ; RESET=1
+mask_write 0XF8000108 0x00000001 0x00000000   ; RESET=0
+mask_poll  0XF800010C 0x00000004              ; 等 IO PLL LOCK
+mask_write 0XF8000108 0x00000010 0x00000000   ; PWRDWN=0（上电）
+mask_write 0XF8000154 0x00003F33 0x00001203   ; UART_CLK_CTRL
+```
+
+`0xF800_0154` 的位域（XSA 里 `ps7_init.html` 逐字段列出）：bit0 `CLKACT0=1`、bit1 `CLKACT1=1`、
+bit5:4 `SRCSEL=00`（IO PLL）、bit13:8 `DIVISOR=0x12=18` → **1800 / 18 = 100 MHz，时钟是开的**。
+没有哪个寄存器被写成 0，也没有被关断。
+
+### 8.4 三条交叉验证（结论：时钟本来就在跑）
+
+1. **两版 `ps7_init.tcl` 完全一样。** 12-07 19:17 的旧 XSA 与 23:44 的新 XSA，解出来的
+   `ps7_init.tcl` 都是 661 行、逐行 diff 为 0 差异，`0xF800_0154` 都写 `0x1203`。
+   PS 的时钟 / MIO 配置根本不在比特流里（是 ps7_init 写 SLCR 的），所以"重建 BD 把 UART
+   时钟关掉"在机制上不成立。
+2. **波特率反算。** 硬件波特率 = 100 MHz / (`BAUDGEN` × (`BAUDDIV`+1)) = 100e6/(124 × 7) = 115207
+   （误差 0.006%）。串口能打出干净 ASCII，本身就反证参考时钟是 100 MHz 在跑。
+3. **寄存器地址更正。** BSP 头 `xuartps_hw.h` 里 `SR=0x2C`、`FIFO=0x30`、`BAUDDIV=0x34`。
+   `results/_regs2.tcl` 读的 `0xE000_0030` 是 **FIFO**（读一次弹一个字，读到 0 很正常），
+   `0xE000_0034` 读回 6 才是 BAUDDIV；**SR 从来没被读过**。所以"SR=0x0000 / TXEMPTY=0"
+   这条证据不成立——`results/trace3.log`（12-09 08:14）里也照样收到了 `[1] uart init ok` +
+   banner + `[2] axi probe ok`。
+
+真正的挂死点在 `[2]` 之后，也就是 §7 第 2 条的 AXI 写响应（`b_pend`），不是 UART 时钟。
+
+### 8.5 本次修改（`scripts/bd.tcl`）
+
+显式锁死 UART 参考时钟（`FCLK_CLK0` 仍是 50 MHz，PL 时序按 50 MHz 收敛，不能动）：
+
+```tcl
+CONFIG.PCW_UART_PERIPHERAL_FREQMHZ {100}
+CONFIG.PCW_UART_PERIPHERAL_CLKSRC {IO PLL}
+CONFIG.PCW_UART0_BAUD_RATE {115200}
+```
+
+设完立刻回读并打进 build log（`results/bd_vivado.log`）：
+
+```
+=== UART ref clk locked: 100 MHz / IO PLL / UART0 115200 ===
+=== PS7 PCW_ACT_UART_PERIPHERAL_FREQMHZ = 100.000000 ===
+=== PS7 PCW_ACT_FPGA0_PERIPHERAL_FREQMHZ = 50.000000 ===
+```
+
+### 8.6 以后别猜，直接读这五个地址
+
+| 地址 | 名称 | 健康值 |
+|---|---|---|
+| `0xE000_002C` | UART0 SR | 空闲 `0x0000_0009`（RXEMPTY 与 TXEMPTY 都置位）；TXEMPTY 长期为 0 才是真没时钟 |
+| `0xE000_0030` | UART0 FIFO | 读它会**弹出**一个字节，别拿它当状态寄存器用 |
+| `0xF800_0154` | UART_CLK_CTRL | `0x0000_1203`（CLKACT0/1=1、SRCSEL=IO PLL、DIVISOR=18） |
+| `0xF800_0108` | IO_PLL_CTRL | `0x0003_6000`（FBDIV=54 → 1800 MHz） |
+| `0xF800_010C` | PLL_STATUS | bit2=1 表示 IO PLL LOCK |

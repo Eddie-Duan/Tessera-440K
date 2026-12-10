@@ -76,14 +76,14 @@ D:\Xilinx\Vivado\2020.2\bin\vivado.bat -mode batch -log results\bd_vivado.log ^
 | 0x0C | STATUS | bit0=busy，bit1=done（sticky，写 start 时清除） |
 | 0x10 | TOKEN | 读：弹出 FIFO 头（低 8 位）；空时 bit8=1 |
 | 0x14/0x18 | CYCLES | 最近一次推理周期数低/高 16 位 |
-| 0x40..0x7FF | LCDTXT | 写字符到 LCD 线性字符缓冲（行*100+列，0x40 → 行0列0） |
+| 0x40..0xC7F | LCDTXT | 写字符到 LCD 线性字符缓冲（行*100+列，0x40 → 行0列0；3072 B） |
 
 基地址 `0x43C0_0000`（4 KB）。Vitis 生成的 `xparameters.h` 里是
 `XPAR_TESS_AXIL_0_BASEADDR`（代码里对三种可能的名字都做了兼容）。
 
-注意 LCDTXT 只有 0x40..0x7FF = 1984 个字符（≈19.8 行），所以程序只画 0..19 行，
-第 20..29 行不在 AXI 窗口内。要全屏可写，把 `rtl/tess_axil.sv` 里 `wr_is_lcd`
-的上界从 `12'h7FF` 改成 `12'hBFF`（0xC00-0x40 = 3008 ≥ 3000）即可。
+LCDTXT 窗口 0x40..0xC7F = 3072 字节，覆盖 100×30 = 3000 个字符；字符索引按 3000
+取模（写 +3000..+3071 回卷到 0..71），所以 30 行可以整屏写，`LCD_ROWS_AXI` = 30。
+窗口外（0xC80..0xFFF）的访问读回 0、写忽略，但 AXI 从机仍会正常返回 `bvalid`/`rvalid`。
 
 ## 五、串口没输出时的排查顺序
 

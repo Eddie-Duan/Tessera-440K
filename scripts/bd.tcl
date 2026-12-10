@@ -18,7 +18,9 @@
 #    prj/tessera_ps/tessera_ps.runs/impl_1/system_wrapper.bit   比特流
 #
 #  BD 结构：
-#    processing_system7 (FCLK_CLK0 = 50 MHz / UART1 MIO48..49 115200 / M_AXI_GP0)
+#    processing_system7 (FCLK_CLK0 = 50 MHz / UART0 MIO14..15 115200 = 板上 CH340 控制台
+#                        / UART1 MIO48..49 115200 保留 / M_AXI_GP0)
+#                        两者参考时钟都从 IO PLL 显式取 100 MHz（PCW_UART_PERIPHERAL_FREQMHZ=100）
 #      └─ M_AXI_GP0 ─ axi_interconnect (1 SI / 1 MI) ─ tess_axil/S_AXI @0x43C0_0000
 #    proc_sys_reset 由 FCLK_CLK0 + FCLK_RESET0_N 产生 peripheral_aresetn
 #    tess_axil 用 create_bd_cell -type module -reference 作为普通 RTL 模块加入
@@ -94,6 +96,19 @@ puts "=== create_bd_design ok (attempt $attempt) ==="
 # ---- 先放 IP 单元（此时 fileset 为空，最稳）----
 set ps [mk_ip_cell processing_system7_0 xilinx.com:ip:processing_system7:5.5]
 if {$ps eq ""} { error "PS7 IP 创建失败" }
+# 串口：这块 ZYNQ MicroSYS V1.3 板载 CH340 只接到 PS 的 UART0（MIO14/15），
+# 所以裸机控制台必须用 UART0；UART1（MIO48/49）没有引出，保留使能不冲突。
+#
+# UART 参考时钟必须**显式**写死，不能只依赖 IP 默认值：
+#   实测症状（2026-12-08 重建 BD 后）：COM11 零字节输出，停机读 PS UART0
+#     CR=0x114 MR=0x20 BAUDGEN=0x7C 都正常，但 0xE0000030 读回 0 —— 当时被当成
+#     "SR=0 / TXEMPTY=0，TX FIFO 永不排空"，指向 UART 参考时钟被关。
+#   复核结论见 docs/30_build.md §8：0xE0000030 是 FIFO 寄存器，SR 在 0x2C；
+#     0xF8000154（UART_CLK_CTRL）写的是 0x1203（CLKACT0/1=1、SRCSEL=IO PLL、
+#     DIVISOR=18），时钟本来就在跑。但这条配置原先只是 IP 默认值，重建 BD 时
+#     一旦默认值随 IP 版本/顺序变化就会悄悄变成别的值，所以在这里显式固定：
+#       PCW_UART_PERIPHERAL_FREQMHZ = 100 MHz、CLKSRC = IO PLL、UART0 115200。
+#   FCLK_CLK0 仍然是 50 MHz（PL 侧 AXI 时序按 50 MHz 收敛，不能动）。
 set_property -dict [list \
   CONFIG.PCW_USE_M_AXI_GP0 {1} \
   CONFIG.PCW_USE_S_AXI_HP0 {0} \
@@ -116,6 +131,26 @@ set_property -dict [list \
   CONFIG.PCW_UIPARAM_DDR_COL_ADDR_COUNT {10} \
   CONFIG.PCW_UIPARAM_DDR_BANK_ADDR_COUNT {3} \
 ] [get_bd_cells $ps]
+
+# UART 参考时钟单独再设一遍（放独立 set_property + catch：万一某个参数名在本机
+# IP 版本里不被接受，只告警，不至于把整个 BD 配置回滚）。设完立即回读当证据。
+if {[catch {set_property -dict [list \
+    CONFIG.PCW_UART_PERIPHERAL_FREQMHZ {100} \
+    CONFIG.PCW_UART_PERIPHERAL_CLKSRC {IO PLL} \
+    CONFIG.PCW_UART0_BAUD_RATE {115200} \
+  ] [get_bd_cells $ps]} uartclk_err]} {
+  puts "WARNING: 设置 UART 参考时钟参数失败（保持 IP 默认值）：$uartclk_err"
+} else {
+  puts "=== UART ref clk locked: 100 MHz / IO PLL / UART0 115200 ==="
+}
+
+# ---- PS 时钟回读（写进 build log 当证据，PS7 的 ACT_* 是 IP 反算出来的实际值）----
+foreach pcw {PCW_UART_PERIPHERAL_FREQMHZ PCW_UART_PERIPHERAL_CLKSRC \
+             PCW_UART0_BAUD_RATE PCW_ACT_UART_PERIPHERAL_FREQMHZ \
+             PCW_FPGA0_PERIPHERAL_FREQMHZ PCW_ACT_FPGA0_PERIPHERAL_FREQMHZ} {
+  if {[catch {get_property CONFIG.$pcw [get_bd_cells $ps]} v]} { set v "<n/a>" }
+  puts "=== PS7 $pcw = $v ==="
+}
 
 set ic [mk_ip_cell axi_interconnect_0 xilinx.com:ip:axi_interconnect:2.1]
 if {$ic eq ""} { error "axi_interconnect 创建失败" }

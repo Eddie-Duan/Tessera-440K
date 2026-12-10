@@ -30,6 +30,7 @@ results/*
 !results/tb_uart.log
 !results/tb_model.log
 !results/bd_vivado.log
+!results/bd_uart0.log
 !results/ps_summary.md
 !results/pipeline_notes.md
 !results/synth_ps/

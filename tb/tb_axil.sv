@@ -6,6 +6,9 @@
 //    1. NP 寄存器写入 / 回读（含 0→1、>32→32 的钳位）
 //    2. PROMPT 写口 + 指针自增 + 写 0x100 清指针（写 4 字节、再写 8 字节）
 //    3. LCDTXT 线性窗口写（直接查 lcd_text 里的 char_mem，确认落到正确行列）
+//       + 全窗口边界（+0 / +1984 / +2999）、按 3000 取模的越界写（+3072 -> 72）、
+//         窗口外未映射偏移（+0xC80）仍然回 bvalid、读回 0
+//       + 背靠背两笔写且第一笔的 B 故意延迟接收：确认不丢 B 响应（旧实现会挂总线）
 //    4. CTRL.start → STATUS.busy 拉高 → STATUS.done 拉高（轮询）
 //    5. CYCLES 低/高字段 == sched.perf_cycle
 //    6. TOKEN 弹出：先空（bit8=1），跑完读出一个 token == tb_model 对拍过的首 token
@@ -105,6 +108,19 @@ module tb_axil;
     end
   endtask
 
+  // 只发写、不等 B：用来造"背靠背两笔写、B 延迟接收"的场景
+  task automatic axw_nob(input logic [31:0] a, input logic [31:0] d);
+    begin
+      @(posedge clk);
+      awaddr <= a; awprot <= 3'b000; awvalid <= 1'b1;
+      wdata  <= d; wstrb  <= 4'hF;   wvalid  <= 1'b1;
+      do @(posedge clk); while (!((awready === 1'b1) && (wready === 1'b1)));
+      awvalid <= 1'b0;
+      wvalid  <= 1'b0;
+      @(posedge clk);
+    end
+  endtask
+
   // ---------------------------------------------------------------- sched 侧观测
   logic [8:0] tok_seen   = 9'd0;
   logic       tok_seen_v = 1'b0;
@@ -115,10 +131,17 @@ module tb_axil;
     end
   end
 
+  // B 通道握手计数：用来证明背靠背写不会丢响应
+  int b_cnt = 0;
+  always_ff @(posedge clk) begin
+    if (bvalid && bready) b_cnt <= b_cnt + 1;
+  end
+
   // ---------------------------------------------------------------- 主流程
   logic [31:0] v, cyc_lo, cyc_hi, cyc;
   int          guard;
   int          i;
+  int          b0;
   logic [7:0]  pstr [0:7];
   logic [7:0]  p4   [0:3];
 
@@ -184,6 +207,41 @@ module tb_axil;
     repeat (4) @(posedge clk);
     chk("LCDTXT[100] -> char_mem[100] == 'T'", (dut.u_core.u_lcd.char_mem[100] == 8'h54));
     chk("LCDTXT[101] -> char_mem[101] == 'X'", (dut.u_core.u_lcd.char_mem[101] == 8'h58));
+
+    // ---- 5b. LCDTXT 全窗口：0x40..0xC7F = 3072 B；字符地址按 3000 取模。
+    //      这里用板上的绝对地址（0x43C00040 起），同时验证从机只按低 12 位译码。
+    axw(32'h43C0_0040 + 32'd0,    32'h0000_0041);   // 'A' -> 字符 0
+    axw(32'h43C0_0040 + 32'd1984, 32'h0000_0042);   // 'B' -> 字符 1984（旧窗口 0x7FF 的边界）
+    axw(32'h43C0_0040 + 32'd2999, 32'h0000_0043);   // 'C' -> 字符 2999（最后一个单元）
+    axw(32'h43C0_0040 + 32'd3072, 32'h0000_0044);   // 'D' -> 越界，回卷到 3072-3000 = 72
+    repeat (4) @(posedge clk);
+    chk("LCDTXT +0    -> char_mem[0]    == 'A'", (dut.u_core.u_lcd.char_mem[0]    == 8'h41));
+    chk("LCDTXT +1984 -> char_mem[1984] == 'B'", (dut.u_core.u_lcd.char_mem[1984] == 8'h42));
+    chk("LCDTXT +2999 -> char_mem[2999] == 'C'", (dut.u_core.u_lcd.char_mem[2999] == 8'h43));
+    chk("LCDTXT +3072 wraps mod 3000 -> char_mem[72] == 'D'",
+        (dut.u_core.u_lcd.char_mem[72] == 8'h44));
+    chk("LCDTXT +3072 did not corrupt char_mem[0]", (dut.u_core.u_lcd.char_mem[0] == 8'h41));
+
+    // ---- 5c. 窗口外未映射偏移（0x43C00C80）：写被忽略但 bvalid 必须回，读回 0
+    axw(32'h43C0_0C80, 32'hDEAD_BEEF);              // 若从机不回 B，这里会卡到全局超时
+    axr(32'h43C0_0C80, v);
+    chk("unmapped write 0x43C00C80 completed (bvalid)", 1'b1);
+    chk("unmapped read  0x43C00C80 returns 0", (v === 32'h0000_0000));
+
+    // ---- 5d. 背靠背两笔写 + 第一笔的 B 延迟接收：
+    //      旧实现只用一个 bvalid 标志，第二笔的响应会被合并 -> 主设备永远等不到 B。
+    //      新实现用 pending 计数排队，必须收到正好 2 个 B。
+    b0 = b_cnt;
+    axw_nob(32'h040 + 32'd3001, 32'h0000_0051);     // 'Q' -> 回卷到字符 1
+    axw_nob(32'h040 + 32'd3002, 32'h0000_0052);     // 'R' -> 回卷到字符 2
+    repeat (2) @(posedge clk);                      // 第二笔已 fire，第一笔 B 仍未接收
+    bready <= 1'b1;
+    repeat (6) @(posedge clk);                      // 收两个 B
+    bready <= 1'b0;
+    @(posedge clk);
+    chk("2 back-to-back writes -> exactly 2 B handshakes", ((b_cnt - b0) == 2));
+    chk("back-to-back data landed (char 1/2)",
+        (dut.u_core.u_lcd.char_mem[1] == 8'h51) && (dut.u_core.u_lcd.char_mem[2] == 8'h52));
 
     // ---- 6. start -> busy -> done
     axw(32'h000, 32'h0000_0001);             // CTRL.start
