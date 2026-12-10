@@ -12,7 +12,7 @@
 //  所以仿真和综合走的是同一套端口，不存在两份真值。
 // ============================================================================
 module tess_axil #(
-  parameter integer NGEN = 16          // 每次推理产生的 token 总数
+  parameter integer NGEN = 48          // 每次推理产生的 token 总数（16 → 48；硬件上限 128）
 ) (
   (* X_INTERFACE_INFO = "xilinx.com:signal:clock:1.0 sys_clk CLK" *)
   (* X_INTERFACE_PARAMETER = "XIL_INTERFACENAME sys_clk, ASSOCIATED_BUSIF S_AXI, ASSOCIATED_RESET rst_n, FREQ_HZ 50000000, PHASE 0.000" *)
