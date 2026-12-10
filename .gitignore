@@ -31,6 +31,7 @@ results/*
 !results/tb_model.log
 !results/bd_vivado.log
 !results/ps_summary.md
+!results/pipeline_notes.md
 !results/synth_ps/
 !results/synth/
 !results/synth_core/

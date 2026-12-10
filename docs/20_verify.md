@@ -10,9 +10,9 @@
 
 | tb | 覆盖 | 结果 |
 |---|---|---|
-| `tb_gemm_simple` | int4 半字选择 + per-channel 重量化（MUL=127/SH=1） | `[PASS] 16/16`，136 拍 |
-| `tb_gemm_row` | 3 token × 16 行 × K=32 随机对拍；参考模型独立解包 int4、独立灌 MUL/SH 表 | `[PASS] 48/48`，720 拍 |
-| `tb_norm` | 3 token × 128 维 Pow2-RMSNorm（含 γ 与 bitlen） | `[PASS] 48/48`，288 拍 |
+| `tb_gemm_simple` | int4 半字选择 + per-channel 重量化（MUL=127/SH=1） | `[PASS] 16/16`，168 拍 |
+| `tb_gemm_row` | 3 token × 16 行 × K=32 随机对拍；参考模型独立解包 int4、独立灌 MUL/SH 表 | `[PASS] 48/48`，912 拍 |
+| `tb_norm` | 3 token × 128 维 Pow2-RMSNorm（含 γ 与 bitlen） | `[PASS] 48/48`，336 拍 |
 | `tb_softmax` | 4 行 × 32 元素：max / exp LUT / 2^30/S 除法 / p | `[PASS] 16/16`，272 拍 |
 | `tb_kv` | KV cache 全量（TMAX=128 → 2048 字）+ 256 次随机字节使能 | `[PASS] 2048/2048` |
 | `tb_lcd_text` | 一帧时序 + 字模像素抽样 | `[PASS] 16/16` |
@@ -47,28 +47,61 @@ RTL token 序列 = [33,33,33,33,33,33,33,33] = golden
 
 ## 4. 综合（`scripts/build.tcl`，xc7z020clg400-2，0 error / 0 critical warning）
 
-| 配置 | LUT | BRAM | DSP | WNS @50 MHz |
+| 配置 | LUT | BRAM | DSP | WNS @50 MHz（综合后） |
 |---|---|---|---|---|
 | int8 权重（最早基线，TMAX=64） | 11,576 | 139.5 | 32 | −9.016 ns |
 | int4 全量化（TMAX=128） | 11,427 | 83.5 | 32 | −8.843 ns |
-| **int4 + emb int8 + per-channel + NP_MAX=32（本版）** | **11,317** | **85.5** | **34** | **−9.016 ns** |
+| int4 + emb int8 + per-channel + NP_MAX=32（流水化前） | 11,317 | 85.5 | 34 | −9.016 ns |
+| **同配置 + 三级关键路径流水化（本版）** | **11,142** | **85.5** | **34** | **+6.766 ns** |
 
 - 权重 ROM：393,728 B（全 int8）→ 197,120 B（全 int4）→ **229,888 B**（emb 留 int8）。
   BRAM 139.5 → 85.5，仍余 **54.5 块**。
 - DSP 32 → 34：per-channel 的 `acc * MUL` 乘法各占一个 DSP。
-- WNS 与最早基线相同（−9.016 ns）：仍是 `amem` 字节写 + 调度器组合路径的瓶颈，本次未处理。
+- **时序已收敛**：综合后 WNS +6.766 ns（0 条违例、TNS 0），
+  实现后（`scripts/bd.tcl` PS 工程，真正的上板值）**WNS +1.469 ns**、WHS +0.080 ns。
+- 实现后资源（含 PS BD 与 LCD）：LUT 11,459 / FF 4,778 / BRAM 85.5 / DSP 34
+  （流水化前 LUT 11,692 / FF 4,185 / BRAM 85.5：新加流水寄存器 +593 FF、组合逻辑 -233 LUT）。
 - amem 4,992 → 7,680 字（NP_MAX 32）没有多耗 BRAM：8 个字节 bank 在 4,992 与 7,680
   两种深度下都落在"每 bank 2 个 RAMB36"的同一档。
 
+### 4.1 关键路径是怎么找到的、每一级省了多少
+
+`report_timing -max_paths 20 -nworst 20`（`scripts/timing_probe.tcl` /
+`scripts/timing_map.tcl`，产物 `results/timing_paths.rpt`、`results/timing_map.txt`）
+显示：**违例根本不在 `gemm_row` 的乘法加法树里**，而是调度器里"注意力分数点积"这一整块
+组合逻辑（`sched.sv`：`ardata` → 16 次 MAC → `rs(·,2)` → `sat8` → `if (sc_val > mx)`）。
+把这一块打拍后，违例端点从 **84 个降到 4 个**（只剩 `u_norm/ksh_reg[3:0]`），可见 84 个端点
+基本都挂在这一个锥形域上（`u_sched/mx_reg[*]/CE` 以及由 `sc_val`/`mx` 驱动的 `c_wrdata[63:0]`）。
+
+| 轮次 | 关键路径（源 → 目的） | 数据路径 | 级数 | WNS |
+|---|---|---|---|---|
+| 原状 | `amem` DOBDO → `u_sched/mx_reg[0]/CE` | 28.81 ns | 43 | −9.016 ns |
+| ① 注意力分数两级流水 + `gemm_row` 点积两级流水 | `amem` DOBDO → `u_sched/u_norm/ksh_reg[3]/D` | 22.40 ns | 32 | −2.403 ns |
+| ② `norm_pow2` pass1（平方和）两级流水 | `wmem` wdata → `u_sched/best_n_reg[0]/CE` | 18.49 ns | 27 | +1.524 ns |
+| ③ LM Head 点积两级流水（仅 +1 拍/logit） | `gemm_row` `mul_r` → `wrbyte_reg[0]/D` | 13.23 ns | 15 | **+6.766 ns** |
+
+每一级省下的就是上表相邻两行的 WNS 差：①+6.61 ns、②+3.93 ns、③+5.24 ns。
+最终的残差最差路径是 per-channel 重缩放 `acc*MUL`（13.23 ns，15 级）——**不需要**
+再加 `S_RQ`，它已经留了 6.8 ns 余量。实现后残差最差路径变成 `norm_pow2` pass2 的
+`f_norm8`（18.08 ns，其中 62% 是布线），slack 仍为正（+1.469 ns）。
+
+
 ## 5. 实测性能（50 MHz，仿真计数器）
 
-| 指标 | int8 最早版 | int4（全量化） | **本版** |
-|---|---|---|---|
-| prefill 8 token | 1,198,056 拍 = 23.96 ms | 1,128,100 拍 = 22.56 ms | 1,136,612 拍 = 22.73 ms |
-| 8 步（prefill + 7 decode） | 3,113,329 拍 = 62.3 ms | 2,555,673 拍 = 51.11 ms | 2,621,809 拍 = 52.44 ms |
-| decode 每 token | 273,610 拍 = 5.47 ms | 203,939 拍 = 4.08 ms | 212,171 拍 = 4.24 ms（≈236 token/s） |
-| 每 token 权重读取 | 393,856 B | 197,248 B | 230,016 B（229,888 + 128 γ） |
-| 有效吞吐 | ≈ 2.25 MAC/cycle | ≈ 2.13 MAC/cycle | ≈ 2.08 MAC/cycle |
+| 指标 | int8 最早版 | int4（全量化） | 流水化前 | **本版（流水化后）** |
+|---|---|---|---|---|
+| prefill 8 token | 1,198,056 拍 = 23.96 ms | 1,128,100 拍 = 22.56 ms | 1,136,612 拍 = 22.73 ms | **1,465,912 拍 = 29.32 ms（+29.0%）** |
+| 8 步（prefill + 7 decode） | 3,113,329 拍 = 62.3 ms | 2,555,673 拍 = 51.11 ms | 2,621,809 拍 = 52.44 ms | **3,243,313 拍 = 64.87 ms（+23.7%）** |
+| decode 每 token | 273,610 拍 = 5.47 ms | 203,939 拍 = 4.08 ms | 212,171 拍 = 4.24 ms（≈236 token/s） | **253,435 拍 = 5.07 ms（+19.4%，≈197 token/s）** |
+| 每 token 权重读取 | 393,856 B | 197,248 B | 230,016 B（229,888 + 128 γ） | 230,016 B（不变） |
+| 有效吞吐 | ≈ 2.25 MAC/cycle | ≈ 2.13 MAC/cycle | ≈ 2.08 MAC/cycle | ≈ **1.68 MAC/cycle** |
+
+周期数代价来自三处（全部是 50 MHz 收敛的必要代价，功能逐值不变）：
+- `gemm_row` 内循环每 8 个 MAC 从 3 拍变 4 拍（乘积寄存一拍）→ 主导 prefill 的 +29%；
+- 注意力每算一个分数从 4 拍变 5 拍（乘积寄存一拍）；
+- `norm_pow2` pass1 每字从 3 拍变 4 拍；
+  LM Head 的点积流水几乎免费（用原有的等待拍换寄存器，每 logit 33→34 拍）。
+
 
 ## 6. 精度：per-channel 重量化 + emb 留 int8
 
@@ -111,10 +144,13 @@ GEMM 输出上，救不了起点精度；emb 占参数量的 16.6%，留 int8 �
 
 ## 7. 已知限制
 
-1. 顺序执行、每 8 个 MAC 花 3 拍（BRAM 同步读延迟），有效 ≈2.08 MAC/cycle。
+1. 顺序执行；`gemm_row` 每 8 个 MAC 花 4 拍（BRAM 同步读延迟 + 乘积寄存），
+   LM Head 每 8 个 MAC 花 2 拍内完成，整体有效 ≈1.68 MAC/cycle。
 2. `w.mem` 是混合格式：emb 65,536 B（int8）+ 其余 163,840 B（int4 打包）+ γ 512 B
    （γ=127 超出 int4 值域），合计 229,888 B = 28,736 个 64 位字。
-3. 综合的 WNS 仍是负的（−9.016 ns），上板前要先收时序（与最早基线同一瓶颈）。
+3. 时序已收敛（见 §4.1）：综合后 WNS +6.766 ns、实现后 **+1.469 ns**。余量最小的一条
+   仍是 `norm_pow2` pass2 的 `f_norm8`（18.08 ns 里有 11.25 ns 是布线）；若要再要余量，
+   把 pass2 的 8 路"乘+移位+饱和"也拆成两级（多 1 拍/字，≈ +64 拍/token）即可。
 4. `kv_cache.sv` 已通过自检但本版未例化（KV 暂存在 amem 的 KVK/KVV 区）。
 5. NP_MAX=32 只是把 X/Q/H/G 的容量开到 32 token；`tess_top` 的 prompt 仍是 8 个
    token（`NP=8`），要真正跑 32 token prefill 需同时把 NP 与 prompt 表调到 32。

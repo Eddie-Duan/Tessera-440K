@@ -22,10 +22,11 @@ module norm_pow2 (
   output logic [15:0] gaddr,
   input  logic [63:0] gdata
 );
-  localparam logic [2:0] S_IDLE=3'd0, S_P1A=3'd1, S_P1B=3'd2, S_P1C=3'd3,
-                         S_P2A=3'd4, S_P2B=3'd5, S_P2C=3'd6, S_DONE=3'd7;
+  localparam logic [3:0] S_IDLE=4'd0, S_P1A=4'd1, S_P1B=4'd2, S_P1C=4'd3,
+                         S_P2A=4'd4, S_P2B=4'd5, S_P2C=4'd6, S_DONE=4'd7,
+                         S_P1D=4'd8;      // pass1 第 2 级（平方和 → ss / ksh）
 
-  logic [2:0]  st;
+  logic [3:0]  st;
   logic [7:0]  m, j;
   logic [31:0] ss;
   logic [4:0]  ksh;
@@ -33,7 +34,19 @@ module norm_pow2 (
   logic [5:0]  stride_r;
   logic [15:0] gam_r;
 
-  wire [31:0] sq8   = f_sq8(ardata);
+  // pass1 平方和拆成两级流水：原来 "8 次平方 + 串行累加 + bitlen + 减 7" 全在一拍，
+  // 实测 22.4 ns / 32 级（流水化后最差路径）。这里 级1 存 8 个平方、级2 走平衡树。
+  logic [14:0] sq_p [0:7];            // int8² ≤ 16384
+  logic [16:0] sq_t0 [0:3];
+  logic [18:0] sq_t1 [0:1];
+  logic [31:0] sq_sum;
+  always_comb begin
+    for (int i = 0; i < 4; i++) sq_t0[i] = sq_p[2*i] + sq_p[2*i+1];
+    sq_t1[0] = sq_t0[0] + sq_t0[1];
+    sq_t1[1] = sq_t0[2] + sq_t0[3];
+    sq_sum   = sq_t1[0] + sq_t1[1];   // 与 f_sq8(ardata) 逐值相等（整数精确）
+  end
+
   wire [63:0] norm8 = f_norm8(ardata, gdata, int'(ksh));
 
   assign busy = (st != S_IDLE) && (st != S_DONE);
@@ -60,8 +73,15 @@ module norm_pow2 (
           end
           S_P1B: st <= S_P1C;
           S_P1C: begin
-            automatic int nbl = f_bitlen(ss + sq8);
-            ss <= ss + sq8;
+            // 级 1：8 个平方寄存
+            for (int i = 0; i < 8; i++)
+              sq_p[i] <= $signed(ardata[i*8 +: 8]) * $signed(ardata[i*8 +: 8]);
+            st <= S_P1D;
+          end
+          S_P1D: begin
+            // 级 2：平衡树 + 累加 + bitlen → ksh
+            automatic int nbl = f_bitlen(ss + sq_sum);
+            ss <= ss + sq_sum;
             if (j == stride_r - 1) begin
               ksh <= (nbl > 7) ? (nbl[4:0] - 5'd7) : 5'd0;
               j   <= 0;

@@ -54,6 +54,7 @@ module gemm_row #(
   localparam logic [3:0] S_IDLE = 4'd0,
                          S_LD   = 4'd1, S_LD2  = 4'd2, S_LD3  = 4'd3,
                          S_RUN  = 4'd4, S_RUN2 = 4'd5, S_RUN3 = 4'd6,
+                         S_RUN4 = 4'd9,          // 点积流水第 2 级（树 + 累加）
                          S_WR   = 4'd7, S_DONE = 4'd8;
 
   // ---- per-channel 表（MUL：Q7 尾数 64..127；SH：右移量 0..15）
@@ -84,10 +85,20 @@ module gemm_row #(
   logic [4:0]  sh_r;
   logic [7:0]  mul_r, shn_r;          // 当前输出行 n 的 per-channel 系数
 
-  // 8 路点积（使用已稳定的 ardata 与行缓冲 wrow）；权重取 j 选中的半字
+  // 8 路点积拆成两级流水（原来 "ardata+8 乘 + 加法树 + acc" 全在一拍）：
+  //   级 1（S_RUN3）：8 个 int8×int4 乘积寄存
+  //   级 2（S_RUN4）：平衡加法树 + 累加进 acc
+  // 整数语义不变（乘积 ≤ ±1024，和 ≤ ±8192，全部精确）
+  logic signed [15:0] prd [0:7];
+  logic signed [17:0] dt0 [0:3];
+  logic signed [18:0] dt1 [0:1];
   logic signed [31:0] dot_s;
-  always_comb
-    dot_s = f_dot8q(ardata, wrow[j[6:1]], 1'(j[0]));
+  always_comb begin
+    for (int i = 0; i < 4; i++) dt0[i] = prd[2*i] + prd[2*i+1];
+    dt1[0] = dt0[0] + dt0[1];
+    dt1[1] = dt0[2] + dt0[3];
+    dot_s  = dt1[0] + dt1[1];
+  end
 
   assign busy = (st != S_IDLE) && (st != S_DONE);
 
@@ -153,13 +164,20 @@ module gemm_row #(
               st <= S_LD;
             end
           end
-          // ---- 逐激活字累加：kw8 拍，每拍 8 次 MAC
+          // ---- 逐激活字累加：kw8 拍，每拍 8 次 MAC（4 拍/字：发地址 → 等 → 乘积寄存 → 树+累加）
           S_RUN: begin
             araddr <= abase_r + m * kw8 + {4'b0, j[5:0]};
             st     <= S_RUN2;
           end
           S_RUN2: st <= S_RUN3;
           S_RUN3: begin
+            // 级 1：8 个乘积寄存（权重取 j 选中的半字）
+            for (int i = 0; i < 8; i++)
+              prd[i] <= $signed(ardata[i*8 +: 8]) * f_nib4(wrow[j[6:1]], 1'(j[0]), i);
+            st <= S_RUN4;
+          end
+          S_RUN4: begin
+            // 级 2：加法树 + 累加进 acc
             acc <= acc + dot_s;
             if (j == {3'b0, kw8} - 1'b1) begin
               j  <= '0;
