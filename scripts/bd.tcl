@@ -174,15 +174,30 @@ update_compile_order -fileset sources_1
 # run 目录里跑（<proj>.runs/<bd>_<cell>_0_synth_1）。所以必须把 mem/ 复制到
 # **每一个** run 目录，否则 ROM 初值读不到（综合仍 0 error，但比特流里权重全 0）。
 # 这里在 launch_runs 之前把所有 run 的 DIRECTORY 都建好并放一份 mem。
+proc file_equal_strict {a b} {
+  if {[file size $a] != [file size $b]} { return 0 }
+  set fa [open $a r]; set A [read $fa]; close $fa
+  set fb [open $b r]; set B [read $fb]; close $fb
+  return [expr {$A eq $B}]
+}
+
 proc stage_mem_all_runs {mem_src} {
+  # 每次构建都**强制**用仓库 mem/ 覆盖 run 目录里的旧副本，并逐字节校验。
+  # 旧版只在 "$d/mem 不存在" 时才 copy → 会沿用上一次（可能是旧权重）的 hex，
+  # 综合不报错、$readmem 也能读到文件，但比特流里嵌的仍是旧权重（12/9 的坑）。
+  set src_w [file join $mem_src hex w.mem]
+  if {![file exists $src_w]} { error "仓库 mem/hex/w.mem 不存在：$src_w（先跑 run_all + make_hexmem）" }
   foreach r [get_runs] {
     set d [get_property DIRECTORY $r]
     if {[string length $d] == 0} { continue }
     file mkdir $d
-    if {![file exists [file join $d mem]]} {
-      file copy -force $mem_src $d
-      puts "staged mem/ -> $d"
+    set dst [file join $d mem]
+    if {[file exists $dst]} { file delete -force $dst }
+    file copy -force $mem_src $d
+    if {![file exists [file join $dst hex w.mem]] || ![file_equal_strict $src_w [file join $dst hex w.mem]]} {
+      error "mem/ 强制同步失败：$dst 与仓库 mem_src 不一致"
     }
+    puts "staged mem/ (forced) -> $d"
   }
 }
 

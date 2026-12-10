@@ -270,6 +270,9 @@ module sched (
   wire [15:0] wb_up   = layer ? BUP1 : BUP0;
   wire [15:0] wb_dn   = layer ? BDN1 : BDN0;
   wire [15:0] wb_g1   = layer ? BG11 : BG10;
+  // .g2 norm 的 γ 基址。注意：Q_N2 曾经误用 wb_g1（见 docs/20_verify.md 的 bug 记录），
+  // v3 权重四个 γ 全是 127 所以不可见，换权重后马上暴露 1 LSB 差。
+  wire [15:0] wb_g2   = layer ? BG21 : BG20;
   // FFN 分块（每块最多 128 行 = 128*128/16 = 1024 个字；int4 后是原来的 1/2）
   wire [8:0]  g_nrows_ch = (gch < 2'd2) ? 9'd128 : 9'd64;
   wire [15:0] wb_gate_ch = wb_gate + (gch * 16'd1024);
@@ -627,7 +630,7 @@ module sched (
             n_gam  <= wb_g1;
           end else begin
             n_base <= QB[13:0] + NQO;          // norm2 → Q 区暂存
-            n_gam  <= wb_g1;
+            n_gam  <= wb_g2;                   // FIX: 曾误用 wb_g1（g2 norm 用了 g1 的 γ）
           end
           perf_macs   <= perf_macs + nt * 128;
           perf_wbytes <= perf_wbytes + 128;

@@ -357,8 +357,8 @@ module tb_axil;
              v[8:0], (v[7:0] >= 8'h20 && v[7:0] < 8'h7F) ? v[7:0] : 8'h2E, tok_seen);
     chk("TOKEN not empty (bit8=0)", (v[8] == 1'b0));
     chk("TOKEN value == sched.token_out", (v[8:0] == tok_seen));
-    chk("TOKEN == golden first token 0x54 'T' (trained weights, prompt 'First:')",
-        (v[7:0] == 8'h54));
+    chk("TOKEN == golden first token 0x20 (空格, 蒸馏权重, prompt 'First:')",
+        (v[7:0] == 8'h20));
 
     axr(32'h010, v);
     chk("read TOKEN again -> empty (bit8=1)", (v[8] == 1'b1));
@@ -430,9 +430,9 @@ module tb_axil;
     axr(32'h104, d1);
     chk("DBG: reading 0x100/0x104 does not disturb capture", (d1 === d0));
 
-    // ---- 8b. PL 把 token 追加到第 2 行起：首 token 'T' -> 字符 200（行 2 列 0）
-    chk("PL appended token 'T' at row 2 col 0 (char 200)",
-        (dut.u_core.u_lcd.char_mem[200] == 8'h54));
+    // ---- 8b. PL 把 token 追加到第 2 行起：首 token ' ' -> 字符 200（行 2 列 0）
+    chk("PL appended token ' ' at row 2 col 0 (char 200)",
+        (dut.u_core.u_lcd.char_mem[200] == 8'h20));
     chk("token cursor advanced to row 2 col 1",
         (dut.u_core.trow == 5'd2) && (dut.u_core.tcol == 7'd1));
 
@@ -499,8 +499,8 @@ module tb_axil;
 
     axr(32'h010, v);
     $display("[TB] b2b prompt E2E first token = %0d (0x%02x)", v[7:0], v[7:0]);
-    chk("b2b prompt E2E: model first token == 10 (\\n) for 'ROMEO:'",
-        (v[8] === 1'b0) && (v[7:0] == 8'h0A));
+    chk("b2b prompt E2E: model first token == 32 (空格) for 'ROMEO:'",
+        (v[8] === 1'b0) && (v[7:0] == 8'h20));
 
     // ---- 10b-2. ROMEO: 这一轮的抓取缓冲 = 上板对照的逐条金标准 -----------------
     // 板上（NGEN=48，抓满 64 条就冻结）读同样的槽位逐条比对：ROM 地址/数据、emb 前 8 字节、
