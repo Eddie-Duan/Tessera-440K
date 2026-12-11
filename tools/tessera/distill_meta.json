@@ -1,0 +1,104 @@
+{
+ "_note": "蒸馏实验汇总（全部为本机实测；日志见 results/distill_*.log）",
+ "generated": "2026-12-10 22:45 +08:00",
+ "teacher": {
+  "file": "tools/tessera/teacher.npz",
+  "cfg": {"d": 384, "layers": 6, "heads": 12, "ffn": 1024, "vocab": 512},
+  "params": 10818048,
+  "params_vs_student": 27.5,
+  "train": {"device": "cuda", "seq": 64, "batch": 64, "lr": 0.0006, "warmup": 500,
+            "steps": 6000, "seconds": 312.9, "val_every": 500},
+  "val": {"seq64": {"loss": 1.4952, "acc": 0.5554}, "seq128": {"loss": 1.4757, "acc": 0.5586}},
+  "data": "tools/tessera/data/corpus_en.txt"
+ },
+ "corpus": {
+  "file": "tools/tessera/data/corpus_en.txt",
+  "bytes": 21501242,
+  "mb": 21.5,
+  "documents_eos": 44513,
+  "eos_byte": 2,
+  "non_ascii_bytes": 0,
+  "alphabet": 88,
+  "raw_downloaded_bytes": 31527740,
+  "n_books": 37,
+  "source": "Project Gutenberg plain text (pgNNNN.txt)",
+  "builder": "tools/tessera/data/build_corpus.py",
+  "meta": "tools/tessera/data/corpus_meta.json",
+  "clean_rule": "去 Gutenberg 头尾；CRLF->LF；只留可打印 ASCII 0x20-0x7E 与 \\n；段落原始非 ASCII>1% 或清洗后<80 字符丢弃；每段作一篇文档，末尾 0x02",
+  "val_split": "末尾 100,000 B"
+ },
+ "student_distill": {
+  "file": "tools/tessera/trained_distill.npz",
+  "arch": "393,728（与部署结构完全一致，未改）",
+  "train": {"device": "cuda", "phase": "float（train.py 阶段 A：int4/int8 STE + Pow2-RMSNorm + per-channel 表）",
+            "seq": 64, "batch": 64, "lr": 0.0003, "warmup": 500, "recal": 250,
+            "steps": 30000, "seconds": 2398.4, "T": 1.0, "alpha": 0.5,
+            "teacher": "teacher.npz", "lscale": 31439.0, "tscale": 5.226997},
+  "val": {"loss": 2.3168, "acc": 0.4406},
+  "qat_phase": {"steps": 2000, "seconds": 156.5, "lr": 5e-05, "sanitize": true,
+                "val_acc": 0.4406, "verdict": "与 float 权重相同，无增益，最终仍用 float 权重"}
+ },
+ "baseline_control": {
+  "file": "tools/tessera/trained_from_mem.npz",
+  "how": "从 mem/（v3 部署形态）反量化重建：w.mem = emb int8 + int4 打包 + γ int8；w = q * params.json:scales[name]",
+  "verified": "requant 与 mem 整数权重逐位一致；Shakespeare 口径 41.24%、ROMEO= \"\\nI the shall sel\"（与历史一致）",
+  "note": "工作树里的 trained.npz 已在 12/10 20:41 的一次恢复中被换坏（只有 2.14%），trained_v3.npz 是 dangling commit 8ed80a3 里的 27.89% 版本"
+ },
+ "eval": {
+  "protocol": "24 batch × 32 × seq64，seed 1234，逐 token argmax；同权重 hard=True（部署）与 hard=False（fp32）各一次",
+  "new_corpus_val": {
+   "distill_deploy": {"loss": 2.5061, "acc": 0.4406},
+   "distill_fp32": {"loss": 2.5168, "acc": 0.4406},
+   "baseline_deploy": {"loss": 3.3310, "acc": 0.4055},
+   "baseline_fp32": {"loss": 3.3372, "acc": 0.4061},
+   "delta_acc": 0.0351
+  },
+  "shakespeare_val_v3_protocol": {
+   "data": "tools/tessera/data/tinyshakespeare_lf.txt（CRLF->LF，按 \\n\\n 插 EOS → 1,108,174 B / 7,222 文档）",
+   "distill_deploy": {"loss": 2.6878, "acc": 0.3733},
+   "baseline_deploy": {"loss": 3.2281, "acc": 0.4124}
+  },
+  "romeo_16": {"distill": " I she seemether", "baseline": "\nI the shall sel"}
+ },
+ "deploy_checks": {
+  "tool": "run_all.py（v3 版，隔离目录跑，未覆盖仓库 mem/ 与 rtl/params.svh）",
+  "checks": "7/7 PASS",
+  "cosine_vs_fp32_real": 1.0,
+  "cosine_vs_fp32_grid": 1.0,
+  "min_per_step_cosine": 1.0,
+  "argmax_8step_vs_fp32": "8/8",
+  "argmax_8step": [32, 32, 32, 32, 32, 32, 32, 32],
+  "deterministic_md5": "b55e74281293",
+  "bfp_roundtrip_max_rel": 0.01076,
+  "int32_maxabs": 49802,
+  "calib_extra_sh_add": 2
+ },
+ "kd_tuning": {
+  "new_corpus_val": {
+   "T2_a0.3_3000steps": 0.0352,
+   "T2_a0.5_3000steps": 0.0211,
+   "T2_a1.0_3000steps_control": 0.4256,
+   "T1_a1.0_1000steps": 0.4292,
+   "T1_a0.5_1000steps": 0.4297,
+   "T1_a0.3_1000steps": 0.4257
+  },
+  "teacher_T1_entropy_nats": 5.092,
+  "choice": {"T": 1.0, "alpha": 0.5},
+  "reason": "logits 已逐 token 标准化（std=1），T=2 会把教师分布压得比均匀分布还平（教师 T=1 熵 5.09 vs 均匀 6.24），KL 破坏 CE；T=1 才是这套口径的同形状温度"
+ },
+ "known_issues": [
+  "hard=True（部署口径）的 backward 经 floor+frexp 路径产生 inf/NaN 梯度，本仓库 QAT 训练天然不可用（results/train_qat.err 历史同样报错）；float 阶段训练后部署口径准确率与 fp32 完全相同（44.06 vs 44.06），代价可忽略",
+  "工作树 quantize.py 的 RMS_TARGET 曾是 32（v3 为 64）→ SH_ADD 额外 +2 变 +4，同一权重部署准确率塌到 1.75%、生成全冒号",
+  "工作树 tools/tessera/train.py、quantize.py 曾被恢复成旧版；本次训练统一用 dangling commit 8ed80a3 的 v3 工具（临时目录 + TESSERA_TOOLS），未改工作树",
+  "旧语料是 CRLF 的：直接用 1,155,394 B 原始 tinyshakespeare 评测会掉约 11 点（41.24% → 29.68%），因为模型没见过 0x0D"
+ ],
+ "artifacts": {
+  "train_script": "tools/tessera/train_distill.py",
+  "docs": "docs/65_distill.md",
+  "logs": ["results/distill_corpus.log", "results/distill_teacher.log", "results/distill_sweep.log",
+           "results/distill_kd_tune.log", "results/distill_student.log", "results/distill_qat.log",
+           "results/distill_eval_corpus.log", "results/distill_eval_shakespeare.log"],
+  "control_npz": "tools/tessera/trained_from_mem.npz",
+  "v3_27p89_npz": "tools/tessera/trained_v3.npz"
+ }
+}

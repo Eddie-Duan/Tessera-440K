@@ -6,22 +6,22 @@
 // 语义（无表 / 兜底）：y_q = sat8(rs(y32, SH))；SH = max(0, bitlen(max|y32|) - 7)
 // 残差：r = sat8(x + rs(y_q, SH_ADD))，加数就是上一步的 y_q
 
-localparam int SH_WQ_L0      =  7;   // max|y32| = 15432
-localparam int SH_WK_L0      =  6;   // max|y32| = 7535
-localparam int SH_WV_L0      =  6;   // max|y32| = 7612
-localparam int SH_WO_L0      =  7;   // max|y32| = 13027
-localparam int SH_GATE_L0    =  8;   // max|y32| = 33094
-localparam int SH_UP_L0      =  8;   // max|y32| = 26583
-localparam int SH_DOWN_L0    =  3;   // max|y32| = 16423
-localparam int SH_WQ_L1      =  9;   // max|y32| = 39557
-localparam int SH_WK_L1      =  9;   // max|y32| = 35481
-localparam int SH_WV_L1      =  7;   // max|y32| = 13155
-localparam int SH_WO_L1      =  6;   // max|y32| = 15525
-localparam int SH_GATE_L1    =  9;   // max|y32| = 45589
-localparam int SH_UP_L1      =  9;   // max|y32| = 42537
-localparam int SH_DOWN_L1    =  5;   // max|y32| = 47294
+localparam int SH_WQ_L0      =  8;   // max|y32| = 20913
+localparam int SH_WK_L0      =  7;   // max|y32| = 9731
+localparam int SH_WV_L0      =  7;   // max|y32| = 8539
+localparam int SH_WO_L0      =  6;   // max|y32| = 23311
+localparam int SH_GATE_L0    =  9;   // max|y32| = 47025
+localparam int SH_UP_L0      =  9;   // max|y32| = 49802
+localparam int SH_DOWN_L0    =  2;   // max|y32| = 25418
+localparam int SH_WQ_L1      =  9;   // max|y32| = 35969
+localparam int SH_WK_L1      =  7;   // max|y32| = 12738
+localparam int SH_WV_L1      =  7;   // max|y32| = 14754
+localparam int SH_WO_L1      =  6;   // max|y32| = 17816
+localparam int SH_GATE_L1    =  9;   // max|y32| = 49721
+localparam int SH_UP_L1      =  9;   // max|y32| = 45016
+localparam int SH_DOWN_L1    =  4;   // max|y32| = 34534
 
-localparam int SH_AV_L0      =  7;   // max|AV y32| = 16129
+localparam int SH_AV_L0      =  6;   // max|AV y32| = 16256
 localparam int SH_AV_L1      =  7;   // max|AV y32| = 16129
 localparam int SH_ADD_L0     =  2;   // 公式值 0 + 残差分辨率修正 2（加数 max|y_q| = 127）
 localparam int SH_ADD_L1     =  2;   // 公式值 0 + 残差分辨率修正 2（加数 max|y_q| = 127）

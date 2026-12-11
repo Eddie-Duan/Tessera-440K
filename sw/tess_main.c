@@ -283,6 +283,11 @@ int main(void)
         }
 
         /* ---------------- 3. 启动 ---------------- */
+        /* start 前先排空 TOKEN FIFO：上一次运行残留的 token 会被当成本次的前几个 token
+         * （板上"首 token 恒为 32"的伪象来源），读一次并丢弃直到 bit8=1 */
+        for (i = 0; i < 64u; i++) {
+            if (tess_rd(TESS_TOKEN) & 0x100u) { break; }
+        }
         tess_wr(TESS_CTRL, CTRL_START);
         xil_printf("[7] start written, CTRL=0x%08x\r\n",
                    (unsigned)tess_rd(TESS_CTRL));
