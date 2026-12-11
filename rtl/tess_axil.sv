@@ -250,8 +250,27 @@ module tess_axil_core #(
   always_ff @(posedge sys_clk) wdata_r <= wmem[waddr];
   assign wdata = wdata_r;
 
-  always_ff @(posedge sys_clk) ardata_r <= {am_b7[araddr],am_b6[araddr],am_b5[araddr],am_b4[araddr],
-                                            am_b3[araddr],am_b2[araddr],am_b1[araddr],am_b0[araddr]};
+`ifdef TESS_DBG
+  // ---- 只读内存直读窗口：sched 在 IDLE 时借用它的读口，把 win_addr 的字锁存到 win_data ----
+  logic [15:0] win_sel;                  // {region[3:0], offset[11:0]}
+  wire [14:0] win_base =
+      (win_sel[15:12] == 4'd1) ? (u_sched.kkb_l - 15'd512)  :   // Q
+      (win_sel[15:12] == 4'd2) ?  u_sched.kkb_l             :   // KVK
+      (win_sel[15:12] == 4'd3) ?  u_sched.kvb_l             :   // KVV
+      (win_sel[15:12] == 4'd4) ? (u_sched.kvb_l + 15'd1024) :   // P
+      (win_sel[15:12] == 4'd5) ? (u_sched.kvb_l + 15'd3072) :   // H
+      (win_sel[15:12] == 4'd6) ? (u_sched.kvb_l + 15'd4352) :   // G
+                                 15'd0;                        // X
+  wire [14:0] win_addr = win_base + {3'd0, win_sel[11:0]};
+  wire        win_idle = (u_sched.st == 4'd0);                   // S_IDLE
+  wire [14:0] am_raddr = win_idle ? win_addr : araddr;
+  logic [63:0] win_data;
+`else
+  wire [14:0] am_raddr = araddr;
+`endif
+
+  always_ff @(posedge sys_clk) ardata_r <= {am_b7[am_raddr],am_b6[am_raddr],am_b5[am_raddr],am_b4[am_raddr],
+                                            am_b3[am_raddr],am_b2[am_raddr],am_b1[am_raddr],am_b0[am_raddr]};
   assign ardata = ardata_r;
 
   always_ff @(posedge sys_clk) begin
@@ -443,22 +462,16 @@ module tess_axil_core #(
   //   区大小必须与 sched.sv:91-99 的布局一致：KVV 1024 字、P 2048、H 2048、G 1280）。
   // 只读：本窗口不写 amem、不改变任何状态。
 `ifdef TESS_DBG
-  logic [15:0] win_sel;
+  // 窗口控制寄存器（写 0x10C）+ 数据锁存：AXI 只读 win_data，不再组合读 am_b*（否则会多推断
+  // 一份 7680×64 的分布式 RAM，资源爆炸）。
   always_ff @(posedge sys_clk) begin
     if (!rst_n) win_sel <= 16'd0;
     else if (wr_fire && wr_is_dbg && (wa == 12'h10C)) win_sel <= w_data_r[15:0];
   end
-  wire [14:0] win_base =
-      (win_sel[15:12] == 4'd1) ? (u_sched.kkb_l - 15'd512)  :   // Q
-      (win_sel[15:12] == 4'd2) ?  u_sched.kkb_l             :   // KVK
-      (win_sel[15:12] == 4'd3) ?  u_sched.kvb_l             :   // KVV
-      (win_sel[15:12] == 4'd4) ? (u_sched.kvb_l + 15'd1024) :   // P
-      (win_sel[15:12] == 4'd5) ? (u_sched.kvb_l + 15'd3072) :   // H
-      (win_sel[15:12] == 4'd6) ? (u_sched.kvb_l + 15'd4352) :   // G
-                                 15'd0;                        // X
-  wire [14:0] win_addr = win_base + {3'd0, win_sel[11:0]};
-  wire [63:0] win_rd = {am_b7[win_addr], am_b6[win_addr], am_b5[win_addr], am_b4[win_addr],
-                        am_b3[win_addr], am_b2[win_addr], am_b1[win_addr], am_b0[win_addr]};
+  always_ff @(posedge sys_clk) begin
+    if (!rst_n) win_data <= 64'd0;
+    else if (win_idle) win_data <= ardata_r;   // ardata_r 已是 banks[win_addr]
+  end
 `endif
 
   // ---- 读多路 ----
@@ -479,8 +492,8 @@ module tess_axil_core #(
 `ifdef TESS_DBG
       12'h100: rd_data = dbg_buf[dbg_idx];                  // 调试抓取缓冲读口
       12'h104: rd_data = {16'd0, dbg_cnt, dbg_trig};        // 条数 + 触发状态
-      12'h10C: rd_data = win_rd[31:0];                      // 内存窗口：低 32 位
-      12'h110: rd_data = win_rd[63:32];                     // 内存窗口：高 32 位
+      12'h10C: rd_data = win_data[31:0];                      // 内存窗口：低 32 位
+      12'h110: rd_data = win_data[63:32];                     // 内存窗口：高 32 位
 `endif
       default: rd_data = 32'h0000_0000;
     endcase
@@ -864,4 +877,5 @@ module tess_axil_core #(
   );
 
 endmodule
+
 
