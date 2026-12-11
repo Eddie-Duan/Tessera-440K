@@ -1,0 +1,267 @@
+# 板上 vs 仿真：TESS_DBG 抓取对拍（v6，2026-12-11）
+
+条件：v6 bit（蒸馏权重 + γ 修复）已配置；PS 经 ps7_init 启动；JTAG AXI 探针（`mrd/mwr -force`）。
+板上序列：软复位 → NP=6 → prompt `ROMEO:` → CTRL.start → 等 done → 读槽 0..47（不在完成前弹 token）。
+仿真金标准：`results/xsim_tb_axil.log` 的 `DBG(ROMEO:)`（同一份 RTL 的 xsim 抓取）。
+
+## 1. 槽位对照（只列 tb_axil 打印过的 29 条金标准）
+
+| 槽位组 | 内容 | 板上值 | 仿真值 | 一致 |
+|---|---|---|---|---|
+| 0..2 | ROM 地址+数据 | `2000f0f0 / 2001f00f / 2002f00f` | 同 | **✓ 3/3** |
+| 3 | ROM[3] | `0x0131a294`（时间戳类记录） | `0x20030100`（ROM 字） | ✗ |
+| 4..9 | ROM/其它 | `0x0131c941 … 0x01328c90`（时间戳类） | （金标准未打印） | 不可比 |
+| 10..15 | ROM/其它 | `0x200a0000 … 0x200f0000` | （未打印） | 不可比 |
+| 16..23 | emb 前 32 B | `fd000901 1bfff807 1bf8fbef 08fdf9fc ff0600fb 070a07fb f6f8ff06 f80103fe` | 完全相同 | **✓ 8/8** |
+| 24..31 | norm1 前 32 B | `e8004708 7ff8c138 7fc1d881 40e8c8e0 f83000d8 384f38d8 b1c1f830 c10818f0` | 完全相同 | **✓ 8/8** |
+| 32..35 | logits[0..3] 低 16 位 `{00,idx,val16}` | `729e / 00017419 / 00020f0c / 00003f18`（第 4 条 idx 字节=0，应为 3） | `0000373f / 000137ab / 0002267f / 00033636`（idx=0,1,2,3 ✓） | ✗ |
+| 36..39 | 注意力分数 `{00,row,wrsel,score}` | `0000012a / 0001010a / 0x0001021f / 0000204b` | `0000012c / 0001013e / 0001021f / 0002012c` | ✗（row0 score 42 vs 44；row1 10 vs 62） |
+
+注：板上槽 3..9 混入了 `0x0131xxxx` 这类"时间戳/地址类"记录，而仿真同一位置是 ROM 字 →
+**两次抓取的记录混合顺序不同**，因此 32..39 的逐槽对齐不完全可靠（板上第 4 条 logits 的 idx 字节已经说明它可能不是 logits[3]）。
+
+## 2. 不依赖抓取顺序的独立证据：首 token
+
+板上（app UART 路径，48 token）首 token：
+- `ROMEO:` → **32**，`zzzz` → **32**，`AAA` → **32**
+- Python 位精确参考：`ROMEO:`→**32**、`zzzz`→**101**、`AAA`→**110**
+
+即**首个生成 token 的 argmax 就已经与模型不符**（3 个 prompt 里 2 个不同）。
+
+## 3. 结论（一句话）
+
+**分叉在 prefill 的数值链，decode 清白**：emb（16..23）与 norm1（24..31）在板上与仿真**逐位一致**，
+而首个生成 token 的 argmax 已不同、logits/分数槽也不同 → 问题在 **norm1 之后到 LM head 之间**
+（QKV GEMM / RoPE / 分数缩放 / AV / 末层 norm+LM head 段）。
+附带：板上抓取在槽 3..9 混入了额外记录，槽 32..39 的逐槽归因需再对齐一次抓取窗口。
+
+## 4. 下一步（一条）
+
+用**干净抓取窗口**重抓一次再归因：软复位后按与 `tb_axil` 完全相同的 b2b 写序列（NP→清指针→6 字节 ROMEO→start），
+且 dump 前不做任何其它 AXI 访问，然后按"logits 记录的 idx 字节 0/1/2/3"筛选记录（而不是按槽位），
+把分叉锁到 `xn1→Q/K/V→RoPE→score→AV→xn2→LM head` 的哪一级。
+
+## 5. 追加判定（按 lead 第 2 步，NP=8 / `zzzzzzzz`）
+
+| prompt | 板上 48 token（前 12） | Python 贪心（前 12） | 首 token |
+|---|---|---|---|
+| `zzzzzzzz` (NP=8) | 101 101 101 101 114 101 101 101 101 101 101 101 | 101 32 97 110 100 32 116 104 101 32 115 97 | **一致(101)** |
+| `ROMEO:` (NP=6) | 32 32 32 32 32 … | 32 73 32 115 104 101 … | 一致(32) |
+| `zzzz` (NP=4) | 32 101 101 101 101 101 114 105 105 … | 101 32 97 110 100 32 116 104 … | 不一致(32) |
+| `AAA` (NP=3) | 32 110 110 110 101 101 101 … | 110 100 32 116 104 101 … | 不一致(32) |
+
+判读：
+- **NP=8 时首 token 是对的（101 == Python 101）** → prefill 至少走到了正确的 LM head 输出。
+- NP<8 时首 token 恒为 32，且上一条运行的输出尾部也全是 32 → 高度怀疑**每次 start 前没有清 FIFO，读到的是上一次运行的残留 token**（app 或读协议问题，不是模型）。
+- 无论 NP，**后续 token 序列都错乱**：板上出现"同一 token 连发 3~8 次"（如 101×4、101×8、105×6），Python 是正常英文递进 → 分叉在 **decode 的 token 反馈/上下文推进**，不是 prefill 的 LM head。
+- 抓取侧 emb(16..23)/norm1(24..31) 与仿真逐位一致、logits 槽位因记录混杂不能直接归因，与此判读不冲突。
+
+**修正后的结论**：prefill（至少 NP=8）基本正确；**分叉主要在 decode 的反馈路径**（且 NP<8 首 token 的 32 是 FIFO 残留伪象）。
+
+**下一步（一条）**：每次 start 前清 FIFO（读空或软复位后先 drain），重跑同一 prompt 两次确认复现；然后重点查 **scratch/KV 内存在综合成 BRAM 后的读-写冲突语义**（仿真行为模型与 BRAM 原语不同会造成"仿真逐位等、板上 decode 错"）。
+
+---
+
+# 追加（2026-12-11 08:40）：读写冲突假设的验证 —— **被实验证伪**
+
+## A. 先证实了硬件语义（这一步成立）
+
+从 v6 routed dcp 读 `am_b0..b7`（各 2 个 RAMB36，共 16 个）：
+```
+am_b0..b7_reg_0/1  REF=RAMB36E1  WMA=READ_FIRST  WMB=WRITE_FIRST
+```
+即 **写口 A = READ_FIRST，读口 B = WRITE_FIRST** —— 与之前 dbg agent 记录一致，与仿真"读旧值"语义相反。
+
+## B. 决定性实验：把仿真存储器改成 WRITE_FIRST 语义，结果**不变量**
+
+在临时副本的 `tb_model` 里把 `amem` 换成可切换的 WRITE_FIRST 模型
+（同拍同址写优先：`am_q = amem[araddr]; if (wr_en && araddr==wraddr) 按 wrsel 覆盖 am_q`）：
+
+| 运行 | prompt | tokens（前 8） | 与 Python golden |
+|---|---|---|---|
+| WF=0（仿真默认，读旧值） | `zzzzzzzz` | 101 32 97 110 100 32 116 104 | 一致 |
+| **WF=1（硬件 WRITE_FIRST 语义）** | `zzzzzzzz` | **101 32 97 110 100 32 116 104** | **仍然一致** |
+| 板上实机（app UART） | `zzzzzzzz` | 101 101 101 101 114 101 101 101 | 不一致 |
+
+→ **把这些冲突按硬件 WRITE_FIRST 语义跑，仍得到 golden token，没有复现板上的"连发"错乱**。
+同时 `tb_model` 里统计到 13,209 个"同拍同址 wr_en&&araddr==wraddr"周期，但其中绝大多数不影响结果
+（读地址一直在驱动、没有 read-enable，多数周期读数据并未被消费）。
+
+**结论：read-during-write 的 WRITE_MODE 不是板上 token 错乱的根因，不需要改 RTL。**
+（因此本轮**没有改动 `rtl/`**；仓库只有 app 与文档改动。）
+
+## C. 板上"连发"的新线索与下一步
+
+板上序列 `101 101 101 101 114 101 ×8 114 105 ×6 …` 是"同一 token 连发 3~8 次"，
+而 WF=0/WF=1 仿真都不会产生这种模式 → 更像**读 TOKEN 的节拍/握手问题**（PS 背靠背读 AXI 时
+FIFO 指针更新与读数据时序），或 PS 侧读循环与生成速率不同步，而不是模型数值错。
+
+判别实验（待做）：**用 JTAG 每 6 ms 读一次 TOKEN**（模型约 5.5 ms 出一个 token；FIFO 深 16）。
+若慢速读得到的序列 = Python golden（101 32 97 110 100 …）且无连发 → 根因锁定在"读节拍/握手"，
+修法在 app 侧（读间隔/双读校验）或 AXI 读通路的 back-to-back 握手，而不在模型。
+
+> 该实验本轮未完成：中途 PS 的 DAP 变成不可打开（`AP transaction error, DAP status 0x30000021`，
+> 只剩 `xc7z020` 可见），需要**给板子断电重启**后继续。
+
+## D. 本轮附带修复
+
+`sw/tess_main.c` 与 `prj/vitis_gui/tess_app/src/tess_main.c` 都在 `CTRL.start` 之前加了
+"排空 TOKEN FIFO"（读 64 次直到 bit8=1），消除"上一次运行残留 token 被当成本次前几个 token"的伪象。
+注意：两份副本此前已经不同（13,619 B vs 17,576 B），**未做字节级合并**；Vitis 侧需要重新编译 elf 才生效。
+
+---
+
+# 追加（2026-12-11 10:55）：慢读 / 空读 / STATUS / 满 FIFO 背靠背 —— 读口清白
+
+板子断电重启后重测（严格 Tcl 十六进制解析，**修正上一轮 0x40 的误判：那是 Tcl 把前导零当八进制**）。
+
+## 结果
+
+| 项 | 实测 |
+|---|---|
+| idle 空读 TOKEN ×4 | `00000100 00000100 00000100 00000100`（bit8=1 ✓ 空标志正常，head=0） |
+| 运行后排空再空读 | `00000165`（bit8=1 ✓，head 残留 0x65） |
+| STATUS 位图 | idle `0x00`；运行中 `0x01`(busy)；结束 `0x02`(done)；CYC=`0xCED879`=13,553,289 |
+| **慢读 16 token（6 ms/次）** | `101 101 101 101 114 101 101 101 101 101 101 101 114 105 105 105` |
+| **满 FIFO（不中途读）done 后背靠背连读 8 次** | `101 101 101 101 114 101 101 101` |
+
+## 判读
+
+1. **读口/FIFO 协议清白**：空标志 bit8 正确；满 FIFO 连读 8 次返回的是 8 个 FIFO 条目（不是同一个值），
+   说明 pop 指针每次读都前进。
+2. **重复是模型在板上"真的"连续生成同一 token**：整个生成过程一次都不读 FIFO，事后读出的内容仍是
+   `101 101 101 101 114 …` → 重复 token 就已经在 FIFO 里了，不是读的时候被放大。
+3. 结合上一轮：BRAM `DOA_REG=0/DOB_REG=0`（读延迟 1，与 RTL 假设一致）；
+   `WMA=READ_FIRST / WMB=WRITE_FIRST`，但把仿真改成 WRITE_FIRST 语义后 token 仍是 golden（101 32 97 110 100 …），
+   → **write-mode 也不是原因**。
+4. 所以问题收敛到：**板上 decode 阶段的内部状态推进**（KV/残差/pos 的更新在硬件上没有按仿真语义生效），
+   而不是 AXI 读口、不是 FIFO、不是 WRITE_MODE、不是 DOA/DOB 寄存器。
+
+## 下一步（一条）
+
+用 TESS_DBG 抓**连续两个 decode step 的 logits 抽头**（当前 64 槽只覆盖最后一步：槽 32..35 = logits[0..3]），
+对比两步 logits 是否相同/是否等于仿真对应步 —— 若板上两步 logits 相同 → 说明 step 间状态（KV/pos）没推进；
+若不同但都不是 golden → 说明 KV 写/读地址在硬件上错位。
+（进一步可把 `pos0`/KV 写地址做成 DBG 记录，或临时把 NGEN 改小、用 ILA 抓 KV 写使能/地址。）
+
+---
+
+# 追加（2026-12-11 22:05）：v7 抓取改版 + 板上 vs 仿真（槽 32..55）
+
+v7 = 同一份 RTL + TESS_DBG 槽位改版（提交 `ca81858`）；`sim.ps1` **ALL PASS**（tb_axil 85/85）；
+构建 `bd.tcl` 0 error，`post-synth WNS +5.753 ns`，impl 时序满足；产物
+`prj/tessera_ps/tessera_ps_v7.bit` / `_v7.xsa`。
+
+条件：prompt `zzzzzzzz`（NP=8），板上 AXI 驱动、一次运行、done 后 dump 槽位。
+仿真参考：同一 prompt 跑 `tb_model`，取 `rtl_logits_all.txt` 的 step s 的 logits[0..3] 低 16 位。
+
+## 槽 32..47：前 4 个 step 的 logits[0..3]（格式 {5'd0,step,i,val16}）
+
+| 槽 | step,i | 板上 val16 | 仿真 val16 | 一致 |
+|---|---|---|---|---|
+| 32 | 0,0 | 0x1a85 | 0x9dea | ✗ |
+| 33 | 0,1 | 0x1921 | 0x9c98 | ✗ |
+| 34 | 0,2 | 0xd63e | 0xd39e | ✗ |
+| 35 | 0,3 | 0x1b9a | 0x9e97 | ✗ |
+| 36 | 1,0 | 0x15cd | 0x92cb | ✗ |
+| 37 | 1,1 | 0x1480 | 0x9019 | ✗ |
+| 38 | 1,2 | 0xa43b | 0xeb6c | ✗ |
+| 39 | 1,3 | 0x17a9 | 0x91bd | ✗ |
+| 40 | 2,0 | 0x3023 | 0x8366 | ✗ |
+| 41 | 2,1 | 0x2d51 | 0x82c6 | ✗ |
+| 42 | 2,2 | 0x797b | 0x95e2 | ✗ |
+| 43 | 2,3 | 0x325d | 0x82bc | ✗ |
+| 44 | 3,0 | 0x2469 | 0x46b2 | ✗ |
+| 45 | 3,1 | 0x224e | 0x45b2 | ✗ |
+| 46 | 3,2 | 0x80b6 | 0xd638 | ✗ |
+| 47 | 3,3 | 0x2695 | 0x472c | ✗ |
+
+格式检查全部通过（step/idx 字节正确）→ 抓取块改版工作正常。
+**板上 4 个 step 的 logits 彼此不同**（1a85→15cd→3023→2469）⇒ 状态在推进；
+**但 step0 就已经与仿真不同** ⇒ 分叉在 **prefill**（norm1 之后），不是 decode 的 KV 反馈。
+
+## 槽 48..55：step0 前 4 笔 KV 写
+
+| k | 槽 A (layer,pos,addr) | 槽 B (data) |
+|---|---|---|
+| 0 | layer=0 pos=8 addr=1056 | 0x0a |
+| 1 | layer=0 pos=8 addr=1056 | 0xfd |
+| 2 | layer=0 pos=8 addr=1056 | 0x10 |
+| 3 | layer=0 pos=8 addr=1056 | 0xdf |
+
+**4 笔写的 (layer,pos,addr) 完全相同、只有 data 不同** → KV 写地址/pos 在抓取窗口里没有递增
+（0x420=1056 落在 layer0 K 区、pos8 的第 0 字）。这可能是抓取采样点与 wraddr 更新差一拍，
+也可能是 KV 写通路的真实问题，需要把 wraddr/wr_en 一起抓（下一轮）。
+
+## 结论
+
+1. 判读表命中「logits 不同但都不等于仿真」，且**分叉从 step0（prefill）就开始** ⇒ 之前的
+   "prefill 正确"判断需要收回（首 token 101 一致只是 argmax 巧合）。
+2. 分叉位置：板上 emb(16..23)/norm1(24..31) 与仿真逐位一致，但 step0 logits 已不同 → 问题在
+   **norm1 输出 → QKV/RoPE/分数/AV/末层 norm+LM head** 这一段。
+3. KV trace 显示 4 笔写 addr 相同 → 需要下一轮把 `wraddr/wr_en/sel/st` 一起抓来区分"采样差拍"还是真 bug。
+
+---
+
+# 追加（2026-12-11 22:55）：仿真侧同格式抓取 —— KV trace 判定为"采样差拍"
+
+做法：临时目录 `%TEMP%\dbg48` 放当前仓库 `rtl/`（含 v7 的 dbg 改版）+ `mem/`（prompt.mem 改为 8×`07a`），
+新写一个最小 AXI tb `tb_dbg48`（`tess_axil #(.NGEN(48))`，AXI-Lite 驱动：软复位→NP=8→8 字节 'z'→start→等 done），
+运行完 dump 槽 32..55。xsim 0 error。
+
+## 仿真结果
+
+| 项 | 仿真 | 板上 | 一致 |
+|---|---|---|---|
+| 槽 32..47（4 步 logits[0..3]） | `9dea 9c98 d39e 9e97 / 92cb … / 8366 … / 46b2 …` | `1a85 1921 d63e 1b9a / 15cd … / 3023 … / 2469 …` | ✗（板上不同） |
+| 槽 48 (KV k0 A) | layer=0 pos=8 addr=1056 | layer=0 pos=8 addr=1056 | **✓** |
+| 槽 50 (KV k1 A) | layer=0 pos=8 addr=1056 | 同 | **✓** |
+| 槽 52 (KV k2 A) | layer=0 pos=8 addr=1056 | 同 | **✓** |
+| 槽 54 (KV k3 A) | layer=0 pos=8 addr=1056 | 同 | **✓** |
+| 槽 49/51/53/55 (data) | 0a / fd / 10 / df | 0a / fd / 10 / df | **✓** |
+
+**结论（第 1 步）**：仿真里 KV trace **也是"4 笔同 addr=1056"** ⇒ 这是**抓取采样与 `wraddr` 更新差一拍**，
+不是硬件 KV 地址 bug。**不需要改 `sched.sv` 的地址逻辑**（本轮未动 sched）。
+同时仿真槽 32..47 与 `tb_model` 的 `rtl_logits_all` 推导值**逐条相等**，说明仿真侧自洽；
+板上 step0 就不同 ⇒ 板上 prefill 数值链确有差异，下一步应抓中间量（槽 64..127）。
+
+## 第 2 步（槽 64..127）未做
+
+90 分钟时间盒用尽前只完成了第 1 步（tb 编写/调试 + 15M cycle 仿真约 25 分钟）。
+代码层面没有留下半成品：仓库本轮无改动（只有临时目录的 tb 与脚本），`sim.ps1` 状态仍是 v7 的 ALL PASS。
+
+## 顺带发现（待下轮验证）
+
+v7 综合日志有 `INFO: [Synth 8-7052] .../u_gemm/shn_r_reg、mul_r_reg (implemented as a Block RAM)`。
+`gemm_row.sv:86` 里 `mul_r/shn_r` 是 8 位寄存器（`mul_r <= mulrom[trow_r+n]` 在 S_LD1、`wrbyte` 在 S_LD2 使用，
+差一拍，理论上是 BRAM 兼容的）；但既然分叉点就在 gemm 之后，值得下轮用 `report_property` 确认这两个是不是真的被
+推断成 16×8 的 RAM 以及有没有额外输出寄存器（DOA_REG/DOB_REG）导致多一拍。
+
+---
+
+# 追加（2026-12-11 23:05）：gemm 表 ROM 延迟检查 —— 排除
+
+存档：commit `6ad3f16`，tag `v7-board-debug`（`recover-v5`），工作区干净。
+
+## report_property 实际值（v7 `system_wrapper_routed.dcp`）
+
+| cell | REF | PRIMITIVE_TYPE | DOA_REG | DOB_REG | WMA / WMB | 数据输出 |
+|---|---|---|---|---|---|---|
+| `u_gemm/mul_r_reg` | RAMB36E1 | BMEM.bram.RAMB36E1 | 0 | 0 | WRITE_FIRST / WRITE_FIRST | **DOADO**（寄存输出，fanout 155）|
+| `u_gemm/shn_r_reg` | RAMB36E1 | 同上 | 0 | 0 | WRITE_FIRST / WRITE_FIRST | **DOADO**（fanout 159）|
+
+- 这两个 cell 就是 `gemm_row.sv:61/62` 的 `mulrom`/`shrom`（ROM，2688×8，`(* rom_style="block" *)`），
+  **不是** `gemm_row.sv:86` 的 8 位寄存器（那两行只是读 ROM 的流水寄存器，netlist 里被改名）。
+- 关键连通性：`DOADO[0]` 的 load = **DSP48E1**（乘法器）+ LUT/CARRY，**中间没有 FD 寄存器**；
+  `DOA[0]`（无输出寄存器）fanout = **0**（未使用）。
+  ⇒ ROM 的读延迟 = **1 拍**，与 RTL `mul_r <= mulrom[trow_r+n]`（仿真 1 拍）**一致**。
+- `INFO: [Synth 8-7052] ... no optional output register could be merged` 只是"没有多余的输出寄存器可合"
+  的提示，不是"读延迟变了"。
+
+**结论：不是差一拍，gemm 表 ROM 这条线排除，不需要改 RTL。** 分叉点仍需用槽 64..127 抓中间量来定位。
+
+## 下一步（下轮，按上一轮规格）
+
+改 `rtl/tess_axil.sv` 的 dbg 块：`DBG_D 64→128`，读口加第二个窗口 `0x108`（选 64..127），
+新增 8 组只读抽头（Q / K 前 RoPE / K 后 RoPE / 分数 / softmax p / AV y / FFN X' / 末层 norm xn），
+各 8 槽；`sim.ps1` ALL PASS → 出 `tessera_ps_v8.bit` → 用 `tb_dbg48`（仿真）与板上 AXI 逐槽比。
