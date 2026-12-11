@@ -436,6 +436,22 @@ module tb_axil;
           (^v === 1'bx) || (v == 32'd0) || (v[31:8] === 24'd0));
     end
 
+    // ---- 内存直读窗口（0x10C/0x110）：只读，必须精确等于 amem 对应字 ----
+    axw(32'h10C, 32'h0000_0000);            // region X, offset 0
+    axr(32'h10C, v);
+    $display("[TB] MEMWIN X[0] lo=0x%08h", v);
+    chk("MEMWIN X[0] lo == {am_b3..am_b0}[0]",
+        (v === {dut.u_core.am_b3[15'd0], dut.u_core.am_b2[15'd0],
+                dut.u_core.am_b1[15'd0], dut.u_core.am_b0[15'd0]}));
+    axr(32'h110, v);
+    $display("[TB] MEMWIN X[0] hi=0x%08h", v);
+    chk("MEMWIN X[0] hi == {am_b7..am_b4}[0]",
+        (v === {dut.u_core.am_b7[15'd0], dut.u_core.am_b6[15'd0],
+                dut.u_core.am_b5[15'd0], dut.u_core.am_b4[15'd0]}));
+    axw(32'h10C, 32'h0000_0010);            // region X, offset 16
+    axr(32'h10C, v);
+    chk("MEMWIN X[16] readable", (^v !== 1'bx));
+
     // 读缓冲不影响抓取：多次读之后条数/状态逐位不变
     axr(32'h104, d1);
     chk("DBG: reading 0x100/0x104 does not disturb capture", (d1 === d0));

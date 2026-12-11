@@ -272,6 +272,7 @@ module tess_axil_core #(
   always_ff @(posedge sys_clk) silu_data <= silu_rom[silu_addr];
   assign pdata = {1'b0, prompt_ram[paddr[4:0]]};
 
+
   // ============================================================ 寄存器
   logic [7:0]  np_reg;              // prompt 长度
   logic [4:0]  prompt_ptr;          // 写指针
@@ -435,6 +436,31 @@ module tess_axil_core #(
   end
 `endif
 
+  // ============================================================ 只读内存直读窗口（TESS_DBG）
+  // 目的：一次比特流就能整段 dump amem 任意区域，替代"每处都加固定槽位"。
+  // 写 0x10C = {region[3:0], offset[11:0]}；读 0x10C = 该字低 32 位，读 0x110 = 高 32 位。
+  // region：0=X 1=Q 2=KVK 3=KVV 4=P 5=H 6=G（基址由 sched 的 kkb_l/kvb_l 推出，layer0；
+  //   区大小必须与 sched.sv:91-99 的布局一致：KVV 1024 字、P 2048、H 2048、G 1280）。
+  // 只读：本窗口不写 amem、不改变任何状态。
+`ifdef TESS_DBG
+  logic [15:0] win_sel;
+  always_ff @(posedge sys_clk) begin
+    if (!rst_n) win_sel <= 16'd0;
+    else if (wr_fire && wr_is_dbg && (wa == 12'h10C)) win_sel <= w_data_r[15:0];
+  end
+  wire [14:0] win_base =
+      (win_sel[15:12] == 4'd1) ? (u_sched.kkb_l - 15'd512)  :   // Q
+      (win_sel[15:12] == 4'd2) ?  u_sched.kkb_l             :   // KVK
+      (win_sel[15:12] == 4'd3) ?  u_sched.kvb_l             :   // KVV
+      (win_sel[15:12] == 4'd4) ? (u_sched.kvb_l + 15'd1024) :   // P
+      (win_sel[15:12] == 4'd5) ? (u_sched.kvb_l + 15'd3072) :   // H
+      (win_sel[15:12] == 4'd6) ? (u_sched.kvb_l + 15'd4352) :   // G
+                                 15'd0;                        // X
+  wire [14:0] win_addr = win_base + {3'd0, win_sel[11:0]};
+  wire [63:0] win_rd = {am_b7[win_addr], am_b6[win_addr], am_b5[win_addr], am_b4[win_addr],
+                        am_b3[win_addr], am_b2[win_addr], am_b1[win_addr], am_b0[win_addr]};
+`endif
+
   // ---- 读多路 ----
   always_comb begin
     rd_data = 32'h0000_0000;
@@ -453,6 +479,8 @@ module tess_axil_core #(
 `ifdef TESS_DBG
       12'h100: rd_data = dbg_buf[dbg_idx];                  // 调试抓取缓冲读口
       12'h104: rd_data = {16'd0, dbg_cnt, dbg_trig};        // 条数 + 触发状态
+      12'h10C: rd_data = win_rd[31:0];                      // 内存窗口：低 32 位
+      12'h110: rd_data = win_rd[63:32];                     // 内存窗口：高 32 位
 `endif
       default: rd_data = 32'h0000_0000;
     endcase
@@ -836,3 +864,4 @@ module tess_axil_core #(
   );
 
 endmodule
+
