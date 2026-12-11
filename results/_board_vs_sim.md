@@ -265,3 +265,52 @@ v7 综合日志有 `INFO: [Synth 8-7052] .../u_gemm/shn_r_reg、mul_r_reg (imple
 改 `rtl/tess_axil.sv` 的 dbg 块：`DBG_D 64→128`，读口加第二个窗口 `0x108`（选 64..127），
 新增 8 组只读抽头（Q / K 前 RoPE / K 后 RoPE / 分数 / softmax p / AV y / FFN X' / 末层 norm xn），
 各 8 槽；`sim.ps1` ALL PASS → 出 `tessera_ps_v8.bit` → 用 `tb_dbg48`（仿真）与板上 AXI 逐槽比。
+
+---
+
+# 追加（2026-12-11 23:00）：内存直读窗口上线 + 区域对照（v8）
+
+## 改动（commit `3e678f3` → `5fe5573`）
+
+1. `rtl/tess_axil.sv`：新增**只读内存直读窗口**
+   - 写 `0x10C = {region[3:0], offset[11:0]}` 选区/字；读 `0x10C`=低 32 位、`0x110`=高 32 位
+   - region：0=X 1=Q 2=KVK 3=KVV 4=P 5=H 6=G（基址用 sched 的 `kkb_l/kvb_l` 推，layer0）
+   - 第一版组合读 `am_b*` 被 DRC 判"分布式 RAM 超资源"（需 23170 个 RAMD64E）→ 改为
+     **sched IDLE 时借用它的读口**，把 `win_addr` 的字锁存进 `win_data`，AXI 只读寄存器；
+     `sim.ps1` **ALL PASS（tb_axil 88/88）**，DRC 通过。
+2. 产物：`prj/tessera_ps/tessera_ps_v8.bit`（4,045,674 B）/ `_v8.xsa`。
+3. 工具：`results/cmp_win.py`（区域 dump 对比）、`results/_win_v8_board.tcl`（板上 dump）。
+
+## 区域对照（prompt `zzzzzzzz`，NP=8，NGEN=48，done 后 dump 各 16 字）
+
+| region | 内容 | 结果 |
+|---|---|---|
+| 1 | Q | **16/16 完全一致** |
+| 4 | P（注意力概率） | **15/16 一致**；仅 off=3 不同（sim `04007b00` vs 板 `007e0100`）|
+| 0 | X（残差/嵌入区） | 16/16 全不同 |
+| 2 | KVK | 16/16 全不同 |
+| 3 | KVV | 16/16 全不同 |
+| 5/6 | H / G | 未初始化（仿真为 X，板上 0）→ 无数据 |
+
+典型样本：
+```
+Q   off=0  sim=e541c29155483126  board=e541c29155483126  OK
+Q   off=9  sim=0deae3105304e14f  board=0deae3105304e14f  OK
+P   off=3  sim=0000000004007b00  board=00000000007e0100  DIFF
+KVK off=0  sim=73718bb468aae910  board=4e54a7db48dcb409  DIFF
+X   off=0  sim=d7c3e7b7a0f7caf0  board=0614fd0d212beff5  DIFF
+```
+
+## 判读
+
+- **Q 逐字相等**（16/16）⇒ 板上的 **norm1→gemm(WQ)→RoPE** 这一段与仿真**完全一致**，
+  之前"prefill 数值链整体不对"的说法要收窄：至少最后一步的 Q 是对的。
+- **P 只有 1 个字不同、其余 15 字全同**（且大部分为 0）⇒ softmax 通路基本正确，差异集中在少量位置。
+- **KVK / KVV / X 全不同** ⇒ 差异集中在 **K/V 的写入内容与地址**（以及残差区），
+  这正是 attention 读到的 K/V 与仿真不同 → P 局部不同 → logits 不同 → decode 错乱的直接来源。
+
+## 下一步（用已上线的窗口，不需要再改 RTL）
+
+1. 把 KVK/KVV 区域**扫描 0..255 字**（v8 已支持任意 offset），板上 vs 仿真对比，看 K 数据是否**整体偏移**
+   了某个地址（例如按 pos 少/多 4 字）——偏移量一出来就能直接定位 `sched.sv` 的 KV 写地址生成。
+2. 同时扫 X 区域 0..255，看 X 是否也整体偏移（同一个 base 计算错误会同时影响两者）。
