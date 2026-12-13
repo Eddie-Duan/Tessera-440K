@@ -426,3 +426,33 @@ prefill 不是"整体错"，而是**Q 对、K/V 错**：
 
 产物：`results/bit_ngen1.bin`（临时 bit）、`results/hw_ngen1.log`、`results/hw_l0.log`、`results/_win_ngen1.tcl`。
 仓库 `rtl/`、`sched.sv` **均未改动**；sim 最后一次 ALL PASS（v8）。
+
+---
+
+# 追加（2026-12-13 21:55）：KV 写口 tap 集成 —— 发现 3 个真 bug，但未达 ALL PASS（已回滚，无 v9）
+
+## 目标
+`rtl/tess_axil.sv` 的 `TESS_DBG` 内加只读 KV 写口 tap（layer0/layer1 各前 8 笔），并加第二窗口 `0x108`（读槽 64..127）。
+
+## 已实现并验证的改动（本轮已回滚到 HEAD，未提交）
+1. `DBG_D 64 → 128`；新增 `dbg_idx2`；`12'h108` 读 `dbg_buf[64+idx]`。
+2. KV tap：`wraddr` 落在本层 K 区且 `wraddr[1:0]==0`（每 pos 行首字一笔），layer0 → 槽 64..71，
+   layer1 → 槽 72..79，记录 `{1'b0, seq[3:0], layer, st[2:0], wraddr[14:0], wrdata[7:0]}`（32 位含序号，可看层间时序）。
+
+## 集成中发现的 3 个真 bug（对下一轮有用）
+| # | 现象 | 根因 |
+|---|---|---|
+| 1 | tap 一次都不触发 | `kv_l0_n/kv_l1_n` **从未复位 → 是 X**，`(X < 8)` 恒假；已补复位（复位 + start_fire 两处） |
+| 2 | 触发后槽 0 收到 KV 记录 | `dq_slot`/`dq_ps` 只有 **6 位**（0..63），槽 64+ **溢出回绕到 0..**；已加宽到 7 位 |
+| 3 | `dq_ps` 越界 | 队列 push 数组只有 **3 项**（`dq_ps[0..2]`，每拍最多 3 条）；KV 一次 push 2 条会在 `dq_pn=2` 时越界；已改为**每笔写只 push 1 条** |
+
+## 当前状态（未通过）
+修完上述 3 点后 tb_axil 仍报 `DBG ROM[0]` 等旧槽位不匹配，且槽 64+ 仍读到 X —— 说明 KV 记录仍未落到 64..，
+**最后一处路由问题未定位**（时间盒已超，未继续）。按"ALL PASS 才出 bit"约束：**未出 v9**。
+`rtl/tess_axil.sv`、`tb/tb_axil.sv` 已恢复到 HEAD（v8，`sim.ps1` ALL PASS 状态）。
+
+## 下一轮建议（按优先级）
+1. 先只做 **`dbg_buf` 加宽 + 0x108 窗口**（不带 tap），验证 tb 能读到槽 64..127（可写一个固定的自测槽），
+   再接 tap —— 把"槽路由"和"tap 数据"两件事分开验证。
+2. 槽路由通过后，再按上表 3 个 bug 的修法接 KV tap。
+3. 调试时**务必检查 xvlog 退出码**（本轮两次因编译失败而误以为"没触发"，实际跑的是旧快照）。
