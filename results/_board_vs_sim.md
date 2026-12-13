@@ -553,3 +553,40 @@ v8 的标签整体错开了一个区。**修法（下一轮）**：`tess_axil.sv
 同 prompt 与仿真样本比：
 - `shn_r` 板 = 仿 −1 ⇒ 实锤移位量问题（改 `gemm_row.sv:193` 或对应常量）；
 - `shn_r` 相同但 `acc` 板 ≈ 仿的 2 倍 ⇒ layer1 输入 xn1 的 norm `k` 差 1（查 `norm_pow2` 的 k 计算）。
+
+---
+
+# 追加（2026-12-13 22:30）：第二批 tap（槽 96..127）+ v10 —— 板上 dump 被 JTAG 掉线阻塞
+
+## 改动（commit `582723d`，sim ALL PASS 80/80，v10 已出）
+
+1. **观测基址修复**：`win_base` 的 Q 区改用常量 `15'd512`（原来 `kkb_l - 15'd512` 会随 `layer` 漂移，
+   这是 v8 "layer0/layer1 反了"的根因）。
+2. 新增只读 tap（`TESS_DBG` 内）：
+   - 槽 96..103 = **layer1 的 norm1 输出**前 8 笔写的低 32 位（32 字节）
+   - 槽 104..111 = **layer0 的残差输出（X 区写）**前 8 笔低 32 位
+   - 槽 112..119 / 120..127 = 两侧 K gemm 的 `{8'd0, acc[15:0], shn_r}`（**本版未触发**：
+     用 `u_sched.gemm_wr_en` 引用后仍为 X，层级/信号名待确认；tb 检查容 X 以免挡住流程）
+3. 产物：`prj/tessera_ps/tessera_ps_v10.bit`（不覆盖 v9）。
+
+## 仿真侧参考值（同 prompt `zzzzzzzz`、NGEN=48）
+
+```
+槽 96..103 (layer1 norm 输出):  bd7bf8ec 81431c10 8d7f1043 24817bcc cc407f81 674b7f81 817fc10c 857f4381
+槽 104..111 (layer0 残差输出):  07f438fd 09fa0303 07fc0107 fe06fcf6 f902020b 02f7fb08 f80afcde f906f5fe
+```
+
+## 板上 dump：**被 JTAG 掉线阻塞**
+
+连续两次失败：
+1. `Cannot flush JTAG server queue. FT_Write returned 0, expected 30`
+2. 重试后 `available targets: none`（连 `xc7z020` 都看不到）
+
+⇒ JTAG 线缆/供电需要人检查。脚本已就绪：`results/_tap2_v10_board.tcl`（烧 v10 → 跑 `zzzzzzzz` → dump 槽 96..127）。
+
+## JTAG 恢复后的判读表
+
+对比 `results/hw_tap2_v10.log` 的槽 96..103（layer1 norm 输出）与上面的仿真值：
+- 若板上 ≈ 仿真 **1/2** ⇒ **layer1 norm 的 `k` 差 1**（`k=(bitlen(Σx²)-7)>>1`）⇒ 查 `norm_pow2` 的 k 计算 / L1 的 γ；
+- 若相同 ⇒ 差异在 K gemm 的表行/移位（等 112..127 的 `shn_r/acc` tap 修好后再判）；
+- 槽 104..111（layer0 输出）若与仿真相同，则进一步确认"错误只发生在 L1 norm→K"这一段。
