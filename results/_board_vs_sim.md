@@ -503,3 +503,53 @@ prefill 不是"整体错"，而是**Q 对、K/V 错**：
 
 给 layer1 的 K gemm 加只读 tap：抓 `trow_r / n / mul_r / shn_r / acc / wrbyte`（前 8 笔），与仿真同样本比 ——
 若 `shn_r` 板上比仿真小 1 即实锤（改法与位置：`gemm_row.sv:193` 一行，或表 ROM/常量）；否则查 layer1 的 xn1 输入。
+
+---
+
+# 追加（2026-12-13 22:30）：自证检查 —— v8/v9 矛盾解开，根因是"观测基址"错位
+
+## 1. tap 值 vs 内存值（同一次板上运行）
+
+`TAPVS` 结果：每层只有第 1 笔 MATCH，其余 NO（layer0: 1/8，layer1: 1/8）。
+
+**这不是硬件错，而是观测方法无效**：K 写完 gemm 之后还有 **RoPE 就地重写**（`sched.sv` 顶部注释 ⑤
+"rope(Q, KVK, pos=pos0) 就地旋转"），所以 dump 时内存里是 **post-rope** 值，不等于 gemm 那一刻的 `wrdata`。
+（第 1 笔恰好 MATCH 是因为 rope 没改动那个字节。）
+⇒ 该检查无法区分"写错地方"与"值本身错"，**改用下面的绝对地址对比**。
+
+## 2. 绝对地址对比（region 0 基址恒 0，彻底避开 layer 歧义）
+
+板上 `ABSKV`：绝对 1024..1055（K layer0）与 1536..1567（K layer1）。
+
+**结果**：板上绝对 `1024..1031` = `55483126 5305df4e b7d92df8 e830fd0e 672a3aeb 5305e04e aef212d6 e830fd0e`
+—— 与仿真 v8 dump 里被标为 **"Q 区"** 的 8 个低 32 位**逐字相同**。
+
+## 3. v8/v9 矛盾的根因（观测假象，已定位）
+
+内存窗口的 Q 区基址写成 `kkb_l - 512`，这只在 **`layer==0`** 时等于 `QB`；
+dump 时若 `layer==1`，该基址变成 1024 = **K layer0 区**。v8 那次 dump 正是如此：
+
+| v8 里的标签 | 实际读到的绝对区 |
+|---|---|
+| "Q 区" | **K layer0（1024..）** |
+| "KVK 区 offset 0.." | **K layer1（1536..）** |
+| "KVK 区 offset 512.." | **KVV layer0（2048..）** |
+
+于是 v8 得出"layer0 错、layer1 对"，v9 tap 得出"layer0 对、layer1 数据错" —— **后者是对的**，
+v8 的标签整体错开了一个区。**修法（下一轮）**：`tess_axil.sv` 的 `win_base` 里 Q 区改为常量 `QB`（512），
+不要用 `kkb_l - 512`（依赖 layer 状态）。
+
+## 4. 当前可信结论
+
+- **layer0 K：板上与仿真一致**（tap 8/8 逐笔相同；绝对内存 1024.. 与仿真对应值相同）。
+- **layer1 K：写地址/byte 选通/seq 全对，只有数据不同，且约为仿真的 1/2**（0x10→0x09、0x11→0x09）。
+- 因此是 **"值本身错"**（不是"写错地方"）：最可能是 layer1 的 quantization 移位量差 1
+  （`gemm_row.sv:193` `f_rsh(acc*mul_r, 7+shn_r)` 里 `shn_r` 小 1 → ×1/2），
+  或 layer1 输入 `xn1` 的 norm `k` 差 1（`k=(bitlen(Σx²)-7)>>1`，k 大 1 会让整层值减半）。
+
+## 5. 下一步（需你批）
+
+给 layer1 的 K gemm 只读 tap：`n / trow_r / shn_r / mul_r / acc[15:0] / wrbyte`（前 8 笔），
+同 prompt 与仿真样本比：
+- `shn_r` 板 = 仿 −1 ⇒ 实锤移位量问题（改 `gemm_row.sv:193` 或对应常量）；
+- `shn_r` 相同但 `acc` 板 ≈ 仿的 2 倍 ⇒ layer1 输入 xn1 的 norm `k` 差 1（查 `norm_pow2` 的 k 计算）。

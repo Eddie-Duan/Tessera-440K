@@ -1,0 +1,112 @@
+attempting to launch hw_server
+
+****** Xilinx hw_server v2020.2
+  **** Build date : Nov 18 2020 at 10:01:48
+    ** Copyright 1986-2020 Xilinx, Inc. All Rights Reserved.
+
+INFO: hw_server application started
+INFO: Use Ctrl-C to exit hw_server application
+
+
+
+****** Xilinx hw_server v2020.2
+
+  **** Build date : Nov 18 2020 at 10:01:48
+
+    ** Copyright 1986-2020 Xilinx, Inc. All Rights Reserved.
+
+
+
+INFO: hw_server application started
+
+INFO: Use Ctrl-C to exit hw_server application
+
+
+
+
+INFO: To connect to this hw_server instance use url: TCP:127.0.0.1:3121
+
+
+
+DBG104=0000800f
+TAPVS slot=64 seq=0 layer=0 st=6 addr=1024 tapdata=26 memword=55483126 membyte0=26 MATCH=YES
+TAPVS slot=65 seq=1 layer=0 st=6 addr=1028 tapdata=26 memword=672a3aeb membyte0=eb MATCH=NO
+TAPVS slot=66 seq=2 layer=0 st=6 addr=1032 tapdata=26 memword=6f080ec4 membyte0=c4 MATCH=NO
+TAPVS slot=67 seq=3 layer=0 st=6 addr=1036 tapdata=26 memword=6ce5d5d3 membyte0=d3 MATCH=NO
+TAPVS slot=68 seq=4 layer=0 st=6 addr=1040 tapdata=26 memword=5ec5c30c membyte0=0c MATCH=NO
+TAPVS slot=69 seq=5 layer=0 st=6 addr=1044 tapdata=26 memword=47aae93a membyte0=3a MATCH=NO
+TAPVS slot=70 seq=6 layer=0 st=6 addr=1048 tapdata=26 memword=29982432 membyte0=32 MATCH=NO
+TAPVS slot=71 seq=7 layer=0 st=6 addr=1052 tapdata=26 memword=07913efc membyte0=fc MATCH=NO
+TAPVS slot=72 seq=8 layer=1 st=6 addr=1536 tapdata=09 memword=48dcb409 membyte0=09 MATCH=YES
+TAPVS slot=73 seq=9 layer=1 st=6 addr=1540 tapdata=09 memword=39c6df45 membyte0=45 MATCH=NO
+TAPVS slot=74 seq=10 layer=1 st=6 addr=1544 tapdata=08 memword=25b82742 membyte0=42 MATCH=NO
+TAPVS slot=75 seq=11 layer=1 st=6 addr=1548 tapdata=09 memword=0db14c02 membyte0=02 MATCH=NO
+TAPVS slot=76 seq=12 layer=1 st=6 addr=1552 tapdata=09 memword=f3b12ac1 membyte0=c1 MATCH=NO
+TAPVS slot=77 seq=13 layer=1 st=6 addr=1556 tapdata=09 memword=dbb8e2bb membyte0=bb MATCH=NO
+TAPVS slot=78 seq=14 layer=1 st=6 addr=1560 tapdata=08 memword=c7c7b7f3 membyte0=f3 MATCH=NO
+TAPVS slot=79 seq=15 layer=1 st=6 addr=1564 tapdata=0a memword=b8dccf38 membyte0=38 MATCH=NO
+ABSKV lo=0 addr=1024 word=55483126
+ABSKV lo=0 addr=1025 word=5305df4e
+ABSKV lo=0 addr=1026 word=b7d92df8
+ABSKV lo=0 addr=1027 word=e830fd0e
+ABSKV lo=0 addr=1028 word=672a3aeb
+ABSKV lo=0 addr=1029 word=5305e04e
+ABSKV lo=0 addr=1030 word=aef212d6
+ABSKV lo=0 addr=1031 word=e830fd0e
+ABSKV lo=0 addr=1032 word=6f080ec4
+ABSKV lo=0 addr=1033 word=5304e14f
+ABSKV lo=0 addr=1034 word=ae0ce6da
+ABSKV lo=0 addr=1035 word=e830fd0e
+ABSKV lo=0 addr=1036 word=6ce5d5d3
+ABSKV lo=0 addr=1037 word=5304e14f
+ABSKV lo=0 addr=1038 word=b625d202
+ABSKV lo=0 addr=1039 word=e830fd0e
+ABSKV lo=0 addr=1040 word=5ec5c30c
+ABSKV lo=0 addr=1041 word=5304e24f
+ABSKV lo=0 addr=1042 word=c53ae927
+ABSKV lo=0 addr=1043 word=e930fe0e
+ABSKV lo=0 addr=1044 word=47aae93a
+ABSKV lo=0 addr=1045 word=5304e350
+ABSKV lo=0 addr=1046 word=da491429
+ABSKV lo=0 addr=1047 word=e930fe0e
+ABSKV lo=0 addr=1048 word=29982432
+ABSKV lo=0 addr=1049 word=5303e450
+ABSKV lo=0 addr=1050 word=f2522d05
+ABSKV lo=0 addr=1051 word=e930fe0e
+ABSKV lo=0 addr=1052 word=07913efc
+ABSKV lo=0 addr=1053 word=5303e550
+ABSKV lo=0 addr=1054 word=0d521ddc
+ABSKV lo=0 addr=1055 word=e931fe0e
+ABSKV hi=0 addr=1536 word=48dcb409
+ABSKV hi=0 addr=1537 word=330ff233
+ABSKV hi=0 addr=1538 word=692f3e10
+ABSKV hi=0 addr=1539 word=51badcc3
+ABSKV hi=0 addr=1540 word=39c6df45
+ABSKV hi=0 addr=1541 word=320ef433
+ABSKV hi=0 addr=1542 word=720c2fd4
+ABSKV hi=0 addr=1543 word=51badbc3
+ABSKV hi=0 addr=1544 word=25b82742
+ABSKV hi=0 addr=1545 word=330ef333
+ABSKV hi=0 addr=1546 word=70e8f5c1
+ABSKV hi=0 addr=1547 word=51b9dbc4
+ABSKV hi=0 addr=1548 word=0db14c02
+ABSKV hi=0 addr=1549 word=330ff433
+ABSKV hi=0 addr=1550 word=63c6c5e7
+ABSKV hi=0 addr=1551 word=50b9dac4
+ABSKV hi=0 addr=1552 word=f3b12ac1
+ABSKV hi=0 addr=1553 word=330ef434
+ABSKV hi=0 addr=1554 word=4caacb24
+ABSKV hi=0 addr=1555 word=50b9dac5
+ABSKV hi=0 addr=1556 word=dbb8e2bb
+ABSKV hi=0 addr=1557 word=320df534
+ABSKV hi=0 addr=1558 word=2e970240
+ABSKV hi=0 addr=1559 word=51bad8c6
+ABSKV hi=0 addr=1560 word=c7c7b7f3
+ABSKV hi=0 addr=1561 word=320cf535
+ABSKV hi=0 addr=1562 word=0b8d3720
+ABSKV hi=0 addr=1563 word=50b8d8c5
+ABSKV hi=0 addr=1564 word=b8dccf38
+ABSKV hi=0 addr=1565 word=330cf635
+ABSKV hi=0 addr=1566 word=e79039e3
+ABSKV hi=0 addr=1567 word=50b8d9c6
+SELFPROOF_DONE
