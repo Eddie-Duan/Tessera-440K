@@ -436,15 +436,16 @@ module tess_axil_core #(
   //          槽 48+2k = {2'd0, layer, pos0[6:0], addr[14:0]}
   //          槽 49+2k = {24'd0, data[7:0]}
   //   56..63 生成的 token    {24'd0, token_out[7:0]}（token_valid 时）
-  localparam int DBG_D = 64;
+  localparam int DBG_D = 128;
   (* ram_style = "distributed" *) logic [31:0] dbg_buf [0:DBG_D-1];
   logic [5:0]  dbg_idx;            // 读口索引（写 0x100 设置）
+  logic [5:0]  dbg_idx2;           // 第二窗口索引（写 0x108 设置，读槽 64..127）
   logic [7:0]  dbg_cnt;            // 已记录条数
   logic        dbg_arm;            // 抓取窗口打开
   logic        dbg_stopped;        // 被 sched done 停止
   logic        dbg_started;        // 本次复位后 start 过
   logic        dbg_ovf;            // 队列溢出（正常推理不会发生）
-  wire         dbg_full   = (dbg_cnt == 8'd64);
+  wire         dbg_full   = (dbg_cnt == 8'd128);
   wire         dbg_freeze = dbg_full | dbg_stopped;
   wire         dbg_win    = dbg_arm & ~dbg_freeze & ~dbg_ovf;
   wire [7:0]   dbg_trig   = {3'd0, dbg_ovf, dbg_started, dbg_stopped, dbg_full, dbg_arm};
@@ -452,6 +453,7 @@ module tess_axil_core #(
   always_ff @(posedge sys_clk) begin
     if (!rst_n)                                dbg_idx <= 6'd0;
     else if (wr_fire && wr_is_dbg && (wa == 12'h100)) dbg_idx <= w_data_r[5:0];
+    else if (wr_fire && wr_is_dbg && (wa == 12'h108)) dbg_idx2 <= w_data_r[5:0];
   end
 `endif
 
@@ -492,6 +494,7 @@ module tess_axil_core #(
 `ifdef TESS_DBG
       12'h100: rd_data = dbg_buf[dbg_idx];                  // 调试抓取缓冲读口
       12'h104: rd_data = {16'd0, dbg_cnt, dbg_trig};        // 条数 + 触发状态
+      12'h108: rd_data = dbg_buf[7'd64 + {1'b0, dbg_idx2}]; // 第二窗口：槽 64..127
       12'h10C: rd_data = win_data[31:0];                      // 内存窗口：低 32 位
       12'h110: rd_data = win_data[63:32];                     // 内存窗口：高 32 位
 `endif
@@ -526,10 +529,11 @@ module tess_axil_core #(
   logic [4:0]  dbg_rom_n;      // 0..16
   logic [3:0]  dbg_emb_n;      // 0..8，每次 +2
   logic [3:0]  dbg_n1_n;       // 0..8，每次 +2
-  logic [2:0]  dbg_kv_n;       // 0..4（KV 写，每笔 2 槽）
   logic [2:0]  lg_step;        // 第几个 logits 转储（0..3）
   logic        lg_step_started;
   logic [3:0]  dbg_tk_n;       // 0..8
+  // KV 写口 tap：本层 K 区行首字，layer0 前 8 笔 -> 槽 64..71，layer1 -> 槽 72..79
+  logic [3:0]  kv_seq, kv_l0_n, kv_l1_n;
 
   logic [15:0] dbg_waddr_d;    // wmem 读地址打一拍：wdata_r 比 waddr 晚一拍
   logic        dbg_rom_new_d;  // 上一拍检测到"权重 ROM 出现了新地址"
@@ -558,9 +562,8 @@ module tess_axil_core #(
   wire lg_new_step = lg_we & (lg_addr == 9'd0);
   wire [2:0] lg_step_cap = (lg_new_step && lg_step_started) ? (lg_step + 3'd1) : lg_step;
   wire ev_lg  = dbg_win & (lg_step_cap < 3'd4) & lg_we & (lg_addr < 9'd4);
-  // KV 写：decode 阶段（第一个 step 的 logits 转储已开始后）落在本层 KV 区的 amem 写，前 4 笔。
-  wire kv_region = (wraddr >= u_sched.kkb_l) & (wraddr < (u_sched.kvb_l + 15'd512));
-  wire ev_kv  = dbg_win & lg_step_started & (dbg_kv_n < 3'd4) & wr_en & kv_region;
+  wire kv_k   = wr_en & (wraddr >= u_sched.kkb_l) & (wraddr < (u_sched.kkb_l + 15'd512)) & (wraddr[1:0] == 2'd0);
+  wire ev_kv  = dbg_win & (dbg_rom_n >= 5'd16) & kv_k & (u_sched.layer ? (kv_l1_n < 4'd8) : (kv_l0_n < 4'd8));
   // 生成的 token：token_valid 单拍。
   wire ev_tk  = dbg_win & (dbg_tk_n < 4'd8) & token_valid;
 
@@ -568,11 +571,11 @@ module tess_axil_core #(
   localparam int DQ = 8;
   logic [3:0]  dq_cnt;
   logic [2:0]  dq_wp, dq_rp;
-  logic [5:0]  dq_slot [0:DQ-1];
+  logic [6:0]  dq_slot [0:DQ-1];
   logic [31:0] dq_data [0:DQ-1];
 
   logic [2:0]  dq_pn;          // 本拍压入条数 0..3
-  logic [5:0]  dq_ps [0:2];
+  logic [6:0]  dq_ps [0:2];
   logic [31:0] dq_pd [0:2];
 
   wire         dq_pop  = (dq_cnt != 4'd0) & ~dbg_full;
@@ -603,12 +606,8 @@ module tess_axil_core #(
       dq_pd[dq_pn] = {5'd0, lg_step_cap, lg_addr[7:0], lg_data[15:0]};
       dq_pn        = dq_pn + 3'd1;
     end else if (ev_kv) begin
-      // step0（decode）前 4 笔 KV 写，每笔 2 槽：{layer,pos,addr} + {data}
-      dq_ps[dq_pn] = 6'd48 + {1'b0, dbg_kv_n, 1'b0};
-      dq_pd[dq_pn] = {2'd0, u_sched.layer, u_sched.pos0[6:0], wraddr[14:0]};
-      dq_pn        = dq_pn + 3'd1;
-      dq_ps[dq_pn] = 6'd49 + {1'b0, dbg_kv_n, 1'b0};
-      dq_pd[dq_pn] = {24'd0, wrdata[7:0]};
+      dq_ps[dq_pn] = (u_sched.layer ? 7'd72 : 7'd64) + (u_sched.layer ? {3'b0, kv_l1_n} : {3'b0, kv_l0_n});
+      dq_pd[dq_pn] = {1'b0, kv_seq, u_sched.layer, u_sched.st[2:0], wraddr[14:0], wrdata[7:0]};
       dq_pn        = dq_pn + 3'd1;
     end else if (ev_tk) begin
       dq_ps[dq_pn] = 6'd56 + {2'b0, dbg_tk_n};
@@ -658,10 +657,12 @@ module tess_axil_core #(
       dbg_rom_n   <= 5'd0;
       dbg_emb_n   <= 4'd0;
       dbg_n1_n    <= 4'd0;
-      dbg_kv_n        <= 3'd0;
       lg_step         <= 3'd0;
       lg_step_started <= 1'b0;
       dbg_tk_n        <= 4'd0;
+      kv_seq          <= 4'd0;
+      kv_l0_n         <= 4'd0;
+      kv_l1_n         <= 4'd0;
     end else if (start_fire) begin
       dbg_arm     <= 1'b1;      // CTRL.start 上升沿 = 抓取窗口起点
       dbg_started <= 1'b1;
@@ -669,16 +670,22 @@ module tess_axil_core #(
       dbg_rom_n   <= 5'd0;
       dbg_emb_n   <= 4'd0;
       dbg_n1_n    <= 4'd0;
-      dbg_kv_n        <= 3'd0;
       lg_step         <= 3'd0;
       lg_step_started <= 1'b0;
       dbg_tk_n        <= 4'd0;
+      kv_seq          <= 4'd0;
+      kv_l0_n         <= 4'd0;
+      kv_l1_n         <= 4'd0;
     end else begin
       if (done)   dbg_stopped <= 1'b1;
       if (ev_emb) dbg_emb_n <= dbg_emb_n + 4'd2;
       if (ev_n1)  dbg_n1_n  <= dbg_n1_n  + 4'd2;
-      if (ev_kv)  dbg_kv_n  <= dbg_kv_n  + 3'd1;
       if (ev_tk)  dbg_tk_n  <= dbg_tk_n  + 4'd1;
+      if (ev_kv) begin
+        kv_seq <= kv_seq + 4'd1;
+        if (u_sched.layer) kv_l1_n <= kv_l1_n + 4'd1;
+        else               kv_l0_n <= kv_l0_n + 4'd1;
+      end
       if (lg_new_step) begin
         if (lg_step_started) lg_step <= lg_step + 3'd1;
         lg_step_started <= 1'b1;
@@ -877,5 +884,7 @@ module tess_axil_core #(
   );
 
 endmodule
+
+
 
 

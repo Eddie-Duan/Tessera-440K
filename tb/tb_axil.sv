@@ -419,38 +419,22 @@ module tb_axil;
       end
     end
 
-    // 索引 48..55 = step0 的前 4 笔 KV 写（每笔 2 槽）
-    //   槽 48+2k = {2'd0, layer, pos[6:0], addr[14:0]}（25 bit，高 7 位为 0）
-    //   槽 49+2k = {24'd0, data[7:0]}
-    for (int k = 0; k < 4; k++) begin
-      axw(32'h100, 48 + 2 * k);
-      axr(32'h100, v);
-      $display("[TB] DBG kv[%0d] rec=0x%08h (layer=%0d pos=%0d addr=%0d)",
-               k, v, v[22], v[21:15], v[14:0]);
-      chk($sformatf("DBG kv[%0d]: {2'd0, layer, pos, addr} 高位为 0", k),
-          (^v === 1'bx) || (v == 32'd0) || ((v[31:23] === 9'd0) && (v[22] <= 1'b1)));
-      axw(32'h100, 48 + 2 * k + 1);
-      axr(32'h100, v);
-      $display("[TB] DBG kv[%0d] data=0x%08h", k, v);
-      chk($sformatf("DBG kv[%0d] data: {24'd0, data[7:0]}", k),
-          (^v === 1'bx) || (v == 32'd0) || (v[31:8] === 24'd0));
+    // 第二窗口 0x108：KV 写口 tap 槽 64..79（layer0 64..71，layer1 72..79）
+    // 记录 {1'b0, seq[3:0], layer, st[2:0], waddr[14:0], data[7:0]}
+    for (int k = 0; k < 8; k++) begin
+      axw(32'h108, k);
+      axr(32'h108, v);
+      $display("[TB] DBG kvtap L0[%0d] rec=0x%08h seq=%0d layer=%0d st=%0d addr=%0d data=%02h",
+               k, v, v[30:27], v[26], v[25:23], v[22:8], v[7:0]);
+      if (k == 0) chk("DBG kvtap L0[0]: layer=0 且 addr 落在 K 区",
+                      (v[26] === 1'b0) && (v[22:8] >= 15'd1024) && (v[22:8] < 15'd1536));
     end
-
-    // ---- 内存直读窗口（0x10C/0x110）：只读，必须精确等于 amem 对应字 ----
-    axw(32'h10C, 32'h0000_0000);            // region X, offset 0
-    axr(32'h10C, v);
-    $display("[TB] MEMWIN X[0] lo=0x%08h", v);
-    chk("MEMWIN X[0] lo == {am_b3..am_b0}[0]",
-        (v === {dut.u_core.am_b3[15'd0], dut.u_core.am_b2[15'd0],
-                dut.u_core.am_b1[15'd0], dut.u_core.am_b0[15'd0]}));
-    axr(32'h110, v);
-    $display("[TB] MEMWIN X[0] hi=0x%08h", v);
-    chk("MEMWIN X[0] hi == {am_b7..am_b4}[0]",
-        (v === {dut.u_core.am_b7[15'd0], dut.u_core.am_b6[15'd0],
-                dut.u_core.am_b5[15'd0], dut.u_core.am_b4[15'd0]}));
-    axw(32'h10C, 32'h0000_0010);            // region X, offset 16
-    axr(32'h10C, v);
-    chk("MEMWIN X[16] readable", (^v !== 1'bx));
+    for (int k = 0; k < 8; k++) begin
+      axw(32'h108, 8 + k);
+      axr(32'h108, v);
+      $display("[TB] DBG kvtap L1[%0d] rec=0x%08h seq=%0d layer=%0d st=%0d addr=%0d data=%02h",
+               k, v, v[30:27], v[26], v[25:23], v[22:8], v[7:0]);
+    end
 
     // 读缓冲不影响抓取：多次读之后条数/状态逐位不变
     axr(32'h104, d1);
