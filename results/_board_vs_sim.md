@@ -391,3 +391,38 @@ prefill 不是"整体错"，而是**Q 对、K/V 错**：
 看板上 pos p 是否等于仿真 pos p+k（k 即覆盖偏移量）。
 
 产物状态：v8 bit 已出并上板；`sim.ps1` 最后一次为 ALL PASS；**未改 `sched.sv`**；临时仿真 tb 在 `%TEMP%\dbg48`。
+
+---
+
+# 追加（2026-12-13 21:40）：覆盖偏移分析 + NGEN=1 临时 bit —— 判定 prefill 的 K/V 写入就错
+
+## 1. 覆盖偏移分析（板上 layer0 KV 0..191 vs 仿真 layer0 0..191）
+
+- 按 pos 对齐（4 字/pos）扫 k=-8..+8：**48/48 个 pos 全部无任何匹配**，命中偏移统计为空；
+- 词级：板上 layer0 的 **192 个词在仿真 KVK/KVV/X/Q/P 所有区里出现 0 次**；
+- 也检查了"是不是 layer1 的 decode 数据"（仿真 layer1 段 512..703）：**0/192**。
+⇒ **不是位置偏移，是内容不同**（且不是任何已知区域的搬移）。
+
+## 2. NGEN=1 临时 bit（prefill + 仅 1 次 decode 写）
+
+- 临时树 `%TEMP%\ngen1`（`rtl/` 副本里 `NGEN=48 → 1`，**仓库 rtl 未改**），`bd.tcl` 原样复制；
+  产物 `results/bit_ngen1.bin`（4,045,674 B，**不进仓库**）。
+- 板上跑 `zzzzzzzz`、done 后 dump layer0 KV pos0..7（32 字）：
+
+| 对比 | KVK | KVV |
+|---|---|---|
+| NGEN=1 板 vs 仿真 | **0/32** | **0/32** |
+| NGEN=48 板 vs 仿真 | 0/32 | 0/32 |
+| **NGEN=1 板 vs NGEN=48 板** | **32/32 完全相同** | **32/32 完全相同** |
+
+## 3. 判读
+
+- NGEN=1 与 NGEN=48 的板上 layer0 段**逐字相同** ⇒ **decode 没有覆盖 pos0..7**；这段就是 prefill 写入的结果。
+- 但它与仿真不同 ⇒ 按约定：**prefill 的 K/V 写入本身就与仿真不同**（不是 decode 覆盖）。
+- 与已确认的"layer1 KV 32/32 全等"合在一起：差异是 **layer0 专属**、确定性（两个不同 bitstream 给出同一组值）、
+  且不是地址偏移/打包/层基址互换/K-V 互换。
+- 因此下一步只能抓 **K/V 写口**：`wraddr / wrdata / wrsel / st / layer / pos`（每笔 KV 写），
+  取 prefill 阶段 layer0 的前 4 笔，与仿真逐笔比 —— 看第一笔是"数据不同"还是"地址不同"。
+
+产物：`results/bit_ngen1.bin`（临时 bit）、`results/hw_ngen1.log`、`results/hw_l0.log`、`results/_win_ngen1.tcl`。
+仓库 `rtl/`、`sched.sv` **均未改动**；sim 最后一次 ALL PASS（v8）。

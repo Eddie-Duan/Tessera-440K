@@ -1,0 +1,112 @@
+attempting to launch hw_server
+
+****** Xilinx hw_server v2020.2
+  **** Build date : Nov 18 2020 at 10:01:48
+    ** Copyright 1986-2020 Xilinx, Inc. All Rights Reserved.
+
+INFO: hw_server application started
+INFO: Use Ctrl-C to exit hw_server application
+
+
+
+****** Xilinx hw_server v2020.2
+
+  **** Build date : Nov 18 2020 at 10:01:48
+
+    ** Copyright 1986-2020 Xilinx, Inc. All Rights Reserved.
+
+
+
+INFO: hw_server application started
+
+INFO: Use Ctrl-C to exit hw_server application
+
+
+
+
+INFO: To connect to this hw_server instance use url: TCP:127.0.0.1:3121
+
+
+
+DBG104=0000250d
+NG1STEP step=0 i=0 rec=00001a85
+NG1STEP step=0 i=1 rec=00011921
+NG1STEP step=0 i=2 rec=0002d63e
+NG1STEP step=0 i=3 rec=00031b9a
+NG1STEP step=1 i=0 rec=00000000
+NG1STEP step=1 i=1 rec=00000000
+NG1STEP step=1 i=2 rec=00000000
+NG1STEP step=1 i=3 rec=00000000
+NG1STEP step=2 i=0 rec=00000000
+NG1STEP step=2 i=1 rec=00000000
+NG1STEP step=2 i=2 rec=00000000
+NG1STEP step=2 i=3 rec=00000000
+NG1STEP step=3 i=0 rec=00000000
+NG1STEP step=3 i=1 rec=00000000
+NG1STEP step=3 i=2 rec=00000000
+NG1STEP step=3 i=3 rec=00000000
+NG1WIN r=2 off=0 lo=48dcb409 hi=4e54a7db
+NG1WIN r=2 off=1 lo=330ff233 hi=c53ef65f
+NG1WIN r=2 off=2 lo=692f3e10 hi=99c8eb67
+NG1WIN r=2 off=3 lo=51badcc3 hi=37aa0ac8
+NG1WIN r=2 off=4 lo=39c6df45 hi=5151a4e4
+NG1WIN r=2 off=5 lo=320ef433 hi=c53ef560
+NG1WIN r=2 off=6 lo=720c2fd4 hi=96cbf469
+NG1WIN r=2 off=7 lo=51badbc3 hi=37ab0ac8
+NG1WIN r=2 off=8 lo=25b82742 hi=534fa2ed
+NG1WIN r=2 off=9 lo=330ef333 hi=c53ef55f
+NG1WIN r=2 off=10 lo=70e8f5c1 hi=96d0ff69
+NG1WIN r=2 off=11 lo=51b9dbc4 hi=36ab0ac9
+NG1WIN r=2 off=12 lo=0db14c02 hi=564ca1f7
+NG1WIN r=2 off=13 lo=330ff433 hi=c53ef55f
+NG1WIN r=2 off=14 lo=63c6c5e7 hi=94d30969
+NG1WIN r=2 off=15 lo=50b9dac4 hi=37ab0bc9
+NG1WIN r=2 off=16 lo=f3b12ac1 hi=5849a100
+NG1WIN r=2 off=17 lo=330ef434 hi=c53ef55f
+NG1WIN r=2 off=18 lo=4caacb24 hi=93d51467
+NG1WIN r=2 off=19 lo=50b9dac5 hi=36ab0ac9
+NG1WIN r=2 off=20 lo=dbb8e2bb hi=5a47a10a
+NG1WIN r=2 off=21 lo=320df534 hi=c53ef55f
+NG1WIN r=2 off=22 lo=2e970240 hi=92da1e65
+NG1WIN r=2 off=23 lo=51bad8c6 hi=36ab0ac9
+NG1WIN r=2 off=24 lo=c7c7b7f3 hi=5c44a213
+NG1WIN r=2 off=25 lo=320cf535 hi=c53ef55f
+NG1WIN r=2 off=26 lo=0b8d3720 hi=8fde2962
+NG1WIN r=2 off=27 lo=50b8d8c5 hi=36ac0bc8
+NG1WIN r=2 off=28 lo=b8dccf38 hi=5e40a51c
+NG1WIN r=2 off=29 lo=330cf635 hi=c53ef65f
+NG1WIN r=2 off=30 lo=e79039e3 hi=8ee1325e
+NG1WIN r=2 off=31 lo=50b8d9c6 hi=36ab0bc8
+NG1WIN r=3 off=0 lo=c77f4ecf hi=a8aa17f4
+NG1WIN r=3 off=1 lo=eac92c7f hi=d6cefe5d
+NG1WIN r=3 off=2 lo=f28e26fb hi=1412bf1f
+NG1WIN r=3 off=3 lo=73ec2408 hi=ee1237de
+NG1WIN r=3 off=4 lo=c97f4ece hi=a8a918f5
+NG1WIN r=3 off=5 lo=eac82c7f hi=d7cefe5d
+NG1WIN r=3 off=6 lo=f18e26fb hi=1412bf1f
+NG1WIN r=3 off=7 lo=73ec2407 hi=ee1235df
+NG1WIN r=3 off=8 lo=c77f4ece hi=a8ab17f5
+NG1WIN r=3 off=9 lo=eaca2b7f hi=d7cffd5d
+NG1WIN r=3 off=10 lo=f18e26fc hi=1413c01e
+NG1WIN r=3 off=11 lo=72ed2508 hi=ee1236de
+NG1WIN r=3 off=12 lo=c87f4ece hi=a8ab17f6
+NG1WIN r=3 off=13 lo=ebc92b7f hi=d7d1fd5c
+NG1WIN r=3 off=14 lo=f28e28fb hi=1413bf1d
+NG1WIN r=3 off=15 lo=73ee2508 hi=ee1236df
+NG1WIN r=3 off=16 lo=c87f4ece hi=a9ac17f5
+NG1WIN r=3 off=17 lo=eac92b7f hi=d8cefd5c
+NG1WIN r=3 off=18 lo=f28e27fc hi=1513c01d
+NG1WIN r=3 off=19 lo=73ee2407 hi=ee1136df
+NG1WIN r=3 off=20 lo=c87f4ece hi=a9ab17f5
+NG1WIN r=3 off=21 lo=eac82b7f hi=d8cdfe5c
+NG1WIN r=3 off=22 lo=f48f26fc hi=1413c01e
+NG1WIN r=3 off=23 lo=73ee2406 hi=ee1235df
+NG1WIN r=3 off=24 lo=c77f4ece hi=a9a718f5
+NG1WIN r=3 off=25 lo=ebc82b7f hi=d9cdfe5d
+NG1WIN r=3 off=26 lo=f28d28fc hi=1414c01d
+NG1WIN r=3 off=27 lo=73ed2508 hi=ee1336e0
+NG1WIN r=3 off=28 lo=c97f4ece hi=a9a917f6
+NG1WIN r=3 off=29 lo=eac92a7f hi=d9cdfe5c
+NG1WIN r=3 off=30 lo=f38e27fb hi=1513bf1b
+NG1WIN r=3 off=31 lo=72ed2408 hi=ee1236e0
+NG1_DONE
