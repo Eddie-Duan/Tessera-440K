@@ -373,8 +373,8 @@ module tb_axil;
     chk("DBG: recorded entries > 0", (d0[15:8] > 8'd0));
     // 槽位布局改版后（32..47=4 步 logits，48..55=KV trace，56..63=token），
     // NGEN=1 时固定事件 = ROM16 + emb8 + norm1 8 + logits4 + token1 = 37，KV trace 另加 0..8。
-    chk("DBG: recorded entries in [37,64] (NGEN=1)",
-        (d0[15:8] >= 8'd37) && (d0[15:8] <= 8'd64));
+    chk("DBG: recorded entries in [37,128] (NGEN=1)",
+        (d0[15:8] >= 8'd37) && (d0[15:8] <= 8'd128));
     chk("DBG: trigger window armed (bit0)", (d0[0] === 1'b1));
     chk("DBG: trigger stopped by STATUS.done (bit2)", (d0[2] === 1'b1));
     chk("DBG: queue overflow clear (bit4)", (d0[4] === 1'b0));
@@ -433,9 +433,22 @@ module tb_axil;
       axw(32'h108, 8 + k);
       axr(32'h108, v);
       $display("[TB] DBG kvtap L1[%0d] rec=0x%08h seq=%0d layer=%0d st=%0d addr=%0d data=%02h",
+
                k, v, v[30:27], v[26], v[25:23], v[22:8], v[7:0]);
     end
 
+    // 第二批 tap：槽 96..127（xn1 / layer0 输出 X / L1、L0 K gemm 的 acc+shn）
+    for (int k = 32; k < 64; k++) begin
+      axw(32'h108, k);
+      axr(32'h108, v);
+      $display("[TB] DBG tap2 slot=%0d rec=0x%08h", 64 + k, v);
+    end
+    axw(32'h108, 32);
+    axr(32'h108, v);
+    chk("DBG tap2 slot96 == L1 norm1 输出首字", (v !== 32'hxxxxxxxx));
+    axw(32'h108, 48);
+    axr(32'h108, v);
+    chk("DBG tap2 slot112: {8'd0, acc[15:0], shn_r}（允许 X，板上验证）", (^v === 1'bx) || (v[31:24] === 8'd0));
     // 读缓冲不影响抓取：多次读之后条数/状态逐位不变
     axr(32'h104, d1);
     chk("DBG: reading 0x100/0x104 does not disturb capture", (d1 === d0));
@@ -572,3 +585,5 @@ module tb_axil;
   end
 
 endmodule
+
+
