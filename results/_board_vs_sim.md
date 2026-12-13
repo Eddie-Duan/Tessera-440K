@@ -456,3 +456,50 @@ prefill 不是"整体错"，而是**Q 对、K/V 错**：
    再接 tap —— 把"槽路由"和"tap 数据"两件事分开验证。
 2. 槽路由通过后，再按上表 3 个 bug 的修法接 KV tap。
 3. 调试时**务必检查 xvlog 退出码**（本轮两次因编译失败而误以为"没触发"，实际跑的是旧快照）。
+
+---
+
+# 追加（2026-12-13 22:15）：代码审查 + KV tap 上板 —— layer0 写对、layer1 写数据错
+
+## 1. 代码审查结论（rtl/sched.sv）
+
+| 项 | layer0 | layer1 | 差异 |
+|---|---|---|---|
+| K 写基址 `kb15` | `KKB + 0 + pos0*4` = 1024+ko | `KKB + 512 + pos0*4` = 1536+ko | 仅 +512 |
+| V 写基址 `vb15` | 2048+ko | 2560+ko | 仅 +512 |
+| 写地址算式（gemm_row.sv `S_WR`） | `wraddr = ybase + m*ystride + (n>>3)`，`wrsel = 1<<n[2:0]` | 同 | **无** |
+| 写使能 | 同一 gemm FSM（Q_WK/Q_WV → g_start/g_busy/done） | 同 | **无** |
+| 表基址/移位 | `T_L0_WK / SH_WK_L0` | `T_L1_WK / SH_WK_L1` | 常量不同（params.svh）|
+| 层切换点 | `Q_R2: if(!layer) layer<=1, seq<=Q_CP1`（**在 Q_DOWN=FFN 之后**）| — | 单点，无中途切换 |
+| K 读（attention） | `krow_k = kkb_l + a_j*4 + (a_head[2]?2:0)`，a_j=0..qi（含 pos0）| 同（+512）| **无** |
+
+**结论：KV 写地址/使能路径 layer0 与 layer1 完全对称，代码里没有 layer0 特判，也没有"layer0 之后再写一次"的回退路径。**
+（另核对布局：K 每位置 4 字 = 2 个 KV head × 16 dims，`a_head[2]` 选组 ✓ 自洽。）
+
+## 2. KV tap 实现（commit `c6cf128`，sim ALL PASS 78/78，v9 已出）
+
+`dbg_buf 64→128`、第二窗口 `0x108`、KV tap 槽 64..79，记录 `{1'b0,seq,layer,st[2:0],addr[14:0],data[7:0]}`。
+集成中修掉 4 个 bug：kv 计数器未复位(X)、`dq_slot/dq_ps` 6 位装不下槽 64+、槽号常量 `6'd64` 溢出成 0、队列 push 数组只有 3 项不能一次 push 2 条。
+
+## 3. 板上 vs 仿真（同一 prompt `zzzzzzzz`、NGEN=48、prefill 的 K 行 0，tokens 0..7）
+
+| 槽 | 内容 | 板上 | 仿真 | 一致 |
+|---|---|---|---|---|
+| 64..71 | layer0 K 写 8 笔 | `03040026 0b040426 13040826 1b040c26 23041026 2b041426 33041826 3b041c26` | 完全相同 | **✓ 8/8** |
+| 72..79 | layer1 K 写 8 笔 | `47060009 4f060409 57060808 5f060c09 67061009 6f061409 77061808 7f061c0a` | `47060010 4f060411 57060811 5f060c11 67061011 6f061410 77061811 7f061c11` | ✗（addr/seq/st 相同，**data 不同**）|
+
+- seq 序列：layer0 = 0..7、layer1 = 8..15，**连续无回跳** ⇒ 排除"layer0 被 layer1 重写"。
+- data 对比：板 `0x08~0x0a` vs 仿 `0x10~0x11`，**约为一半**（16→9/17→9）。
+
+## 4. 判读
+
+- **layer0 的 K 写（地址+数据）在板上与仿真逐笔相同** ⇒ prefill 的 K 这一路（含表行/量化）**是对的**。
+- **layer1 的 K 写地址对、数据错、且约为仿真的 1/2** ⇒ 疑点集中在 **layer1 的 per-row 表行/移位量**
+  （`gemm_row.sv:193` 的 `f_rsh(acc * mul_r, 7 + shn_r)`：若 `shn_r` 偏 1 就是 ×1/2）或 layer1 的输入量化。
+- 注意：此前 v8 内存窗口的结论（layer0 内容错/layer1 对）与本次 tap 结论（layer0 写对/layer1 写数据错）**方向相反**，
+  内存窗口的区基址依赖 dump 时刻的 `layer` 寄存器，必须先用 tap 验证 dump 时刻的 layer 值（下一轮加一个记录 layer 的槽）。
+
+## 5. 下一步（需你批）
+
+给 layer1 的 K gemm 加只读 tap：抓 `trow_r / n / mul_r / shn_r / acc / wrbyte`（前 8 笔），与仿真同样本比 ——
+若 `shn_r` 板上比仿真小 1 即实锤（改法与位置：`gemm_row.sv:193` 一行，或表 ROM/常量）；否则查 layer1 的 xn1 输入。

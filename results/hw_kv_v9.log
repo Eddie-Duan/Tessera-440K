@@ -1,0 +1,52 @@
+attempting to launch hw_server
+
+****** Xilinx hw_server v2020.2
+  **** Build date : Nov 18 2020 at 10:01:48
+    ** Copyright 1986-2020 Xilinx, Inc. All Rights Reserved.
+
+INFO: hw_server application started
+INFO: Use Ctrl-C to exit hw_server application
+
+
+
+****** Xilinx hw_server v2020.2
+
+  **** Build date : Nov 18 2020 at 10:01:48
+
+    ** Copyright 1986-2020 Xilinx, Inc. All Rights Reserved.
+
+
+
+INFO: hw_server application started
+
+INFO: Use Ctrl-C to exit hw_server application
+
+
+
+
+INFO: To connect to this hw_server instance use url: TCP:127.0.0.1:3121
+
+
+
+DBG104=0000800f
+BOARDKV slot=64 rec=03040026
+BOARDKV slot=65 rec=0b040426
+BOARDKV slot=66 rec=13040826
+BOARDKV slot=67 rec=1b040c26
+BOARDKV slot=68 rec=23041026
+BOARDKV slot=69 rec=2b041426
+BOARDKV slot=70 rec=33041826
+BOARDKV slot=71 rec=3b041c26
+BOARDKV slot=72 rec=47060009
+BOARDKV slot=73 rec=4f060409
+BOARDKV slot=74 rec=57060808
+BOARDKV slot=75 rec=5f060c09
+BOARDKV slot=76 rec=67061009
+BOARDKV slot=77 rec=6f061409
+BOARDKV slot=78 rec=77061808
+BOARDKV slot=79 rec=7f061c0a
+BOARDSTEP i=0 rec=0000b14a
+BOARDSTEP i=1 rec=0001af35
+BOARDSTEP i=2 rec=00024162
+BOARDSTEP i=3 rec=0003b2d2
+BOARD_KV_DONE
