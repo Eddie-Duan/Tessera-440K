@@ -571,12 +571,10 @@ module tess_axil_core #(
   // ---- 第二批 tap（槽 96..127）：layer1 输入 / layer0 输出 / 两层 K gemm 的 shn+acc ----
   wire ev_xn1 = dbg_win & (dbg_emb_n >= 4'd8) & u_sched.layer & u_sched.norm_wr_en & (xn1_n < 4'd8);
   wire ev_xor = dbg_win & (dbg_emb_n >= 4'd8) & ~u_sched.layer & wr_en & (wraddr < 15'd512) & (xor_n < 4'd8);
-  // AV 输出写 Q 区（seq==Q_ATT=6，S_A_VW0/VW1，prow_q=QB+a_r*16+head*2）：前 8 字 = dims 0..63 -> 槽 112..127
-  wire av_wr  = ~u_sched.layer & (u_sched.seq == 5'd6) & wr_en & (wraddr >= 15'd512) & (wraddr < 15'd1024);
-  wire ev_av  = dbg_win & av_wr & (av_n < 4'd8);
-  // res_yb 读值（Q_R1 残差时 S_R2 状态的 ardata = H 区读出的 WO 输出）：第 8..15 字 = dims 64..127 -> 槽 80..95
-  wire ry_wr  = ~u_sched.layer & (u_sched.seq == 5'd8) & (u_sched.st == 5'd18);
-  wire ev_ry  = dbg_win & ry_wr & (ry_n >= 8'd8) & (ry_n < 8'd16);
+  // res_yb 读值（Q_R1 残差时 S_R3 状态的 ardata = H 区读出的 WO 输出；注意 S_R2 时 ardata 还是 X 的读值）
+  // 第 0..7 字 = dims 0..63 -> 槽 112..127；第 8..15 字 = dims 64..127 -> 槽 80..95
+  wire ry_wr  = ~u_sched.layer & (u_sched.seq == 5'd8) & (u_sched.st == 5'd19);
+  wire ev_ry  = dbg_win & ry_wr & (ry_n < 8'd16);
   // layer0 norm2 的 ksh / ss（seq==Q_N2=9）：第 1、2 次 norm 写各抓一槽（48 / 49）
   wire ev_k2  = dbg_win & ~u_sched.layer & (u_sched.seq == 5'd9) & u_sched.norm_wr_en & (k2_n < 4'd2);
 
@@ -630,18 +628,11 @@ module tess_axil_core #(
       dq_ps[dq_pn] = 7'd104 + {4'b0, xor_n};
       dq_pd[dq_pn] = wrdata[31:0];
       dq_pn        = dq_pn + 3'd1;
-    end else if (ev_av) begin
-      dq_ps[dq_pn] = 7'd112 + {3'b0, av_n, 1'b0};
-      dq_pd[dq_pn] = wrdata[31:0];
-      dq_pn        = dq_pn + 3'd1;
-      dq_ps[dq_pn] = 7'd113 + {3'b0, av_n, 1'b0};
-      dq_pd[dq_pn] = wrdata[63:32];
-      dq_pn        = dq_pn + 3'd1;
     end else if (ev_ry) begin
-      dq_ps[dq_pn] = 7'd80 + {2'b0, ry_n[2:0], 1'b0};
+      dq_ps[dq_pn] = (ry_n < 8'd8) ? (7'd112 + {3'b0, ry_n[2:0], 1'b0}) : (7'd80 + {3'b0, ry_n[2:0], 1'b0});
       dq_pd[dq_pn] = ardata[31:0];
       dq_pn        = dq_pn + 3'd1;
-      dq_ps[dq_pn] = 7'd81 + {2'b0, ry_n[2:0], 1'b0};
+      dq_ps[dq_pn] = (ry_n < 8'd8) ? (7'd113 + {3'b0, ry_n[2:0], 1'b0}) : (7'd81 + {3'b0, ry_n[2:0], 1'b0});
       dq_pd[dq_pn] = ardata[63:32];
       dq_pn        = dq_pn + 3'd1;
     end else if (ev_k2) begin
@@ -736,7 +727,6 @@ module tess_axil_core #(
       if (ev_xor) xor_n <= xor_n + 4'd1;
       if (ry_wr)  ry_n  <= ry_n  + 8'd1;
       if (ev_k2)  k2_n  <= k2_n  + 4'd1;
-      if (ev_av)  av_n  <= av_n  + 4'd1;
       if (ev_kv) begin
         kv_seq <= kv_seq + 4'd1;
         if (u_sched.layer) kv_l1_n <= kv_l1_n + 4'd1;
@@ -940,6 +930,7 @@ module tess_axil_core #(
   );
 
 endmodule
+
 
 
 
