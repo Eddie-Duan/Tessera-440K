@@ -20,10 +20,15 @@ function automatic logic signed [31:0] f_rsh(input logic signed [31:0] x, input 
   else        f_rsh = (x + (32'sd1 <<< (s-1))) >>> s;
 endfunction
 
+// 饱和到 [-127,127]。位级实现（不依赖有符号比较/负常量）：在板上实测发现原
+// 有符号比较写法在综合后对负向溢出失效（回绕成低 8 位），正向饱和正常。
+// 语义等价：x[31:7] 全 0 或全 1 ⇒ x ∈ [-128,127]；-128 再钳到 -127；否则按符号给 ±127。
 function automatic logic signed [7:0] f_sat8(input logic signed [31:0] x);
-  if (x > 32'sd127)       f_sat8 = 8'sd127;
-  else if (x < -32'sd127) f_sat8 = -8'sd127;
-  else                    f_sat8 = x[7:0];
+  logic [7:0] o;
+  if (x[31:7] == 25'd0 || x[31:7] == 25'h1FFFFFF) o = x[7:0];
+  else                                             o = x[31] ? 8'h81 : 8'h7F;
+  if (o == 8'h80) o = 8'h81;
+  f_sat8 = o;
 endfunction
 
 function automatic logic signed [31:0] f_requant(input logic signed [31:0] x, input int s);
@@ -171,4 +176,5 @@ function automatic logic [63:0] f_rope8(input logic [63:0] x,
   return o;
 endfunction
 `endif
+
 
