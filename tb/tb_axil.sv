@@ -573,8 +573,8 @@ module tb_axil;
     // 槽 48 = layer0 norm2 的 ksh；槽 49 = ss（走 0x100 第一窗口）
     axw(32'h108, 16);
     axr(32'h108, v);
-    $display("[TB] DBG copy64 slot80=0x%08h", v);
-    chk("DBG copy64 slot80 (Q_CP2 dims64..127) 已抓到", (^v !== 1'bx));
+    $display("[TB] DBG ry slot80=0x%08h", v);
+    chk("DBG ry slot80 (res_yb dims64..127) 已抓到", (^v !== 1'bx));
     axw(32'h100, 48);
     axr(32'h100, v);
     $display("[TB] DBG ksh2 slot48=0x%08h (ksh=%0d)", v, v[4:0]);
@@ -598,4 +598,5 @@ module tb_axil;
     $fatal;
   end
 endmodule
+
 
