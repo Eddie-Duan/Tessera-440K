@@ -1,0 +1,64 @@
+attempting to launch hw_server
+
+****** Xilinx hw_server v2020.2
+  **** Build date : Nov 18 2020 at 10:01:48
+    ** Copyright 1986-2020 Xilinx, Inc. All Rights Reserved.
+
+INFO: hw_server application started
+INFO: Use Ctrl-C to exit hw_server application
+
+
+
+****** Xilinx hw_server v2020.2
+
+  **** Build date : Nov 18 2020 at 10:01:48
+
+    ** Copyright 1986-2020 Xilinx, Inc. All Rights Reserved.
+
+
+
+INFO: hw_server application started
+
+INFO: Use Ctrl-C to exit hw_server application
+
+
+
+
+INFO: To connect to this hw_server instance use url: TCP:127.0.0.1:3121
+
+
+
+DBG104=0000800f
+BOARDT2 slot=96 rec=b16bf8e8
+BOARDT2 slot=97 rec=896324fc
+BOARDT2 slot=98 rec=4b7f2420
+BOARDT2 slot=99 rec=248173cc
+BOARDT2 slot=100 rec=cc407f99
+BOARDT2 slot=101 rec=6353735b
+BOARDT2 slot=102 rec=ad7fb518
+BOARDT2 slot=103 rec=917f3481
+BOARDT2 slot=104 rec=07f438fd
+BOARDT2 slot=105 rec=09fa0303
+BOARDT2 slot=106 rec=07fc0107
+BOARDT2 slot=107 rec=fe06fcf6
+BOARDT2 slot=108 rec=f902020b
+BOARDT2 slot=109 rec=02f7fb08
+BOARDT2 slot=110 rec=f80afcde
+BOARDT2 slot=111 rec=f906f5fe
+BOARDT2 slot=112 rec=00000000
+BOARDT2 slot=113 rec=00000000
+BOARDT2 slot=114 rec=00000000
+BOARDT2 slot=115 rec=00000000
+BOARDT2 slot=116 rec=00000000
+BOARDT2 slot=117 rec=00000000
+BOARDT2 slot=118 rec=00000000
+BOARDT2 slot=119 rec=00000000
+BOARDT2 slot=120 rec=00000000
+BOARDT2 slot=121 rec=00000000
+BOARDT2 slot=122 rec=00000000
+BOARDT2 slot=123 rec=00000000
+BOARDT2 slot=124 rec=00000000
+BOARDT2 slot=125 rec=00000000
+BOARDT2 slot=126 rec=00000000
+BOARDT2 slot=127 rec=00000000
+BOARD_T2_DONE
