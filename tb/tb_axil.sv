@@ -448,7 +448,7 @@ module tb_axil;
     chk("DBG tap2 slot96 == L1 norm1 输出首字", (v !== 32'hxxxxxxxx));
     axw(32'h108, 48);
     axr(32'h108, v);
-    chk("DBG tap2 slot112 (L0 norm2 输出) 已抓到", (^v !== 1'bx));
+    chk("DBG tap2 slot112 (Q_CP2 拷贝低32位) 已抓到", (^v !== 1'bx));
     // 读缓冲不影响抓取：多次读之后条数/状态逐位不变
     axr(32'h104, d1);
     chk("DBG: reading 0x100/0x104 does not disturb capture", (d1 === d0));
@@ -570,6 +570,16 @@ module tb_axil;
     axr(32'h008, v);
     chk("after soft_reset: prompt pointer = 0", (v[4:0] == 5'd0));
 
+    // 槽 48 = layer0 norm2 的 ksh；槽 49 = ss（走 0x100 第一窗口）
+    axw(32'h100, 48);
+    axr(32'h100, v);
+    $display("[TB] DBG ksh2 slot48=0x%08h (ksh=%0d)", v, v[4:0]);
+    chk("DBG ksh2 slot48: {27'd0, ksh[4:0]}", (v[31:5] === 27'd0) && (v[4:0] <= 5'd31));
+    axw(32'h100, 49);
+    axr(32'h100, v);
+    $display("[TB] DBG ss2 slot49=0x%08h", v);
+    chk("DBG ss2 slot49: 非 0", (v != 32'd0));
+
     // ---- 结论
     $display("[TB] %0d/%0d checks passed", npass, ntest);
     if (npass == ntest) $display("[PASS] %0d/%0d", npass, ntest);
@@ -585,7 +595,3 @@ module tb_axil;
   end
 
 endmodule
-
-
-
-
