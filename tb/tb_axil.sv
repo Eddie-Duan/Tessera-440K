@@ -448,7 +448,7 @@ module tb_axil;
     chk("DBG tap2 slot96 == L1 norm1 输出首字", (v !== 32'hxxxxxxxx));
     axw(32'h108, 48);
     axr(32'h108, v);
-    chk("DBG tap2 slot112: {8'd0, acc[15:0], shn_r}（允许 X，板上验证）", (^v === 1'bx) || (v[31:24] === 8'd0));
+    chk("DBG tap2 slot112 (L0 norm2 输出) 已抓到", (^v !== 1'bx));
     // 读缓冲不影响抓取：多次读之后条数/状态逐位不变
     axr(32'h104, d1);
     chk("DBG: reading 0x100/0x104 does not disturb capture", (d1 === d0));
@@ -585,5 +585,7 @@ module tb_axil;
   end
 
 endmodule
+
+
 
 
