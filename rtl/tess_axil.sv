@@ -534,7 +534,8 @@ module tess_axil_core #(
   logic [3:0]  dbg_tk_n;       // 0..8
   // KV 写口 tap：本层 K 区行首字，layer0 前 8 笔 -> 槽 64..71，layer1 -> 槽 72..79
   logic [3:0]  kv_seq, kv_l0_n, kv_l1_n;
-  logic [3:0]  xn1_n, xor_n, cp2_n, k2_n;     // 96/104/112/48 槽组的游标
+  logic [7:0]  cp2_n;                          // Q_CP2 拷贝写字计数 0..127
+  logic [3:0]  xn1_n, xor_n, k2_n, r1_n;       // 96/104/48/112 槽组的游标
 
   logic [15:0] dbg_waddr_d;    // wmem 读地址打一拍：wdata_r 比 waddr 晚一拍
   logic        dbg_rom_new_d;  // 上一拍检测到"权重 ROM 出现了新地址"
@@ -570,8 +571,11 @@ module tess_axil_core #(
   // ---- 第二批 tap（槽 96..127）：layer1 输入 / layer0 输出 / 两层 K gemm 的 shn+acc ----
   wire ev_xn1 = dbg_win & (dbg_emb_n >= 4'd8) & u_sched.layer & u_sched.norm_wr_en & (xn1_n < 4'd8);
   wire ev_xor = dbg_win & (dbg_emb_n >= 4'd8) & ~u_sched.layer & wr_en & (wraddr < 15'd512) & (xor_n < 4'd8);
-  // Q_CP2 拷贝写 QB（X->QB，seq==18）：前 8 字 = dims 0..63 -> 槽 112..127（每字低/高 32 位各一槽）
-  wire ev_cp2 = dbg_win & ~u_sched.layer & (u_sched.seq == 5'd18) & wr_en & (wraddr >= 15'd512) & (wraddr < 15'd1024) & (cp2_n < 4'd8);
+  // Q_CP2 拷贝写 QB 的第 8..15 字 = dims 64..127 -> 槽 80..95（每字低/高 32 位各一槽）
+  wire cp2_wr = ~u_sched.layer & (u_sched.seq == 5'd18) & wr_en & (wraddr >= 15'd512) & (wraddr < 15'd1024);
+  wire ev_cp2 = dbg_win & cp2_wr & (cp2_n >= 8'd8) & (cp2_n < 8'd16);
+  // R1 残差写 X（seq==Q_R1=8）：前 8 字 = dims 0..63 -> 槽 112..127
+  wire ev_r1  = dbg_win & ~u_sched.layer & (u_sched.seq == 5'd8) & wr_en & (wraddr < 15'd512) & (r1_n < 4'd8);
   // layer0 norm2 的 ksh / ss（seq==Q_N2=9）：第 1、2 次 norm 写各抓一槽（48 / 49）
   wire ev_k2  = dbg_win & ~u_sched.layer & (u_sched.seq == 5'd9) & u_sched.norm_wr_en & (k2_n < 4'd2);
 
@@ -626,10 +630,17 @@ module tess_axil_core #(
       dq_pd[dq_pn] = wrdata[31:0];
       dq_pn        = dq_pn + 3'd1;
     end else if (ev_cp2) begin
-      dq_ps[dq_pn] = 7'd112 + {3'b0, cp2_n, 1'b0};
+      dq_ps[dq_pn] = 7'd80 + {2'b0, cp2_n[2:0], 1'b0};
       dq_pd[dq_pn] = wrdata[31:0];
       dq_pn        = dq_pn + 3'd1;
-      dq_ps[dq_pn] = 7'd113 + {3'b0, cp2_n, 1'b0};
+      dq_ps[dq_pn] = 7'd81 + {2'b0, cp2_n[2:0], 1'b0};
+      dq_pd[dq_pn] = wrdata[63:32];
+      dq_pn        = dq_pn + 3'd1;
+    end else if (ev_r1) begin
+      dq_ps[dq_pn] = 7'd112 + {3'b0, r1_n, 1'b0};
+      dq_pd[dq_pn] = wrdata[31:0];
+      dq_pn        = dq_pn + 3'd1;
+      dq_ps[dq_pn] = 7'd113 + {3'b0, r1_n, 1'b0};
       dq_pd[dq_pn] = wrdata[63:32];
       dq_pn        = dq_pn + 3'd1;
     end else if (ev_k2) begin
@@ -690,8 +701,9 @@ module tess_axil_core #(
       kv_seq          <= 4'd0;
       xn1_n           <= 4'd0;
       xor_n           <= 4'd0;
-      cp2_n           <= 4'd0;
+      cp2_n           <= 8'd0;
       k2_n            <= 4'd0;
+      r1_n            <= 4'd0;
       kv_l0_n         <= 4'd0;
       kv_l1_n         <= 4'd0;
     end else if (start_fire) begin
@@ -707,8 +719,9 @@ module tess_axil_core #(
       kv_seq          <= 4'd0;
       xn1_n           <= 4'd0;
       xor_n           <= 4'd0;
-      cp2_n           <= 4'd0;
+      cp2_n           <= 8'd0;
       k2_n            <= 4'd0;
+      r1_n            <= 4'd0;
       kv_l0_n         <= 4'd0;
       kv_l1_n         <= 4'd0;
     end else begin
@@ -718,8 +731,9 @@ module tess_axil_core #(
       if (ev_tk)  dbg_tk_n  <= dbg_tk_n  + 4'd1;
       if (ev_xn1) xn1_n <= xn1_n + 4'd1;
       if (ev_xor) xor_n <= xor_n + 4'd1;
-      if (ev_cp2) cp2_n <= cp2_n + 4'd1;
+      if (cp2_wr) cp2_n <= cp2_n + 8'd1;
       if (ev_k2)  k2_n  <= k2_n  + 4'd1;
+      if (ev_r1)  r1_n  <= r1_n  + 4'd1;
       if (ev_kv) begin
         kv_seq <= kv_seq + 4'd1;
         if (u_sched.layer) kv_l1_n <= kv_l1_n + 4'd1;
@@ -923,6 +937,10 @@ module tess_axil_core #(
   );
 
 endmodule
+
+
+
+
 
 
 
