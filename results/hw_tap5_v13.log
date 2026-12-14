@@ -1,0 +1,66 @@
+attempting to launch hw_server
+
+****** Xilinx hw_server v2020.2
+  **** Build date : Nov 18 2020 at 10:01:48
+    ** Copyright 1986-2020 Xilinx, Inc. All Rights Reserved.
+
+INFO: hw_server application started
+INFO: Use Ctrl-C to exit hw_server application
+
+
+
+****** Xilinx hw_server v2020.2
+
+  **** Build date : Nov 18 2020 at 10:01:48
+
+    ** Copyright 1986-2020 Xilinx, Inc. All Rights Reserved.
+
+
+
+INFO: hw_server application started
+
+INFO: Use Ctrl-C to exit hw_server application
+
+
+
+
+INFO: To connect to this hw_server instance use url: TCP:127.0.0.1:3121
+
+
+
+DBG104=0000800f
+BOARDCP slot=80 rec=05ede12f
+BOARDCP slot=81 rec=19eb1cec
+BOARDCP slot=82 rec=2216121b
+BOARDCP slot=83 rec=05031fef
+BOARDCP slot=84 rec=15251afc
+BOARDCP slot=85 rec=010cfff5
+BOARDCP slot=86 rec=0a26e3e6
+BOARDCP slot=87 rec=230a07ef
+BOARDCP slot=88 rec=0d2bf919
+BOARDCP slot=89 rec=d723c7f5
+BOARDCP slot=90 rec=0cedf6e3
+BOARDCP slot=91 rec=031bf71b
+BOARDCP slot=92 rec=e8fbec11
+BOARDCP slot=93 rec=fd0c0ce3
+BOARDCP slot=94 rec=f624e7de
+BOARDCP slot=95 rec=162516f6
+BOARDR1 slot=112 rec=e819f4f6
+BOARDR1 slot=113 rec=24e0e3f6
+BOARDR1 slot=114 rec=f51a02fd
+BOARDR1 slot=115 rec=3ad6ed24
+BOARDR1 slot=116 rec=0f1e08f9
+BOARDR1 slot=117 rec=262426ec
+BOARDR1 slot=118 rec=0adf1cf5
+BOARDR1 slot=119 rec=d120f4f7
+BOARDR1 slot=120 rec=110d1fe7
+BOARDR1 slot=121 rec=07e023f7
+BOARDR1 slot=122 rec=1a0f1c21
+BOARDR1 slot=123 rec=2f221422
+BOARDR1 slot=124 rec=f31ceb0e
+BOARDR1 slot=125 rec=2bfb0206
+BOARDR1 slot=126 rec=e71d0bdb
+BOARDR1 slot=127 rec=20f5cc08
+BOARDK slot=48 rec=00000005
+BOARDK slot=49 rec=00013e52
+BOARD_V13_DONE
