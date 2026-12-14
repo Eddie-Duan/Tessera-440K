@@ -815,3 +815,35 @@ v15 把 tap 改到 `st==S_R3=19`（`ardata` = res_yb ✓）。
 抓 **WO gemm 的输入读值**（`g_abase` 读 Q 区的 128 维，或至少 dims 0..63 与 64..127 各 8 字）与仿真比：
 - WO 输入已有错 ⇒ 问题在 AV 输出/Q 区写入（S_A_VW 或 attention 的 AV 段）；
 - WO 输入正确、res_yb 错 ⇒ 问题在 **WO gemm 本身**（权重行/表行/地址）。
+
+---
+
+# 追加（2026-12-14 23:20）：代码核对 + AV 全 128 维 tap（未触发，未出 v16）
+
+## 代码核对（按你要求的三条）
+
+1. **`gemm_row.sv` line 193**：`wrbyte <= f_sat8(f_rsh(acc * $signed({1'b0, mul_r}), 7 + int'(shn_r)));`
+   —— 有 `f_sat8` ✓，`f_rsh` 是 `(x + (1<<(s-1))) >>> s`（算术右移）✓；`acc` 是 `logic signed [31:0]`（line 78），
+   `mul_r` 8 位无符号（≤127），乘积 ≤ 128×8×8×127 ≈ 1.0e6，**32 位够** ✓。
+2. `f_addres`（sched.sv:229-236）：`f_sat8(int'($signed(x)) + f_rsh(int'($signed(y)), sh))` —— 也有 `f_sat8` ✓。
+3. `f_rsh`/`f_sat8`（tess_pkg.svh:18-27）：`f_rsh` 用 `>>>` 且带半加（round-half-up）✓；`f_sat8` 钳位 ±127 ✓。
+**结论：没找到"未饱和直接截断 8 位"的路径**。8 位回绕假说不成立（至少不在 gemm_row/f_addres/f_rsh/f_sat8 里）。
+
+## AV 全 128 维 tap（v16 未出）
+
+计划：槽 112..127 = AV 输出 dims 0..63、槽 80..95 = dims 64..127（token0，写 Q 区 512..527）。
+实现后 **tap 不触发**（tb 两项检查失败：slot112、slot80 为 X；count=71 不变）。
+
+调试发现（tb 内 monitor）：
+- 写过条件全满足：`seq==6`、`wr_en=1`、`wraddr=512..527`、`layer=0`、`av_n=0`、`dbg_win=1`；
+- 但同一拍读 `ev_av` 却是 **0** —— 即 `ev_av = dbg_win & av_wr & (av_n<16)` 里的 `av_wr`（wire）被判 0，
+  尽管它的每一项单独看都是 1。**未定位**（怀疑综合/仿真器对这条组合 wire 的求值或信号名解析问题）。
+⇒ 按约束未出 v16；`rtl/tess_axil.sv`/`tb/tb_axil.sv` 当前是**未通过状态**（sim 2 项失败），**需要回滚到 v15（`git checkout` 禁止，用 `git show HEAD:...` 还原或直接提交修正）**。
+
+## 本轮已确认的结论（来自 v15 数据）
+
+- **v14 的"res_yb"实为 X_old**（`S_R2` 时 ardata 仍是 X 读值）⇒ **X_old dims 64..127 一致** ✓；
+- **真正的 res_yb（`S_R3`）已与仿真不同**：dims 0..3, 5..7, 19, 40, 55（0..63）与 69, 74, 83, 91, 96, 108, 110, 127（64..127）；
+- 仿真侧 `res = sat8(X_old + rsh(res_yb,2))` 在 dims 64..127 **命中 56/64**，不命的 8 维恰好是残差差异维；
+- 仿真 res_yb 在 19/40/55 = −127（饱和），板上 +68/+118/+109 ⇒ **符号翻转**。
+⇒ 问题在 **AV 输出 → WO 投影 → res_yb** 之间；AV 输出完整 128 维尚未测到（本轮 tap 未触发）。
