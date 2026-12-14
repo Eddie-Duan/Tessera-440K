@@ -1,0 +1,48 @@
+attempting to launch hw_server
+
+****** Xilinx hw_server v2020.2
+  **** Build date : Nov 18 2020 at 10:01:48
+    ** Copyright 1986-2020 Xilinx, Inc. All Rights Reserved.
+
+INFO: hw_server application started
+INFO: Use Ctrl-C to exit hw_server application
+
+
+
+****** Xilinx hw_server v2020.2
+
+  **** Build date : Nov 18 2020 at 10:01:48
+
+    ** Copyright 1986-2020 Xilinx, Inc. All Rights Reserved.
+
+
+
+INFO: hw_server application started
+
+INFO: Use Ctrl-C to exit hw_server application
+
+
+
+
+INFO: To connect to this hw_server instance use url: TCP:127.0.0.1:3121
+
+
+
+DBG104=0000800f
+BOARDT3 slot=112 rec=a163d0d8
+BOARDT3 slot=113 rec=d46708f4
+BOARDT3 slot=114 rec=3c7720e4
+BOARDT3 slot=115 rec=28816fd4
+BOARDT3 slot=116 rec=43347b9d
+BOARDT3 slot=117 rec=673c6f7f
+BOARDT3 slot=118 rec=cc6fad38
+BOARDT3 slot=119 rec=9d732c81
+BOARDT3 slot=120 rec=ec1bfefa
+BOARDT3 slot=121 rec=e21909ff
+BOARDT3 slot=122 rec=13210908
+BOARDT3 slot=123 rec=09db1df3
+BOARDT3 slot=124 rec=f31020e6
+BOARDT3 slot=125 rec=19151d17
+BOARDT3 slot=126 rec=eb23ed06
+BOARDT3 slot=127 rec=e4280ddb
+BOARD_T3_DONE
