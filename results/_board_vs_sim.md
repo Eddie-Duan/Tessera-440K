@@ -847,3 +847,41 @@ v15 把 tap 改到 `st==S_R3=19`（`ardata` = res_yb ✓）。
 - 仿真侧 `res = sat8(X_old + rsh(res_yb,2))` 在 dims 64..127 **命中 56/64**，不命的 8 维恰好是残差差异维；
 - 仿真 res_yb 在 19/40/55 = −127（饱和），板上 +68/+118/+109 ⇒ **符号翻转**。
 ⇒ 问题在 **AV 输出 → WO 投影 → res_yb** 之间；AV 输出完整 128 维尚未测到（本轮 tap 未触发）。
+
+---
+
+# 追加（2026-12-14 23:45）：采样时机判定 + `ev_av` 怪象（未出 v16）
+
+## 1. 采样时机判定：**不是采样偏一拍**（三条证据）
+
+1. **等式自洽**：用仿真侧同一轮的 `X_old`（v14）、`res_yb`（v15，S_R3 抓）、R1 残差（v13）核对
+   `res == sat8(X_old + rsh(res_yb,2))`：dims 64..127 **命中 56/64**；不命的 8 维恰是残差差异维。
+   若 res_yb 采样整体偏一拍/一字，这个等式不可能命中 56/64。
+2. **被采样的信号都是寄存器输出**：
+   - `res_yb` 采样的是 `ardata`（= `ardata_r`，寄存的 amem 读数据，整拍稳定）；
+   - `X_old`(v14) 同样采 `ardata`；`AV` 采的是 `wrdata` = `c_wrdata`（`S_A_VW0/VW1` 里寄存）✓；
+   - `ev_*` 的 `wr_en` 也是 sched 寄存输出（`c_wr_en`）✓。**整拍稳定，不存在组合竞争**。
+3. **gemm 写口相位**：`gemm_row` 的 `wrbyte`（S_WR 寄存）与 `wr_en`（S_WR 寄存）**同拍更新** ✓；
+   `wrdata = {8{gemm_wrbyte}}` 同拍 ✓（之前 v7 的 `wraddr/wrdata` KV 采样差拍是因为采的是**组合** `wraddr`，
+   这两轮采的 `ardata`/`wrdata` 都是寄存输出）。
+
+⇒ **上一轮"res_yb 板上已错"的结论保留**（不是采样假象）；`rsh(·,2)` 的饱和/移位核对也一致。
+
+## 2. `ev_av` 怪象（本轮新发现，未解）
+
+把 `ev_av` 改成**直接展开表达式**（不走中间 wire）后，tb 内 monitor 仍显示：
+```
+win=1 layer=0 seq=6 wren=1 wraddr=512 avn=0  但 ev_av=0
+```
+—— 六个项全为 1，`ev_av` 却读 0；改走直接表达式也复现。**xsim 求值/信号解析疑似有问题**（或文件里某处隐藏遮蔽），本轮未定位。
+**下一轮绕过办法**（与文件里 `ev_rom` 的模式一致）：把条件**寄存一拍**再进队列：
+```
+logic av_pend; logic [63:0] av_pd;
+always_ff @(posedge clk) begin av_pend <= <展开条件>; av_pd <= wrdata; end
+// 然后 ev_av 用 av_pend，数据用 av_pd（av_n 在 av_pend 时自增）
+```
+
+## 3. 状态
+
+- 未出 v16；`rtl/tess_axil.sv`、`tb/tb_axil.sv` 已还原到 HEAD（v15，83/83）。
+- 已确认：**AV 输出完整 128 维仍未测到**；`res_yb` 板上与仿真不同（dims 19/40/55 等）。
