@@ -42,3 +42,14 @@
 - 板上 dump：`results/hw_tap5_v13.log`（R1 残差+copy64）、`results/hw_tap7_v15.log`（res_yb）
 - 对照脚本：`%TEMP%\eq3.py`、`eq6.py`、`sat3.py`
 - 仿真：`%TEMP%\dbg48`（v15 tap + zzzzzzzz/prompt、NGEN=48）
+
+---
+
+## 成功（2026-12-15 00:20）
+
+v16（位级 f_sat8）修复成功：
+- `res_yb` 32 槽与仿真逐位一致；ss=87742 ✓
+- `zzzzzzzz` 48/48 = Python golden，首 token 101 ✓
+- `ROMEO:` 48/48 = Python golden ✓
+- `First:\n\n` = 32×48 ✓
+提交：`fd6d87c`（fix）+ 报告/日志提交；tag `board-v16-fixed`。bit：`prj/tessera_ps/tessera_ps_v16.bit`。

@@ -1,0 +1,66 @@
+attempting to launch hw_server
+
+****** Xilinx hw_server v2020.2
+  **** Build date : Nov 18 2020 at 10:01:48
+    ** Copyright 1986-2020 Xilinx, Inc. All Rights Reserved.
+
+INFO: hw_server application started
+INFO: Use Ctrl-C to exit hw_server application
+
+
+
+****** Xilinx hw_server v2020.2
+
+  **** Build date : Nov 18 2020 at 10:01:48
+
+    ** Copyright 1986-2020 Xilinx, Inc. All Rights Reserved.
+
+
+
+INFO: hw_server application started
+
+INFO: Use Ctrl-C to exit hw_server application
+
+
+
+
+INFO: To connect to this hw_server instance use url: TCP:127.0.0.1:3121
+
+
+
+DBG104=0000800f
+BOARDRY3 slot=112 rec=ea1681b8
+BOARDRY3 slot=113 rec=adb11fc4
+BOARDRY3 slot=114 rec=e243fbfb
+BOARDRY3 slot=115 rec=7488ce7f
+BOARDRY3 slot=116 rec=816828cf
+BOARDRY3 slot=117 rec=7f7f7f8f
+BOARDRY3 slot=118 rec=16827fff
+BOARDRY3 slot=119 rec=b37fc6d8
+BOARDRY3 slot=120 rec=29649ba6
+BOARDRY3 slot=121 rec=74867fdd
+BOARDRY3 slot=122 rec=44526581
+BOARDRY3 slot=123 rec=7f684144
+BOARDRY3 slot=124 rec=af7fa91b
+BOARDRY3 slot=125 rec=81d2ff4b
+BOARDRY3 slot=126 rec=a25c3c93
+BOARDRY3 slot=127 rec=7329960d
+BOARDRY3 slot=80 rec=3a838b5f
+BOARDRY3 slot=81 rec=36f881eb
+BOARDRY3 slot=82 rec=7f815b4b
+BOARDRY3 slot=83 rec=f0f55bcd
+BOARDRY3 slot=84 rec=816a7779
+BOARDRY3 slot=85 rec=8759cb8e
+BOARDRY3 slot=86 rec=817fb89f
+BOARDRY3 slot=87 rec=7ffd03a4
+BOARDRY3 slot=88 rec=3f7fb481
+BOARDRY3 slot=89 rec=877f9bc6
+BOARDRY3 slot=90 rec=52d8c785
+BOARDRY3 slot=91 rec=9481d881
+BOARDRY3 slot=92 rec=ae08b946
+BOARDRY3 slot=93 rec=373e218f
+BOARDRY3 slot=94 rec=4c7e9795
+BOARDRY3 slot=95 rec=817f53c7
+BOARDK slot=48 rec=00000005
+BOARDK slot=49 rec=000156be
+BOARD_V16_DONE

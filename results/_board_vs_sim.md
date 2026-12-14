@@ -885,3 +885,49 @@ always_ff @(posedge clk) begin av_pend <= <展开条件>; av_pd <= wrdata; end
 
 - 未出 v16；`rtl/tess_axil.sv`、`tb/tb_axil.sv` 已还原到 HEAD（v15，83/83）。
 - 已确认：**AV 输出完整 128 维仍未测到**；`res_yb` 板上与仿真不同（dims 19/40/55 等）。
+
+---
+
+# 终章（2026-12-15 00:20）：根因 + 修复 + 端到端验证（v16）
+
+## 根因
+
+**`f_sat8`（`rtl/tess_pkg.svh`）的负向饱和在综合后失效**：原写法
+```systemverilog
+if (x > 32'sd127)       f_sat8 = 8'sd127;
+else if (x < -32'sd127) f_sat8 = -8'sd127;
+else                    f_sat8 = x[7:0];
+```
+板上：正向溢出正常钳到 +127；**负向溢出不走钳位**，`wrbyte` 直接拿到 32 位结果的低 8 位（回绕）。
+
+## 证据链
+
+1. 逐级抓取（emb/norm1/QKV/AV/…）已排除输入侧；v15 抓到真正的 `res_yb`（S_R3 的 ardata）与仿真不同。
+2. 板上与仿真不同的输出维 = **恰好** 仿真 L0_WO 在 prefill token0 **负向饱和**的 11 维：
+   `19,40,55,69,74,83,91,96,108,110,127`（pre-sat = −188,−138,−147,−138,−134,−139,−190,−140,−131,−134,−146）。
+   板上值 = `pre+256` = 68,118,109,118,122,117,66,116,125,122,110 **逐字节吻合 11/11**。
+3. 仿真里正向饱和的 14 维（12,21,22,23,25,30,37,47,50,75,90,98,102,126）板上 = 127（= 饱和仿真）✓。
+4. 交叉验证：仿真里只把 WO 行表（`trow==192`）的 `wrbyte` 改成截 8 位重跑 → 其 `res_yb` 与板上 11 维逐字节一致，其它维与未改仿真一致 ✓。
+5. 最小模块综合对照：带/不带负钳位网表不同（186 vs 143 LUT）⇒ 综合器在最小样例没有吃钳位；问题只在大设计上下文出现（机理未深究，修法绕开）。
+
+## 修复（commit `fd6d87c`）
+
+`f_sat8` 改为位级饱和（不依赖有符号比较/负常量）：
+```systemverilog
+if (x[31:7] == 25'd0 || x[31:7] == 25'h1FFFFFF) o = x[7:0];
+else                                             o = x[31] ? 8'h81 : 8'h7F;
+if (o == 8'h80) o = 8'h81;
+```
+语义与原实现逐值等价；`sim.ps1` ALL PASS（83/83）。
+
+## v16 板上验证（`tessera_ps_v16.bit`；`hw_tap8_v16.log`、`hw_v16_tokens*.log`）
+
+| 项 | 板上 | 仿真/golden | 一致 |
+|---|---|---|---|
+| `res_yb` 槽 112..127 + 80..95（32 槽） | `ea1681b8 … 817f53c7` | 同 | **32/32** ✓ |
+| ksh / ss | 5 / 0x156be(87742) | 5 / 87742 | ✓ |
+| `zzzzzzzz` 48 tokens | 101 32 97 110 100 …（"e and the say the seemether the seemered the see"） | Python golden 同 | **48/48** ✓ |
+| `ROMEO:` 48 tokens | 32 73 32 115 104 101 …（" I she seemether the see the seemether the say t"） | Python golden 同 | **48/48** ✓ |
+| `First:\n\n` | 48×32 | golden 前 8 步 32×8 | ✓ |
+
+golden 文件：`results/vectors/golden_board_prompts.json`；token 抓取脚本：`results/_v16_tokens.tcl`、`_v16_tokens_romeo.tcl`。
