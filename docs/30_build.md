@@ -240,3 +240,4 @@ CONFIG.PCW_UART0_BAUD_RATE {115200}
 - 上板（BOOT MODE=JTAG，流程同 §10，脚本 `results/_v20_board_all.tcl`）：烧 v20 bit 后不走 ELF，直接 AXI 写 prompt / 读 FIFO：
   贪心 48×3 prompt 对 int8 golden、采样 T=1 两次 + T=2 与 `tb_sample` 对拍；拍数用 `results/_v20_cycles.tcl`（0x14 低 16 位 + 0x18 高 16 位）。
 - 回退：v16 权重 `tools/tessera/trained_v16.npz` + `results/mem_v16_backup/mem/` + `rtl/params.svh` 备份；v16/v18 bit 在 `prj/tessera_ps/`。
+- 串口/LCD 演示路径（v20 bit + 现有固件 ELF）：`xsdb.bat results\_program_v20.tcl`（= §10 流程，仅 bit 换 v20；固件在 COM11 起来后空回车 = 默认 prompt 采样输出，或 `ROMEO:` + 回车）。
