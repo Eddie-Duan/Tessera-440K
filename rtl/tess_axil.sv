@@ -202,8 +202,10 @@ module tess_axil_core #(
   end
 
   // ============================================================ 存储（与 tess_top 同构）
-  localparam int WW = 28736;      // wmem 字数
-  localparam int AW = 7680;       // amem 字数
+  // wmem 字数 = (emb 65,536 B + γ 512 B + int4 字节数/2) / 8；FFN=448 → 34,880 字
+  localparam int WW = (65536 + 512 + (WBYTES - 66048) / 2) / 8;
+  // amem 字数 = P 区起点 5120 + 2 × NPM × (FFN/8)；FFN=448 → 8,704
+  localparam int AW = 5120 + 64 * (FFN / 8);
 
   (* rom_style = "block" *) logic [63:0] wmem   [0:WW-1];
   logic [7:0] am_b0[0:AW-1], am_b1[0:AW-1], am_b2[0:AW-1], am_b3[0:AW-1];
@@ -934,7 +936,6 @@ module tess_axil_core #(
   );
 
 endmodule
-
 
 
 

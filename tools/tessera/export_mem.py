@@ -92,7 +92,7 @@ def main(weights=None, scales=None, luts=None, sh=None, tables=None):
 
     buf = pack(weights)
     n = write_mem(MEM / "w.mem", buf)
-    assert n == R.WMEM_BYTES == 229888, n
+    assert n == R.WMEM_BYTES, n
     for name, _, rows, cols in R.LAYOUT:
         write_mem(MEM / (name.replace(".", "_") + ".mem"), weights[name])
     write_mem(MEM / "rope_cos.mem", luts["cos"])
@@ -129,7 +129,16 @@ def main(weights=None, scales=None, luts=None, sh=None, tables=None):
     write_mem(MEM / "mul_all.mem", np.concatenate(mul_all))
     write_mem(MEM / "sh_all.mem", np.concatenate(sh_all))
 
+    notes = list(NOTES)
+    if R.F != 320:
+        tiers = (R.WMEM_WORDS + 32767) // 32768   # 每 32,768 字 = 64 个 RAMB36（64 位宽 × 512 深）
+        notes.append(
+            f"FFN 扩容实验（FFN={R.F}，默认 320）：参数 {R.TOTAL_PARAMS:,} 元素；"
+            f"w.mem {R.WMEM_BYTES:,} 字节 = {R.WMEM_WORDS:,} 字（{tiers} 个 32K 字档，"
+            f"约 {tiers * 64} 个 RAMB36 等效）；per-row 表 {R.TABLE_TOTAL} 行；"
+            f"L0/L1 的 gate/up 行数与 down 列数 = {R.F}。")
     params = {
+        "ffn": int(R.F),
         "total": int(R.EMB_PARAMS + R.I4_PARAMS + R.GAMMA_PARAMS),  # 393,728 元素
         "lines": int(buf.size),                        # 197,120：w.mem 行数（字节）
         "wmem_words": R.WMEM_WORDS,                    # 24,640：64 位字数
@@ -154,7 +163,7 @@ def main(weights=None, scales=None, luts=None, sh=None, tables=None):
             "rope_cos": {"file": "rope_cos.mem", "len": 1024, "q": "Q15", "shape": [128, 8]},
             "rope_sin": {"file": "rope_sin.mem", "len": 1024, "q": "Q15", "shape": [128, 8]},
         },
-        "notes": NOTES,
+        "notes": notes,
     }
     (MEM / "params.json").write_text(
         json.dumps(params, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")

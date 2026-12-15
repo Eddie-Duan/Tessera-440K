@@ -413,6 +413,14 @@ def pick_device(s: str) -> torch.device:
 
 
 def load_net(path: Path, dev: torch.device):
+    # 2026-12-15：FFN 宽度按 ckpt 形状推断（L0.gate [FFN,128]），同进程混合评 320/384/448
+    try:
+        with np.load(str(path)) as sd:
+            ffn = int(sd["L0.gate"].shape[0])
+        if ffn != R.F:
+            R.configure_ffn(ffn)
+    except Exception as exc:  # 旧 ckpt 无 L0.gate 时保持当前默认
+        log(f"[warn] 无法从 ckpt 推断 FFN，保持 FFN={R.F}: {exc}")
     net = TD.load_student(str(path), dev, hard=HARD)
     net.eval()
     return net

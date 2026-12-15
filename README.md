@@ -27,6 +27,7 @@ Zynq-7020 上的一个 44 万参数 Transformer 推理加速器：**用真实硬
 | **部署事故与回退** | 18:34 误把 `best_S3_30k` 写入生产 `trained*.npz`/`mem/`；18:41 复评结果出来后立即回退 v16（权重/`mem/`/`params.svh`/meta/golden 全部复原，`mem/` 与 `results/mem_v16_backup` 逐文件 sha 0 差异；**未建 v19 bit、未烧板**）；陷阱：`git checkout -- mem/` 会翻出 12-11 的 v7 旧 mem，只能用 `results/mem_v16_backup/` |
 | **BPE 词表实验（12/15 晚）** | V=512 BPE，同参数 student：bpb 2.79–2.88 vs 字节 3.56–3.67（Δbpb +0.74~+0.82，8/8 对照）；但需改 9-bit 传输外壳（PROMPT/FIFO/TOKEN/LCD）+ 固件编解码（估 1–1.5 人日）→ **值得集成、本轮未集成**；`tools/tessera/bpe/`、`results/bpe/report.md` |
 | **固件演示（12/15 晚）** | 删逐字节回显、日志纯 ASCII、`[tick]` 限开机 30 s、`[out]` 文本行、默认 prompt 32 B 散文、默认采样 T=1；修丢尾 token 竞态（48→47）→ 连续 4 次 48 token 逐位一致；新 ELF 已在板（`results/fw/report.md`） |
+| **FFN 容量实验（12/15 晚）** | FFN=448：同 8k 比 S0 高 +1.7~+2.0 pt，但 30k 与 v16 **判平**（old 略正、new 略负）；FFN=384 可装但 < v16；**FFN=448 超出位平面 ROM 的 32,768 字悬崖（BRAM 144.5/140，place_design DRC UTLZ-1，未出 bit）** → **不采用，生产保持 FFN=320 / v16**；RTL 已参数化（`TESS_FFN`）；完整账 `docs/90_experiment_report.md` §10 |
 
 **复现**：
 1. 仿真：`pwsh -File scripts/sim.ps1` → ALL PASS
@@ -132,4 +133,8 @@ D:\Xilinx\Vivado\2020.2\bin\vivado.bat -mode batch -source scripts\build.tcl
 3. **softmax 的 exp 只覆盖 d ≤ 32**（d = max − s），d 更大直接记 0；分数经过 `>>2` 后 90% 被 sat8 压缩。
    这是随机权重模型的产物，真实训练过的权重不会这样。
 4. **没有 PS**：不做 DMA/中断，输入靠 `mem/prompt.mem` 与 UART，输出靠 LCD 与 UART。
-5. **BRAM 占用**：权重 384 KB + 激活 144 KB + LUT 4 KB ≈ 87%，已接近 7020 上限；加 ILA 需减 TMAX。
+5. **BRAM 占用**：权重 ROM 229,888 B（int4 打包，28,736×64 bit）+ 激活 amem 61,440 B（7,680×64 bit）
+   → 85.5/140 块 BRAM（61%）；加 ILA 需减 TMAX（`docs/20_verify.md` §4）。
+6. **FFN 未扩容**：生产 FFN=320；`tess_pkg.FFN` 可配，但 FFN=448 会超出位平面 ROM 的 32,768 字
+   悬崖（BRAM 超限，装不下），FFN=384 精度低于 v16 → 未采用（`docs/90_experiment_report.md` §10）。
+   `w.mem` 字数 = (107,008 + 384·FFN)/8，上限 32,768 字 ⇔ FFN ≤ 404。

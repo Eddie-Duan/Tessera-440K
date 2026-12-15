@@ -215,3 +215,14 @@ GEMM 输出上，救不了起点精度；emb 占参数量的 16.6%，留 int8 �
    连跑多个 prompt 会串状态（v16 实测 `zzzzzzzz` 后再跑 `ROMEO:` 从第 14 个 token 起偏）。
    生成板级 golden 时每个 prompt 前先 `m.reset()`（`tools/tessera/gen_board_prompts.py` 已这样做）。
    `tb_model`/`tb_axil`/`run_all`/`gen_vectors` 均为单次 prefill 或预期的 prefill→decode 续接，不受影响。
+
+## 8. v19（FFN=448）构建尝试（12/15 20:00，未采用）
+
+- 综合（`results/exp/ffn448_synth/`）：**post-synth WNS +5.357 ns**；LUT 25,088
+  （15,900 logic + 9,188 mem；distributed RAM 9,126）；FF 5,512；DSP 36；
+  **BRAM 144.5/140（RAMB36E1 144 + RAMB18 1 = 103.21%）**。
+- 实现：`place_design` 报 **DRC UTLZ-1**（RAMB 超限）→ 未出 bit/xsa；
+  `impl_1/system_wrapper.bit` 被本次构建清掉（v18 存档 bit/xsa 完好）。
+- 根因：`w.mem` 34,880 字 > **32,768 字**（位平面 ROM 悬崖：每 bit 平面 64→128 块 RAMB36，
+  +64 块）；`w.mem 字数 = (107,008 + 384·FFN)/8`，32,768 字上限 ⇔ **FFN ≤ 404**。
+  生产保持 **FFN=320 / v16 / v18 bit**；背景与评测见 `docs/90_experiment_report.md` §10。

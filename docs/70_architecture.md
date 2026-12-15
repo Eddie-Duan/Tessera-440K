@@ -285,6 +285,10 @@ X'' = X' + rsh(Y, SH_ADD)
 | `SH_UP_L0/L1` | 8 / **9** |
 | `SH_DOWN_L0/L1` | 3 / **5** |
 
+> FFN 可配（`tess_pkg.FFN` / `TESS_FFN`；默认 320）。FFN=448 会超出 w.mem 32,768 字悬崖导致
+> BRAM 超限（place_design 失败），FFN=384 可装但精度低于 v16 → 生产固定 **320**；
+> 实验见 `docs/90_experiment_report.md` §10。
+
 **为什么是 SwiGLU 而不是 ReLU MLP：** SwiGLU 用两个投影（gate/up）换更好的质量，参数比同宽度的 4d ReLU MLP 少（这里是 2.5d 而不是 4d）。在 44 万参数的预算下，SwiGLU 的"每参数质量"更高。
 
 **为什么用 LUT 而不是多项式：** `SiLU(x) = x·sigmoid(x)` 需要指数和除法；256 项 8 位 LUT 一次查表就够，误差 < 1 LSB。

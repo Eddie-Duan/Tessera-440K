@@ -496,3 +496,85 @@ v16 继续生产；BPE 值得集成但须改 9-bit 传输外壳，本轮未动 R
 - 18:34–18:41 best 时代的仿真/板测产物（`_run_all_v19.out` 等）已在 v16 上重跑（18:45，ALL PASS）；
   leaderboard 的 v16 行是替换前 18:34:17–18:34:37 真实 v16 计算，无需重评（`results.json` 记
   `ckpt_sha16=c4a36f80…`）。
+
+## 10. FFN 容量实验（12/15 19:00–20:02）：8k 有效、30k 判平、FFN=448 超出 BRAM → 不采用
+
+### 10.1 问题与做法
+
+- 背景：v16 生产 FFN=320（`d=128, L=2`）；seq128 筛选与 30k 满跑（§9.2）证明配方已到平台，
+  唯一未动的容量杠杆是 FFN 中间维（`65_distill.md` §3.6）。
+- 探针 `tools/tessera/ffn_probe.py`（新增，未跟踪→已入库）：FFN 可配（`TESS_FFN` 环境变量 +
+  `ref_int.configure_ffn` / `patch_ffn` 重写 `LAYOUT/F/TOTAL_PARAMS` 等），同配方（seq64,
+  batch32, T=1.0 α=0.5, lr 3e-4, warmup 500, recal 每 250，`teacher.npz`）跑 8k 步
+  S0(320)/F384(384)/F448(448) + F448 30k 满跑。
+- RTL 同步参数化：`tess_pkg.FFN`、`sched`/`gemm_row`/`tess_top`/`tess_axil` 按 FFN 推导
+  wmem 字数/表行数/amem 偏移（tb 同步）；**FFN=320 时逐位与 v18 一致**（`sim.ps1` 10 tb ALL PASS）。
+- 权重 sha16：v16 `c4a36f80`、S0 `8da636c1`、F384_8k `98c85710`、F448_8k `3bc96ad4`、
+  F448_30k `80f3e936`。
+
+### 10.2 评测（eval_v2 部署口径，v16 锚定，bootstrap 1000×）
+
+| 配置 | FFN | 步数 | ckpt_sha16 | old64 | old128 | new64 | new128 |
+|---|---|---|---|---|---|---|---|
+| v16（生产） | 320 | 30k | c4a36f80 | 43.859 | 42.784 | 44.289 | 43.264 |
+| S0 | 320 | 8k | 8da636c1 | 42.473 | 41.345 | 42.430 | 41.330 |
+| F384_8k | 384 | 8k | 98c85710 | 43.134 | 42.265 | 43.088 | 42.317 |
+| F448_8k | 448 | 8k | 3bc96ad4 | **44.138** | **43.223** | 44.089 | 43.336 |
+| F448_30k | 448 | 30k | 80f3e936 | 44.323 | 43.010 | 44.156 | 42.901 |
+
+配对 Δacc（b−a，`results/eval_v2/leaderboard.md`，52 entries / 68 比较）：
+
+- F384_8k−S0：+0.661 / +0.919 / +0.657 / +0.988（P=1.000）
+- F448_8k−S0：+1.666 / +1.878 / +1.659 / +2.006（P=1.000）
+- F448_30k−S0：+1.851 / +1.665 / +1.726 / +1.571
+- F384_8k−v16：−0.725 / −0.519 / −1.202 / −0.946（CI 全 < 0，P=0.000）
+- F448_8k−v16：+0.279 [+0.053,+0.474] / +0.439 [+0.232,+0.630] / −0.200 [−0.269,−0.132] / +0.072 [+0.007,+0.141]
+- F448_30k−v16：+0.464 [+0.272,+0.657] / +0.226 [−0.001,+0.425] / −0.134 [−0.199,−0.063] / −0.363 [−0.430,−0.292]
+- F448_30k−F448_8k：+0.185 [−0.017,+0.395] / −0.213 [−0.419,−0.005] / +0.067 [+0.001,+0.126] / −0.435 [−0.507,−0.371]
+
+判读：宽度只**加速收敛**（同 8k，448 比 320 高 +1.7~+2.0 pt）但**不改上限**：448 跑满 30k 与
+v16 判平（old 略正、new 略负）；且 F448_30k 不及 F448_8k（new128 −0.435）说明 30k 配方
+（seq128+corpus_v2 / teacher）本身到平台；FFN=384 能装但显著低于 v16。→ **FFN 扩容不作为生产方案。**
+
+### 10.3 评测口径修复（本轮踩到两个坑）
+
+1. **30k ckpt "看起来崩了"**：探针进程内 eval 得 40.57% vs 训练日志 8-batch val 44.13%。
+   根因：`run_distill` 只在训练中 `recalibrate`，末段 `net.load_state_dict(best_w)` 后未重校准
+   （`best_w` 只含 fp32 参数，不含 `sh/mul/shq` 校准表），`save_student` 前的最终 val 用的是
+   旧校准表 → 报 40.51%。`results/exp/diag30k.py` 证 ckpt 本身正常（hard=True 首 8 批 43.95%，
+   全 24 批 44.19%；hard=False 44.11；F448_8k 对照 44.01/44.03）。
+   **修**：`train_distill.py` restore best 后 `recalibrate(net)`；`ffn_probe.py` eval 前
+   `load_student(hard=True)` 强制重校准。
+2. **标签撞车**：eval_v2 的 `--ckpt label=path` label 不能含 `/`、`--cmp` 要传真实路径；
+   把 `trained_distill.npz` 临时换成 F448_8k 后，`trained_distill` 键的 entries 与
+   `σ_uni`（v16=34721.4）都被改算（曾出现 36510.3）；`load_net` 还需按 ckpt 形状推断 FFN
+   （`ref_int.configure_ffn`），否则 320 ckpt 在默认 448 下 `load_student` 尺寸错。
+   **修**：`eval_v2.py` 自动推断 FFN；`results.json` 还原 HEAD 后重跑干净配对。
+
+### 10.4 v19（FFN=448）综合/实现：**BRAM 装不下**
+
+- 综合（`results/exp/ffn448_synth/`）：**post-synth WNS +5.357 ns**；LUT 25,088
+  （15,900 logic + 9,188 mem；distributed RAM 9,126）；FF 5,512；DSP 36；
+  **BRAM 144.5/140（RAMB36E1 144 + RAMB18 1 = 103.21%）**。
+- 实现：`place_design` 报 **DRC UTLZ-1**（RAMB 超限）→ `impl_1 progress: 40% status: place_design ERROR`，
+  **未产生 v19 bit/xsa**（`impl_1/system_wrapper.bit` 被本次构建清掉；v18 存档 bit/xsa 完好）。
+- 根因：`w.mem` 34,880 字 > **32,768 字**（位平面 ROM 悬崖：>32K 字后每 bit 平面 2 块 RAMB36，
+  64→128 块，+64）。`w.mem 字数 = (107,008 + 384·FFN)/8` → 上限 32,768 字 ⇔ **FFN ≤ 404**；
+  FFN=384 → 31,808 字（可装，但精度 < v16）、FFN=448 → 34,880 字（越界）。
+  即 **FFN 扩容在当前"位平面 ROM"组织下无法上板**；要上 448 必须先改 ROM 存储结构
+  （如 2-bit/4-bit 宽 ROM）。
+
+### 10.5 决策与更正
+
+- **生产保持 v16 权重（`c4a36f80`）+ v18 bit（`prj/tessera_ps/tessera_ps_v18.bit`）+ FFN=320**；
+  RTL FFN 参数化保留（默认 320；`TESS_FFN=384` 可切换；448 需先解决 ROM 组织）。
+- **更正**：19:30 进度汇报里"F448 8k 有 3 格反超 v16（+0.55~+1.76）"把 S0 的差值串到了 v16 行；
+  按配对结果 F448_8k 与 v16 **判平**（+0.279/+0.439/−0.200/+0.072），F448_30k 亦判平；
+  "显著为正"的对象是同 8k 配方内的 S0 基线。
+
+### 10.6 证据文件
+
+- 探针：`results/exp/ffn_probe.log|.json`（8k）、`ffn_probe30k.log|.json`（30k）、`diag30k.py|.log|.json`
+- 评测：`results/exp/eval_ffn_paired.log`、`results/eval_v2/{results.json,leaderboard.md,last_run.log}`
+- 构建：`results/exp/ffn448_synth/{utilization.rpt,timing_synth.rpt,bd_vivado_v19.log}`、
+  `results/exp/deploy_F448_8k_{run_all,sim}.log`、`results/exp/deploy_v16_restore_sim.log`

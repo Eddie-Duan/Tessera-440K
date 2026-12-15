@@ -22,7 +22,7 @@
 `include "tess_pkg.svh"
 module gemm_row #(
   parameter int KMAXW = 64,           // 行缓冲字数上限（每字 16 个 int4 权重）
-  parameter int TROWS = 2688,         // per-channel 表行数（MUL/SH 各 TROWS 字节）
+  parameter int TROWS = 1408 + 4*FFN, // per-channel 表行数（MUL/SH 各 TROWS 字节；FFN=320 → 2,688，FFN=448 → 3,200）
   parameter int NOTAB = 0             // 1 = 不读 mem/hex/*.mem（单元 tb 自己灌表）
 )(
   input  logic         clk,

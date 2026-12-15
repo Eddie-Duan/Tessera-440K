@@ -52,7 +52,8 @@ def _fmt(r):
 def check_params():
     """1. 参数量"""
     n = sum(r * c for _, _, r, c in R.LAYOUT)
-    return (n == R.TOTAL_PARAMS == 393728), f"参数量 = {n:,}（CONTRACT 393,728）"
+    ok = (n == R.TOTAL_PARAMS) and (R.F != 320 or n == 393728)
+    return ok, f"参数量 = {n:,}（CONTRACT 393,728；FFN={R.F} 部署口径 {R.TOTAL_PARAMS:,}）"
 
 
 def check_bfp():
@@ -196,7 +197,7 @@ def main():
     lines = [
         "Tessera-440K · Python 整数参考模型自检",
         f"生成时间 {time.strftime('%Y-%m-%d %H:%M:%S')}",
-        "CONTRACT: V=512 D=128 L=2 H=8 HD=16 KVH=2 F=320 TMAX=128；参数量 393,728",
+        f"CONTRACT: V=512 D=128 L=2 H=8 HD=16 KVH=2 F={R.F} TMAX=128；参数量 {R.TOTAL_PARAMS:,}",
         "",
         f"SH 标定（{q['iters']} 趟前向，标定 prompt={quantize.CALIB_PROMPT!r}）：",
         "  " + " ".join(f"{k}={v}" for k, v in q["sh"].items()),
@@ -219,8 +220,11 @@ def main():
         "  原因：Pow2-RMSNorm 的 k=max(0,bitlen(ss)-7) 等效于除以 r²，输出幅度 ≈ γ/r；"
         "残差 r 越大，后一层 norm 输出越少 bit，1 LSB 的相对误差就越大。",
         "备注 3（其它 CONTRACT 歧义与取舍）：",
-        "  * L1 权重块起始 0x36000 与 L0.down（…+0x38000）重叠且总数只有 385,536，"
-        "已按紧密打包改为 0x38000，终点 0x60200 = 393,728；",
+        ("  * L1 权重块起始 0x36000 与 L0.down（…+0x38000）重叠且总数只有 385,536，"
+         "已按紧密打包改为 0x38000，终点 0x60200 = 393,728；"
+         if R.F == 320 else
+         f"  * 权重布局按紧密打包顺排（FFN={R.F}：gate/up 行数、down 列数 = {R.F}，"
+         f"L1.wq 起 0x{R.LAYOUT[8][1]:X}，终点 0x{R.TOTAL_PARAMS:X}）；"),
         "  * 末层 Norm 无独立 γ，复用 L1.g2；",
         "  * GQA 映射 q 头 h → kv 头 h//4；RoPE 头内相邻维成对 (2i,2i+1)，索引 pos*8+i；",
         "  * EXP_LUT[d]=round(128*exp(-d/4))（统一 8 位）、SILU_LUT[g+128]=sat8(round(silu(g))) "
@@ -239,8 +243,8 @@ def main():
         "layer1 的残差 ss 在 Pow2-RMSNorm 的 k=bitlen(ss)-7 阶跃边界附近抖动，"
         "k 翻转 → 整层放大/缩小 2 倍，余弦掉到 0.86（同网格口径 0.9105 也是这个原因）。"
         "per-channel 只作用于 GEMM 输出，救不了起点精度。",
-        "  代价：emb 65,536 B（int8）+ 其余 163,840 B（int4）+ γ 512 B = 229,888 B，"
-        "仍只有全 int8 的 58%；BRAM 85.5/140（NP_MAX=8）/ 见 docs/20_verify.md。",
+        f"  代价：emb 65,536 B（int8）+ 其余 {R.I4_PARAMS // 2:,} B（int4）+ γ 512 B = "
+        f"{R.WMEM_BYTES:,} B，仍只有全 int8 的 58%；BRAM 用量见 docs/20_verify.md。",
         "  另外：AV 仍用全局 SH（AV 也上逐行表实测更差：0.48）；LM Head 的逐行表恒为 "
         "(127,0) 且 RTL 不消费 —— logits 是 int32、跨行必须可比，逐行缩放会改 argmax。",
         "",

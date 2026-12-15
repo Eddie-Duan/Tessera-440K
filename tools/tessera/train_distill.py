@@ -460,6 +460,9 @@ def run_distill(args, teacher=None, quiet=False):
     dt = time.perf_counter() - t0
     if best_w is not None:
         net.load_state_dict(best_w)
+        # 12/15 修：state_dict 不含 SH/per-row 表（set_calib 设的是普通属性），恢复 best 权重后
+        # 旧表来自最后一步的权重 → 结尾 val 会虚低（30k 探针实测 40.51 vs 重标定 44.1）。必须重标定。
+        recalibrate(net)
     vl, vacc = T.val_eval(net, va, args.seq, va_b, dev, lscale)
     vl1, vacc1 = T.val_eval(net, va, args.seq, va_b, dev, 1.0)
     log(f"[distill] best val loss {vl:.4f}  acc {vacc * 100:.2f}%  "

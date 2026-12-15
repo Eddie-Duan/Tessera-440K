@@ -1,0 +1,171 @@
+{
+ "_note": "FFN 宽度 probe：同 S0 配方（8k、seq64×b64、corpus_en）只改 FFN；非部署实验；acc=eval_v2 全量窗口口径；Δacc 为与 S0 的配对 bootstrap（同一批窗口）",
+ "steps": 30000,
+ "seq": 64,
+ "batch": 64,
+ "seed": 20261210,
+ "variants": {
+  "S0": {
+   "ffn": 320,
+   "params": 393728,
+   "ckpt": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\exp\\S0.npz",
+   "eval": {
+    "eval_old_100k|64": {
+     "acc": 42.473,
+     "acc_ci": [
+      42.149,
+      42.805
+     ],
+     "ce_uni": 2.5741,
+     "bpb_uni": 3.7136,
+     "ce_cal": 2.548,
+     "temp_own": 34679.0,
+     "n_win": 1562,
+     "n_tokens": 99968
+    },
+    "eval_old_100k|128": {
+     "acc": 41.345,
+     "acc_ci": [
+      41.046,
+      41.717
+     ],
+     "ce_uni": 2.6078,
+     "bpb_uni": 3.7622,
+     "ce_cal": 2.5873,
+     "temp_own": 34653.0,
+     "n_win": 781,
+     "n_tokens": 99968
+    },
+    "eval_new_1m|64": {
+     "acc": 42.43,
+     "acc_ci": [
+      42.315,
+      42.53
+     ],
+     "ce_uni": 2.5369,
+     "bpb_uni": 3.66,
+     "ce_cal": 2.5117,
+     "temp_own": 34247.9,
+     "n_win": 15627,
+     "n_tokens": 1000128
+    },
+    "eval_new_1m|128": {
+     "acc": 41.33,
+     "acc_ci": [
+      41.227,
+      41.425
+     ],
+     "ce_uni": 2.5783,
+     "bpb_uni": 3.7197,
+     "ce_cal": 2.5565,
+     "temp_own": 34296.5,
+     "n_win": 7813,
+     "n_tokens": 1000064
+    }
+   }
+  },
+  "F448": {
+   "ffn": 448,
+   "params": 492032,
+   "delta_params": 98304,
+   "i4_bytes_added": 49152,
+   "ckpt": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\exp\\F448_30k.npz",
+   "train": {
+    "steps": 30000,
+    "seconds": 1518.4,
+    "val_loss": 2.4189,
+    "val_acc": 0.4051,
+    "lscale": 33162.1,
+    "tscale": 5.226997
+   },
+   "eval": {
+    "eval_old_100k|64": {
+     "acc": 40.567,
+     "acc_ci": [
+      40.283,
+      40.907
+     ],
+     "ce_uni": 2.5092,
+     "bpb_uni": 3.62,
+     "ce_cal": 2.5913,
+     "temp_own": 36873.8,
+     "n_win": 1562,
+     "n_tokens": 99968
+    },
+    "eval_old_100k|128": {
+     "acc": 38.791,
+     "acc_ci": [
+      38.511,
+      39.093
+     ],
+     "ce_uni": 2.5535,
+     "bpb_uni": 3.6839,
+     "ce_cal": 2.6416,
+     "temp_own": 36916.3,
+     "n_win": 781,
+     "n_tokens": 99968
+    },
+    "eval_new_1m|64": {
+     "acc": 40.924,
+     "acc_ci": [
+      40.829,
+      41.025
+     ],
+     "ce_uni": 2.4683,
+     "bpb_uni": 3.5611,
+     "ce_cal": 2.5543,
+     "temp_own": 36506.5,
+     "n_win": 15627,
+     "n_tokens": 1000128
+    },
+    "eval_new_1m|128": {
+     "acc": 39.291,
+     "acc_ci": [
+      39.19,
+      39.388
+     ],
+     "ce_uni": 2.5193,
+     "bpb_uni": 3.6346,
+     "ce_cal": 2.6119,
+     "temp_own": 36677.5,
+     "n_win": 7813,
+     "n_tokens": 1000064
+    }
+   },
+   "delta_vs_S0": {
+    "eval_old_100k|64": {
+     "delta_acc_pt": -1.906,
+     "ci": [
+      -2.137,
+      -1.678
+     ],
+     "p_gt0": 0.0
+    },
+    "eval_old_100k|128": {
+     "delta_acc_pt": -2.554,
+     "ci": [
+      -2.806,
+      -2.339
+     ],
+     "p_gt0": 0.0
+    },
+    "eval_new_1m|64": {
+     "delta_acc_pt": -1.506,
+     "ci": [
+      -1.583,
+      -1.438
+     ],
+     "p_gt0": 0.0
+    },
+    "eval_new_1m|128": {
+     "delta_acc_pt": -2.038,
+     "ci": [
+      -2.114,
+      -1.965
+     ],
+     "p_gt0": 0.0
+    }
+   }
+  }
+ }
+}

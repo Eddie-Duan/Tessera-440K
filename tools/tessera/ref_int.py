@@ -16,13 +16,14 @@ from __future__ import annotations
 
 import json
 import math
+import os
 from pathlib import Path
 
 import numpy as np
 
 # ---------------------------------------------------------------- 模型常量
 V, D, L, H, HD = 512, 128, 2, 8, 16
-KVH, F, TMAX = 2, 320, 128
+KVH, TMAX = 2, 128
 QPG = H // KVH            # 每个 KV 头服务的 q 头数（GQA 分组 = 4）
 GAMMA_INIT = 127          # γ 初值（Q7：127 ≈ 1.0）
 POW2_SHIFT = 7            # BFP / Pow2-RMSNorm 的目标位宽
@@ -38,32 +39,33 @@ SCORE_SH = 9              # 注意力分数 s=(Q·K)>>SCORE_SH（原为 2=除 �
 EXP_STEP = 4.0            # EXP_LUT[d] = round(128*exp(-d/4))，8 位可存（见 make_exp_lut）
 
 # ------------------------------------------------ 权重内存布局（元素偏移）
-# 与 CONTRACT 第 3 节逐项一致；唯一例外是 L1 块：CONTRACT 写 0x36000，
-# 但 L0.down 占到 0x2E000+0xA000=0x38000，按 0x36000 会与 L0.down 重叠 8192 个
-# 元素且总长变成 385,536（≠ 393,728）。这里按"紧密打包且总数=393,728"取 0x38000，
+# 与 CONTRACT 第 3 节逐项一致（FFN=320 时）；唯一例外是 L1 块：CONTRACT 写 0x36000，
+# 但 L0.down 占到 0x2E000+0xA000=0x38000，按 0x36000 会与 L0.down 重叠 8192 个元素
+# 且总长变成 385,536（≠ 393,728）。这里按"紧密打包且总数=393,728"取 0x38000，
 # 终点正好 0x60200 = 393,728。
-LAYOUT = [
-    ("emb",     0x00000, 512, 128),
-    ("L0.wq",   0x10000, 128, 128),
-    ("L0.wk",   0x14000,  32, 128),
-    ("L0.wv",   0x15000,  32, 128),
-    ("L0.wo",   0x16000, 128, 128),
-    ("L0.gate", 0x1A000, 320, 128),
-    ("L0.up",   0x24000, 320, 128),
-    ("L0.down", 0x2E000, 128, 320),
-    ("L1.wq",   0x38000, 128, 128),
-    ("L1.wk",   0x3C000,  32, 128),
-    ("L1.wv",   0x3D000,  32, 128),
-    ("L1.wo",   0x3E000, 128, 128),
-    ("L1.gate", 0x42000, 320, 128),
-    ("L1.up",   0x4C000, 320, 128),
-    ("L1.down", 0x56000, 128, 320),
-    ("L0.g1",   0x60000,   1, 128),
-    ("L0.g2",   0x60080,   1, 128),
-    ("L1.g1",   0x60100,   1, 128),
-    ("L1.g2",   0x60180,   1, 128),
-]
-TOTAL_PARAMS = sum(r * c for _, _, r, c in LAYOUT)      # 393,728
+# FFN 可参数化：gate/up 行数、down 列数 = FFN，各块紧密顺排。
+# 2026-12-15 FFN 扩容实验（docs/90 §10）：默认仍 = 320（生产 v16/v18 形状：参数 393,728、w.mem 229,888 B = 28,736 字、终点 0x60200）；
+# 实验用 TESS_FFN=384/448 覆盖（FFN=448：参数 492,032、w.mem 279,040 B = 34,880 字、终点 0x78200）。
+def _build_layout(ffn: int):
+    shapes = [
+        ("emb",     512, 128),
+        ("L0.wq",   128, 128), ("L0.wk",  32, 128), ("L0.wv",  32, 128), ("L0.wo", 128, 128),
+        ("L0.gate",  ffn, 128), ("L0.up",   ffn, 128), ("L0.down", 128,  ffn),
+        ("L1.wq",   128, 128), ("L1.wk",  32, 128), ("L1.wv",  32, 128), ("L1.wo", 128, 128),
+        ("L1.gate",  ffn, 128), ("L1.up",   ffn, 128), ("L1.down", 128,  ffn),
+        ("L0.g1",     1, 128), ("L0.g2",   1, 128), ("L1.g1",    1, 128), ("L1.g2",   1, 128),
+    ]
+    out, off = [], 0
+    for name, rows, cols in shapes:
+        out.append((name, off, rows, cols))
+        off += rows * cols
+    return out
+
+
+FFN = int(os.environ.get("TESS_FFN", "320"))
+F = FFN
+LAYOUT = _build_layout(F)
+TOTAL_PARAMS = sum(r * c for _, _, r, c in LAYOUT)      # FFN=448: 492,032；FFN=320: 393,728
 
 
 def is_gamma(name: str) -> bool:
@@ -109,6 +111,24 @@ def packed_layout():
 WMEM_BYTES = EMB_PARAMS + I4_PARAMS // 2 + GAMMA_PARAMS  # 229,888
 # wmem ROM 字数（64 位字）
 WMEM_WORDS = WMEM_BYTES // 8                             # 28,736
+
+
+def configure_ffn(ffn: int) -> None:
+    """进程内切换 FFN（多 ckpt 混合评测用；等价于 TESS_FFN 环境变量）。
+
+    2026-12-15：FFN=320 的 v16 与 FFN=448 的 F448 需要同进程对比，eval_v2 按 ckpt 形状调用。
+    """
+    global FFN, F, LAYOUT, TOTAL_PARAMS, I4_PARAMS, WEIGHT_PARAMS, GAMMA_PARAMS
+    global WMEM_BYTES, WMEM_WORDS
+    FFN = F = int(ffn)
+    LAYOUT = _build_layout(F)
+    TOTAL_PARAMS = sum(r * c for _, _, r, c in LAYOUT)
+    I4_PARAMS = sum(r * c for nl, _o, r, c in LAYOUT
+                    if not is_gamma(nl) and nl not in I8_TENSORS)
+    WEIGHT_PARAMS = sum(r * c for nl, _o, r, c in LAYOUT if not is_gamma(nl))
+    GAMMA_PARAMS = TOTAL_PARAMS - WEIGHT_PARAMS
+    WMEM_BYTES = EMB_PARAMS + I4_PARAMS // 2 + GAMMA_PARAMS
+    WMEM_WORDS = WMEM_BYTES // 8
 
 
 def table_rows():

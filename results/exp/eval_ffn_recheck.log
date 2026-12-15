@@ -1,0 +1,66 @@
+[eval-v2] 2026-12-15 19:51:27  device=cuda  n_boot=1000  seed=1234  batch=128  hard=True  wqmax=7
+[eval-v2] cwd=C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K  out=C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\eval_v2
+[eval-v2] ckpt (2): F448_30k, F448_8k
+[eval] eval_old_100k: 100,000 B  sha256:16=8be97b618c91b921  source=file  identical_to_corpus_tail=True
+[eval] eval_new_1m: 1,000,133 B  sha256:16=ea5ee5f1b92098a6  source=file
+[dev] cuda:0 NVIDIA GeForce RTX 5070 Laptop GPU (torch 2.11.0+cu130, TF32=off)
+[load] F448_30k                 <- C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\tools\tessera\exp\F448_30k.npz  (0.49s)
+[load] F448_8k                  <- C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\tools\tessera\exp\F448_8k.npz  (0.16s)
+
+[old24] 复算（部署口径 hard=True，corpus_en.txt 尾 100,000 B；24×32 随机窗 seed 1234，49,152 token）
+[old24] F448_30k                 seq 64 acc 44.19%  loss 2.4623  σ=36599.5  (1.68s)
+[old24] F448_30k                 seq128 acc 42.94%  loss 2.5059  σ=36633.0  (0.75s)
+[old24] F448_8k                  seq 64 acc 44.01%  loss 2.4850  σ=36888.8  (0.76s)
+[old24] F448_8k                  seq128 acc 43.10%  loss 2.5160  σ=36885.7  (0.75s)
+
+=== eval_old_100k | seq=64 | n_win=1,562 | tokens=99,968 | bytes=100,000 sha16=8be97b618c91b921 ---
+[load] (温度参考) trained_distill <- C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\tools\tessera\trained_distill.npz  (0.18s)
+[temp] σ_own: F448_30k=36713.5  F448_8k=36963.6
+[temp] σ_uni = 36963.6  <- trained_distill (v16 生产; 自动加载作温度参考)
+[eval] F448_30k                 acc 44.323% [44.000, 44.654]  CE_cal 2.4650  bpb_cal 3.5562  CE_uni 2.4774  (0.4s)
+[eval] F448_8k                  acc 44.138% [43.806, 44.454]  CE_cal 2.4870  bpb_cal 3.5880  CE_uni 2.4870  (0.4s)
+
+#  ckpt                acc% [95% CI]              CE_cal [CI]             bpb_cal [CI]              CE_uni [CI]             bpb_uni [CI]   σ_own    s
+-  --------  -----------------------  -----------------------  -----------------------  -----------------------  -----------------------  -------  ---
+1  F448_30k  44.323 [44.000, 44.654]  2.4650 [2.4567, 2.4726]  3.5562 [3.5443, 3.5672]  2.4774 [2.4692, 2.4850]  3.5742 [3.5623, 3.5851]  36713.5  0.4
+2  F448_8k   44.138 [43.806, 44.454]  2.4870 [2.4789, 2.4942]  3.5880 [3.5764, 3.5984]  2.4870 [2.4789, 2.4942]  3.5880 [3.5764, 3.5984]  36963.6  0.4
+  (* = 非可部署 ckpt，仅参考不排名；acc 主排名；CE_uni/bpb_uni 用统一 σ_uni；CE_cal = own-σ 参考)
+
+=== eval_old_100k | seq=128 | n_win=781 | tokens=99,968 | bytes=100,000 sha16=8be97b618c91b921 ---
+[temp] σ_own: F448_30k=36645.1  F448_8k=36881.8
+[temp] σ_uni = 36881.8  <- trained_distill (v16 生产; 自动加载作温度参考)
+[eval] F448_30k                 acc 43.010% [42.700, 43.334]  CE_cal 2.5054  bpb_cal 3.6145  CE_uni 2.5169  (0.3s)
+[eval] F448_8k                  acc 43.223% [42.875, 43.564]  CE_cal 2.5139  bpb_cal 3.6268  CE_uni 2.5139  (0.3s)
+
+#  ckpt                acc% [95% CI]              CE_cal [CI]             bpb_cal [CI]              CE_uni [CI]             bpb_uni [CI]   σ_own    s
+-  --------  -----------------------  -----------------------  -----------------------  -----------------------  -----------------------  -------  ---
+1  F448_8k   43.223 [42.875, 43.564]  2.5139 [2.5054, 2.5216]  3.6268 [3.6145, 3.6379]  2.5139 [2.5054, 2.5216]  3.6268 [3.6145, 3.6379]  36881.8  0.3
+2  F448_30k  43.010 [42.700, 43.334]  2.5054 [2.4973, 2.5131]  3.6145 [3.6029, 3.6256]  2.5169 [2.5090, 2.5246]  3.6312 [3.6197, 3.6423]  36645.1  0.3
+  (* = 非可部署 ckpt，仅参考不排名；acc 主排名；CE_uni/bpb_uni 用统一 σ_uni；CE_cal = own-σ 参考)
+
+=== eval_new_1m | seq=64 | n_win=15,627 | tokens=1,000,128 | bytes=1,000,133 sha16=ea5ee5f1b92098a6 ---
+[temp] σ_own: F448_30k=36378.6  F448_8k=36480.9
+[temp] σ_uni = 36480.9  <- trained_distill (v16 生产; 自动加载作温度参考)
+[eval] F448_30k                 acc 44.156% [44.052, 44.260]  CE_cal 2.4309  bpb_cal 3.5071  CE_uni 2.4360  (3.9s)
+[eval] F448_8k                  acc 44.089% [43.988, 44.192]  CE_cal 2.4497  bpb_cal 3.5342  CE_uni 2.4497  (3.9s)
+
+#  ckpt                acc% [95% CI]              CE_cal [CI]             bpb_cal [CI]              CE_uni [CI]             bpb_uni [CI]   σ_own    s
+-  --------  -----------------------  -----------------------  -----------------------  -----------------------  -----------------------  -------  ---
+1  F448_30k  44.156 [44.052, 44.260]  2.4309 [2.4285, 2.4333]  3.5071 [3.5036, 3.5105]  2.4360 [2.4336, 2.4384]  3.5144 [3.5110, 3.5178]  36378.6  4.0
+2  F448_8k   44.089 [43.988, 44.192]  2.4497 [2.4474, 2.4521]  3.5342 [3.5308, 3.5377]  2.4497 [2.4474, 2.4521]  3.5342 [3.5308, 3.5377]  36480.9  3.9
+  (* = 非可部署 ckpt，仅参考不排名；acc 主排名；CE_uni/bpb_uni 用统一 σ_uni；CE_cal = own-σ 参考)
+
+=== eval_new_1m | seq=128 | n_win=7,813 | tokens=1,000,064 | bytes=1,000,133 sha16=ea5ee5f1b92098a6 ---
+[temp] σ_own: F448_30k=36430.7  F448_8k=36510.3
+[temp] σ_uni = 36510.3  <- trained_distill (v16 生产; 自动加载作温度参考)
+[eval] F448_30k                 acc 42.901% [42.803, 43.000]  CE_cal 2.4765  bpb_cal 3.5729  CE_uni 2.4805  (2.6s)
+[eval] F448_8k                  acc 43.336% [43.235, 43.447]  CE_cal 2.4804  bpb_cal 3.5785  CE_uni 2.4804  (2.6s)
+
+#  ckpt                acc% [95% CI]              CE_cal [CI]             bpb_cal [CI]              CE_uni [CI]             bpb_uni [CI]   σ_own    s
+-  --------  -----------------------  -----------------------  -----------------------  -----------------------  -----------------------  -------  ---
+1  F448_8k   43.336 [43.235, 43.447]  2.4804 [2.4778, 2.4830]  3.5785 [3.5747, 3.5823]  2.4804 [2.4778, 2.4830]  3.5785 [3.5747, 3.5823]  36510.2  2.6
+2  F448_30k  42.901 [42.803, 43.000]  2.4765 [2.4739, 2.4791]  3.5729 [3.5691, 3.5766]  2.4805 [2.4778, 2.4830]  3.5785 [3.5747, 3.5822]  36430.7  2.6
+  (* = 非可部署 ckpt，仅参考不排名；acc 主排名；CE_uni/bpb_uni 用统一 σ_uni；CE_cal = own-σ 参考)
+
+[eval-v2] JSON -> C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\eval_v2\results.json  (entries 48, comparisons 36)
+[eval-v2] leaderboard -> C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\eval_v2\leaderboard.md

@@ -73,8 +73,10 @@ module tess_top (
   end
 
   // ------------------------------------------------------------ 存储
-  localparam int WW = 28736;      // wmem 字数（28,736 字 = 229,888 字节）
-  localparam int AW = 7680;       // amem 字数（X/Q/H/G 按 NP_MAX=32；KV/P 按 TMAX=128）
+  // wmem 字数 = (emb 65,536 B + γ 512 B + int4 字节数/2) / 8；FFN=448 → 34,880 字（279,040 字节）
+  localparam int WW = (65536 + 512 + (WBYTES - 66048) / 2) / 8;
+  // amem 字数 = P 区起点 5120 + 2 × NPM × (FFN/8)；FFN=448 → 8,704
+  localparam int AW = 5120 + 64 * (FFN / 8);
 
   (* rom_style = "block" *) logic [63:0] wmem   [0:WW-1];
     // 位切片：每字节一个 bank（避免 8 写端口复制存储器）
@@ -313,7 +315,6 @@ module tess_top (
     .rx_data(rx_data), .rx_done(rx_done), .rx_busy(rx_busy)
   );
 endmodule
-
 
 
 

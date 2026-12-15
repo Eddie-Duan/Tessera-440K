@@ -8,7 +8,7 @@ localparam int NLAYER  = 2;     // 层数
 localparam int NHEAD   = 8;     // q 头
 localparam int HDIM    = 16;    // 头维
 localparam int KVHEAD  = 2;     // kv 头
-localparam int FFN     = 320;   // FFN 中间维
+localparam int FFN     = 320;   // FFN 中间维（可配 320/384/448：改这里 + rtl/params.svh + mem/hex；FFN=448 实验见 docs/90 §10）
 localparam int TMAX    = 128;   // 上下文上限（int4 权重腾出 ROM 后恢复到 128）
 
 // 权重总字节数（CONTRACT 第 3 节）
@@ -176,5 +176,3 @@ function automatic logic [63:0] f_rope8(input logic [63:0] x,
   return o;
 endfunction
 `endif
-
-

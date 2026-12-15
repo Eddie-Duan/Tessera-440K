@@ -207,3 +207,14 @@ CONFIG.PCW_UART0_BAUD_RATE {115200}
 | `0xF800_0154` | UART_CLK_CTRL | `0x0000_1203`（CLKACT0/1=1、SRCSEL=IO PLL、DIVISOR=18） |
 | `0xF800_0108` | IO_PLL_CTRL | `0x0003_6000`（FBDIV=54 → 1800 MHz） |
 | `0xF800_010C` | PLL_STATUS | bit2=1 表示 IO PLL LOCK |
+
+## 9. FFN 可配（`TESS_FFN`）与 v19 构建尝试
+
+- `tess_pkg.FFN` 默认 320；Python 侧 `TESS_FFN=<n>` 覆盖（`ref_int`/`run_all`/`gen_vectors`/
+  `gen_board_prompts`/`export_mem`/`ffn_probe` 自动跟随）；RTL 的 wmem 字数、表行数
+  `TROWS=1408+4*FFN`、amem 偏移由 FFN 推导（FFN=320 时与 v18 逐位一致，`sim.ps1` 10 tb ALL PASS）。
+- 切 FFN 流程：`$env:TESS_FFN='384'; python tools\tessera\run_all.py; python tools\tessera\gen_board_prompts.py;
+  python tools\tessera\make_hexmem.py; pwsh -File scripts\sim.ps1`，再
+  `vivado.bat -mode batch -source scripts\bd.tcl -log results\bd_vivado.log -tclargs bitstream`。
+- **FFN=448 不可上板**：w.mem 34,880 字越 32,768 字悬崖 → BRAM 144.5/140，`place_design`
+  DRC UTLZ-1（`docs/20_verify.md` §8、`docs/90_experiment_report.md` §10）；上限 **FFN ≤ 404**。

@@ -356,3 +356,21 @@ Shakespeare 口径 1/154 B vs 新语料 1/483 B）上不如旧模型。**要跟�
   结果出来立即回退 v16（未建 v19 bit、未烧板）。**训练完成 ≠ 可部署**，上线前必须过评测闸门；
   回退 `mem/`/`params.svh` 用 `results/mem_v16_backup/`，**不要 `git checkout -- mem/`**（HEAD 是
   12-11 的 v7 旧 mem）。时间线/配方/证据见 `docs/90_experiment_report.md` §9、`results/exp/train_log.md` §5。
+
+## 8. FFN 容量实验（12/15 19:00–20:02）：**不采用，生产保持 FFN=320**
+
+- 探针 `tools/tessera/ffn_probe.py`（`TESS_FFN=<n>` + `ref_int.configure_ffn`/`patch_ffn`；同配方
+  seq64/b32/T=1/α=0.5/lr 3e-4/warmup 500/recal 250/`teacher.npz`）：8k 步 S0=320 / F384 / F448 +
+  F448 30k 满跑。
+- eval_v2 四格（old64/old128/new64/new128）：v16 43.859/42.784/44.289/43.264；S0
+  42.473/41.345/42.430/41.330；F384_8k 43.134/42.265/43.088/42.317；F448_8k
+  44.138/43.223/44.089/43.336；F448_30k 44.323/43.010/44.156/42.901。
+- 配对：F448_8k−S0 +1.666/+1.878/+1.659/+2.006（全 P=1.0）；F384_8k−v16 全负；F448_8k−v16
+  +0.279/+0.439/−0.200/+0.072；F448_30k−v16 +0.464/+0.226/−0.134/−0.363；F448_30k−F448_8k
+  +0.185/−0.213/+0.067/−0.435。→ 宽度只**加速收敛**、不改上限；30k 配方本身到平台。
+- **装不下**：FFN=448 → w.mem 34,880 字 > 32,768 字悬崖 → BRAM 144.5/140 → place_design
+  DRC UTLZ-1，无 bit；FFN ≤ 404 才装得下（FFN=384 → 31,808 字）。
+- 坑（已修）：`run_distill` 恢复 `best_w` 后必须 `recalibrate(net)`（`best_w` 不含 sh/mul/shq
+  校准表，否则末段 val 假跌 3+ pt；`run_distill` 与 `ffn_probe` 都已修）；eval_v2 需按 ckpt 形状
+  推断 FFN，label 不能含 `/`、`--cmp` 要真实路径（标签撞车会覆盖 `trained_distill` 行与 σ_uni）。
+- 完整账：`docs/90_experiment_report.md` §10；构建记录 `docs/20_verify.md` §8。
