@@ -1,0 +1,64 @@
+# v20（int8 权重）+ 现有固件 ELF：串口实测（COM11 @115200，2026-12-15 23:2x）
+# 烧录：xsdb.bat results\_program_v20.tcl（v20 bit + prj/vitis_gui/tess_app/Debug/tess_app.elf）
+# 发送：空回车（固件默认 prompt = "It was the best of times, it was"（32 B）；采样 T=1，CTRL=5）
+# 输出（原样，去除前导 banner）：
+It was the best of times, it was
+[3] enter pressed, n=32
+[4] start, CTRL=0x00000005 mode=sample T=1
+[tok] 1 ' ' (32)
+[tok] 2 'a' (97)
+[tok] 3 'n' (110)
+[tok] 4 'd' (100)
+[tok] 5 ' ' (32)
+[tok] 6 't' (116)
+[tok] 7 'h' (104)
+[tok] 8 'e' (101)
+[tok] 9 ' ' (32)
+[tok] 10 's' (115)
+[tok] 11 't' (116)
+[tok] 12 'e' (101)
+[tok] 13 'r' (114)
+[tok] 14 'm' (109)
+[tok] 15 'o' (111)
+[tok] 16 'r' (114)
+[tok] 17 't' (116)
+[tok] 18 'a' (97)
+[tok] 19 't' (116)
+[tok] 20 'e' (101)
+[tok] 21 'd' (100)
+[tok] 22 ' ' (32)
+[tok] 23 't' (116)
+[tok] 24 'h' (104)
+[tok] 25 'e' (101)
+[tok] 26 ' ' (32)
+[tok] 27 'p' (112)
+[tok] 28 'o' (111)
+[tok] 29 'o' (111)
+[tok] 30 'r' (114)
+[tok] 31 ' ' (32)
+[tok] 32 'i' (105)
+[tok] 33 'n' (110)
+[tok] 34 ' ' (32)
+[tok] 35 't' (116)
+[tok] 36 'h' (104)
+[tok] 37 'e' (101)
+[tok] 38 ' ' (32)
+[tok] 39 'm' (109)
+[tok] 40 'o' (111)
+[tok] 41 'r' (114)
+[tok] 42 'e' (101)
+[tok] 43 ' ' (32)
+[tok] 44 't' (116)
+[tok] 45 'h' (104)
+[tok] 46 'e' (101)
+[tok] 47 ' ' (32)
+[tok] 48 's' (115)
+[5] done, cycles=19400973 (388.019 ms @50MHz)
+[perf] TTFT=114.382ms TPOT=5.822ms decode=171.7 tok/s e2e=123.7 tok/s (48 tok, 388.026ms)
+[out]  and the stermortated the poor in the more the s
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 chars, Enter to run):
+> 
+[tick] 30 s alive
+> 

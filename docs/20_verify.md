@@ -245,4 +245,7 @@ GEMM 输出上，救不了起点精度；emb 占参数量的 16.6%，留 int8 �
 - 拍数（`results/hw_v20_cycles.log`）：`zzzzzzzz`(8)+48 = **14,932,089**（298.64 ms），`ROMEO:`(6)+48 = **14,568,873**（291.38 ms）；
   v16 = 13,555,833 / 13,192,617 → **+10.1% / +10.4%**；平均 decode 285,904 拍/token（5.72 ms，**174.9 tok/s**；v16 194.4）；
   prefill(8) 仿真 1,494,585（+2.0%）。
+- **v20 + 现有固件 ELF（COM11 串口，`xsdb.bat results\_program_v20.tcl`，`results/hw_v20_fw_uart.log`）**：空回车默认 prompt
+  `"It was the best of times, it was"`（32 B，T=1）→ 48 token 388.019 ms；`[perf] TTFT=114.382ms TPOT=5.822ms decode=171.7 tok/s e2e=123.7 tok/s`；
+  `[out]  and the stermortated the poor in the more the s`；`[tok]`/`[out]`/`>` 提示符与 LCD 文本路径正常。
 - 完整账：`docs/90_experiment_report.md` §12；设计/探针 `docs/66_int8.md`。

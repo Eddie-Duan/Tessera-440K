@@ -734,6 +734,9 @@ tb_axil 的 xvlog 不支持对函数调用结果直接位选 → 先暂存。
   | prefill 8 token（仿真） | 1,494,585 拍 = 29.89 ms | 1,465,912 拍 = 29.32 ms | +2.0% |
 
   与仿真自洽（decode 拍数随 t 线性 ≈ 280.8k + 166·t：仿真 7 步均值 282.6k、板上 47 步均值 285.9k）。
+- **v20 + 固件 ELF（COM11，`results/hw_v20_fw_uart.log`）**：默认 prompt `"It was the best of times, it was"`（32 B）T=1 → 48 token 388.019 ms、
+  TTFT 114.382 ms、TPOT 5.822 ms、decode **171.7 tok/s**、e2e 123.7 tok/s；`[out]  and the stermortated the poor in the more the s`；
+  烧录脚本 `results/_program_v20.tcl`（v20 bit + 现有 ELF）。
 
 ### 12.7 决策与遗留
 
