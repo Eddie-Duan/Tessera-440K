@@ -183,8 +183,10 @@ module tb_axil;
   int          b0;
   logic [7:0]  pstr [0:7];
   logic [7:0]  p4   [0:3];
-  logic [31:0] d0, d1;                   // 调试抓取口读回缓存
-  logic [15:0] rom_a;                    // 抓取缓冲里的 ROM 读地址
+logic [31:0] d0, d1;                   // 调试抓取口读回缓存
+logic [15:0] rom_a;                    // 抓取缓冲里的 ROM 读地址
+logic [31:0] tmp_w;                    // f_wmem() 返回值暂存（xvlog 不支持对函数调用结果直接位选）
+logic [63:0] tmp_w64;                  // f_wmem64() 返回值暂存
 
   initial begin
     pstr[0] = "F"; pstr[1] = "i"; pstr[2] = "r"; pstr[3] = "s";
@@ -379,30 +381,36 @@ module tb_axil;
     chk("DBG: trigger stopped by STATUS.done (bit2)", (d0[2] === 1'b1));
     chk("DBG: queue overflow clear (bit4)", (d0[4] === 1'b0));
 
-    // 索引 0..3 = 第一条 gemm 的前 4 条权重 ROM 读事务 {addr[15:0], data[15:0]}。
-    // 地址/数据必须配对（wdata_r 比 waddr 晚一拍），所以 data 要等于 wmem[addr] 的低 16 位；
-    // 第一条 gemm 是 layer0 的 WQ，权基址 AN_L0_WQ = 8192 = 0x2000，所以地址都 >= 0x2000。
-    for (i = 0; i < 4; i++) begin
-      axw(32'h100, i);
-      axr(32'h100, v);
-      rom_a = v[31:16];
-      $display("[TB] DBG ROM[%0d]: {addr=0x%04h, data=0x%04h} wmem[addr]=0x%04h",
-               i, rom_a, v[15:0], dut.u_core.wmem[rom_a][15:0]);
-      chk($sformatf("DBG ROM[%0d]: addr in weight ROM (>= 0x2000)", i), (rom_a >= 16'h2000));
-      chk($sformatf("DBG ROM[%0d]: data[15:0] == wmem[addr][15:0]", i),
-          (v[15:0] == dut.u_core.wmem[rom_a][15:0]));
-    end
+  // 索引 0..3 = 第一条 gemm 的前 4 条权重 ROM 读事务 {addr[15:0], data[15:0]}。
+  // 地址/数据必须配对（wdata_r 比 waddr 晚一拍），所以 data 要等于 wmem[addr] 的低 16 位；
+  // int8 格式下第一条 gemm 仍是 layer0 的 WQ，权基址 AN_L0_WQ = 16384 = 0x4000，所以地址都 >= 0x4000。
+  // 17-bit 字地址经 f_wmem() 选 wm0/wm1/wm2；本窗口只取低 16 位（首 16 字在 0x4000..0x400F，不截断）。
+  for (i = 0; i < 4; i++) begin
+    axw(32'h100, i);
+    axr(32'h100, v);
+    rom_a = v[31:16];
+    tmp_w = dut.u_core.f_wmem({1'b0, rom_a});
+    $display("[TB] DBG ROM[%0d]: {addr=0x%04h, data=0x%04h} wmem[addr]=0x%04h",
+             i, rom_a, v[15:0], tmp_w[15:0]);
+    chk($sformatf("DBG ROM[%0d]: addr in weight ROM (>= 0x4000)", i), (rom_a >= 16'h4000));
+    chk($sformatf("DBG ROM[%0d]: data[15:0] == wmem[addr][15:0]", i),
+        (v[15:0] == tmp_w[15:0]));
+  end
 
-    // 索引 16/17 = emb 输出前 8 字节（低/高 32 位）。token 0 = 'F'(0x46)，AEW = AN_EMB = 0，
-    // 所以 emb 行地址 = 0x46*16；必须与 ROM 里同一行逐位相同。
-    axw(32'h100, 16);
-    axr(32'h100, v);
-    $display("[TB] DBG emb[0..3]=0x%08h (wmem=0x%08h)", v,
-             dut.u_core.wmem[16'h46*16][31:0]);
-    chk("DBG emb[0..3] == wmem['F'*16][31:0]", (v == dut.u_core.wmem[16'h46*16][31:0]));
-    axw(32'h100, 17);
-    axr(32'h100, v);
-    chk("DBG emb[4..7] == wmem['F'*16][63:32]", (v == dut.u_core.wmem[16'h46*16][63:32]));
+  // 索引 16/17 = emb 输出前 8 字节（低/高 32 位）。int8 格式：每 token 128 字节 = 32 个 32-bit 字，
+  // token 0 = 'F'(0x46)、AN_EMB = 0 → 行首字地址 = 0x46*32 = 0x8C0；f_wmem64(0x46*16) 给出
+  // {w32[0x8C1], w32[0x8C0]} = 该行前 8 字节，必须与权重数组同一行逐位相同。
+  axw(32'h100, 16);
+  axr(32'h100, v);
+  tmp_w64 = dut.u_core.f_wmem64(16'h46*16);
+  $display("[TB] DBG emb[0..3]=0x%08h (f_wmem64('F'*16)[31:0]=0x%08h)", v,
+           tmp_w64[31:0]);
+  chk("DBG emb[0..3] == f_wmem64('F'*16)[31:0]",
+      (v == tmp_w64[31:0]));
+  axw(32'h100, 17);
+  axr(32'h100, v);
+  chk("DBG emb[4..7] == f_wmem64('F'*16)[63:32]",
+      (v == tmp_w64[63:32]));
 
     // 索引 32..47 = 前 4 个 step 的 logits[0..3]：slot = 32 + 4*step + i
     // 格式 {5'd0, step[2:0], i[7:0], logit[15:0]}（bit31:27 必须为 0）
@@ -598,5 +606,3 @@ module tb_axil;
     $fatal;
   end
 endmodule
-
-

@@ -1,0 +1,6 @@
+[dev] cuda:0 NVIDIA GeForce RTX 5070 Laptop GPU (torch 2.11.0+cu130, TF32=off)
+[load] trained_i8.npz  (0.8s)
+trained_i8.npz|eval_old_100k|seq64: n_win=1562 acc=45.199% ce_uni=2.4769 ce_own=2.4980 sig=35116  (2.7s)
+trained_i8.npz|eval_old_100k|seq128: n_win=781 acc=44.254% ce_uni=2.5077 ce_own=2.5195 sig=34944  (0.7s)
+trained_i8.npz|eval_new_1m|seq64: n_win=15627 acc=44.949% ce_uni=2.4649 ce_own=2.4680 sig=34779  (10.5s)
+trained_i8.npz|eval_new_1m|seq128: n_win=7813 acc=44.029% ce_uni=2.4937 ce_own=2.4941 sig=34730  (5.5s)

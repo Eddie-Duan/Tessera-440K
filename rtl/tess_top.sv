@@ -3,7 +3,9 @@
 //  tess_top.sv —— Tessera-440K 顶层（PL 独立运行，无需 PS）
 //
 //  组成：
-//    * wmem   ：权重 ROM，28,736 × 64 位字（emb/gamma 为 int8，其余每字 16 个 int4），$readmemh("mem/hex/w.mem")
+//    * wmem   ：权重 ROM，3 个 32-bit 数组（wm0/wm1/wm2，各 32,768 字），int8 字节流平铺
+//               （emb/L0..L1/LM 全 int8，无 padding；字 k 的 4 字节 = {b[4k+3]..b[4k]}）
+//    * gram   ：分布式 γ ROM，64 × 64-bit（γ 行 r=0..3：L0_G1/L0_G2/L1_G1/L1_G2，地址 r*16+q）
 //    * amem   ：激活 BRAM，7,680 × 64 位字（同步读 1 拍 + 字节写）
 //    * cos/sin：RoPE Q15 表，256 × 64 位字（word[pos*2+w] 装 4 个 int16）
 //    * silu   ：SILU_LUT，32 × 64 位字（每字 8 个 int8）
@@ -73,12 +75,15 @@ module tess_top (
   end
 
   // ------------------------------------------------------------ 存储
-  // wmem 字数 = (emb 65,536 B + γ 512 B + int4 字节数/2) / 8；FFN=448 → 34,880 字（279,040 字节）
-  localparam int WW = (65536 + 512 + (WBYTES - 66048) / 2) / 8;
-  // amem 字数 = P 区起点 5120 + 2 × NPM × (FFN/8)；FFN=448 → 8,704
+  // amem 字数 = H 区起点 5120 + 2 × NPM × (FFN/8)；FFN=320 → 7,680
   localparam int AW = 5120 + 64 * (FFN / 8);
 
-  (* rom_style = "block" *) logic [63:0] wmem   [0:WW-1];
+  // 3 个 32-bit ROM 数组：数组 a = 字地址 k>>15，地址 k[14:0]（k = 0..98303）
+  (* rom_style = "block" *) logic [31:0] wm0 [0:32767];
+  (* rom_style = "block" *) logic [31:0] wm1 [0:32767];
+  (* rom_style = "block" *) logic [31:0] wm2 [0:32767];
+  // γ ROM：分布式，64 × 64-bit（4 行 × 16 个 64-bit 字；每 8 个 int8 γ）
+  (* rom_style = "distributed" *) logic [63:0] gram [0:63];
     // 位切片：每字节一个 bank（避免 8 写端口复制存储器）
   logic [7:0] am_b0[0:AW-1], am_b1[0:AW-1], am_b2[0:AW-1], am_b3[0:AW-1];
   logic [7:0] am_b4[0:AW-1], am_b5[0:AW-1], am_b6[0:AW-1], am_b7[0:AW-1];
@@ -90,7 +95,10 @@ module tess_top (
 
   initial begin
     `ifndef NO_ROM
-  $readmemh("mem/hex/w.mem", wmem);
+  $readmemh("mem/hex/w0.mem", wm0);
+  $readmemh("mem/hex/w1.mem", wm1);
+  $readmemh("mem/hex/w2.mem", wm2);
+  $readmemh("mem/hex/gram.mem", gram);
     $readmemh("mem/hex/rope_cos.mem", cos_rom);
     $readmemh("mem/hex/rope_sin.mem", sin_rom);
     $readmemh("mem/hex/silu_lut.mem", silu_rom);
@@ -102,8 +110,10 @@ module tess_top (
   // ------------------------------------------------------------ sched
   logic        busy, done, token_valid;
   logic [8:0]  token_out;
-  logic [15:0] waddr;
-  logic [63:0] wdata, wdata_r;
+  logic [16:0] waddr;
+  logic [31:0] wdata, wdata_r;
+  logic [5:0]  gaddr;
+  logic [63:0] gdata, gq;
   logic [14:0] araddr, wraddr;
   logic [63:0] ardata, ardata_r, wrdata;
   logic [7:0]  wrsel;
@@ -116,8 +126,22 @@ module tess_top (
   logic [8:0]  pdata;
   logic [31:0] perf_cycle, perf_wbytes, perf_macs;
 
-  always_ff @(posedge sys_clk) wdata_r <= wmem[waddr];
+  // 1 拍读：数组 a = waddr[16:15]（wm0/wm1/wm2），地址 waddr[14:0]。
+  //   每个数组单独写标准同步读模板 + 输出端 mux（三元表达式三选一会被 Vivado 判成 LUT 实现，
+  //   见 tess_axil.sv 同处注释）。3 × 32 bit × 32,768 深 → 96 块 RAMB36。
+  logic [31:0] wq0, wq1, wq2;
+  logic [1:0]  wsel_r;
+  always_ff @(posedge sys_clk) begin
+    wq0    <= wm0[waddr[14:0]];
+    wq1    <= wm1[waddr[14:0]];
+    wq2    <= wm2[waddr[14:0]];
+    wsel_r <= waddr[16:15];
+  end
+  assign wdata_r = (wsel_r == 2'd0) ? wq0 : (wsel_r == 2'd1) ? wq1 : wq2;
   assign wdata = wdata_r;
+  // γ ROM：6-bit 地址、1 拍读，给 sched
+  always_ff @(posedge sys_clk) gq <= gram[gaddr];
+  assign gdata = gq;
 
   always_ff @(posedge sys_clk) ardata_r <= {am_b7[araddr],am_b6[araddr],am_b5[araddr],am_b4[araddr],am_b3[araddr],am_b2[araddr],am_b1[araddr],am_b0[araddr]};
   assign ardata = ardata_r;
@@ -145,6 +169,7 @@ module tess_top (
     .n_prompt(NP7), .n_gen(NGEN8),
     .busy(busy), .done(done), .token_out(token_out), .token_valid(token_valid),
     .waddr(waddr), .wdata(wdata),
+    .gaddr(gaddr), .gdata(gdata),
     .araddr(araddr), .ardata(ardata),
     .wraddr(wraddr), .wrdata(wrdata), .wrsel(wrsel), .wr_en(wr_en),
     .caddr(caddr), .cdata(cdata), .saddr(saddr), .sdata(sdata),
@@ -315,7 +340,5 @@ module tess_top (
     .rx_data(rx_data), .rx_done(rx_done), .rx_busy(rx_busy)
   );
 endmodule
-
-
 
 

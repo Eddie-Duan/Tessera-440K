@@ -1,0 +1,43 @@
+attempting to launch hw_server
+
+****** Xilinx hw_server v2020.2
+  **** Build date : Nov 18 2020 at 10:01:48
+    ** Copyright 1986-2020 Xilinx, Inc. All Rights Reserved.
+
+INFO: hw_server application started
+INFO: Use Ctrl-C to exit hw_server application
+
+
+
+****** Xilinx hw_server v2020.2
+
+  **** Build date : Nov 18 2020 at 10:01:48
+
+    ** Copyright 1986-2020 Xilinx, Inc. All Rights Reserved.
+
+
+
+INFO: hw_server application started
+
+INFO: Use Ctrl-C to exit hw_server application
+
+
+
+
+INFO: To connect to this hw_server instance use url: TCP:127.0.0.1:3121
+
+
+
+TOKENS greedy_zzzzzzzz ctrl=1 done=1 n=48 : 101 100 32 116 104 101 32 115 111 32 115 111 32 115 111 32 115 111 32 115 111 32 115 111 32 115 111 32 115 111 32 115 111 32 115 111 32 116 104 101 32 115 111 32 115 111 32 115
+CYCLES greedy_zzzzzzzz ctrl=1 = 55417
+TOKENS greedy_FirstNL ctrl=1 done=1 n=48 : 32 32 32 32 32 32 32 32 32 32 32 32 32 32 32 32 97 110 100 32 116 104 101 32 115 111 32 115 111 32 115 111 32 115 111 32 115 111 32 115 111 32 115 111 32 115 111 32
+CYCLES greedy_FirstNL ctrl=1 = 55417
+TOKENS greedy_ROMEO ctrl=1 done=1 n=48 : 32 116 104 101 32 115 101 101 32 116 104 101 32 115 111 32 115 111 32 115 111 32 115 111 32 115 111 32 115 111 32 115 111 32 115 111 32 115 111 32 115 111 32 115 111 32 115 111
+CYCLES greedy_ROMEO ctrl=1 = 19881
+TOKENS sample1_zzzzzzzz ctrl=5 done=1 n=48 : 101 100 32 116 104 101 32 109 97 110 32 111 102 32 116 104 101 32 111 102 32 116 104 101 32 119 97 115 32 111 102 32 116 104 101 32 109 97 110 32 97 110 100 32 97 32 115 111
+CYCLES sample1_zzzzzzzz ctrl=5 = 47491
+TOKENS sample1_zzzzzzzz_again ctrl=5 done=1 n=48 : 101 100 32 116 104 101 32 109 97 110 32 111 102 32 116 104 101 32 111 102 32 116 104 101 32 119 97 115 32 111 102 32 116 104 101 32 109 97 110 32 97 110 100 32 97 32 115 111
+CYCLES sample1_zzzzzzzz_again ctrl=5 = 47491
+TOKENS sample2_zzzzzzzz ctrl=13 done=1 n=48 : 105 110 103 32 116 104 101 32 100 111 117 112 115 32 116 104 101 10 102 97 115 116 32 107 32 116 104 101 32 112 111 111 117 108 100 32 104 97 100 32 99 111 110 116 32 111 102 32
+CYCLES sample2_zzzzzzzz ctrl=13 = 47849
+TOKENS_DONE

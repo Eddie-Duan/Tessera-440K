@@ -1,36 +1,49 @@
 # -*- coding: utf-8 -*-
-"""Tessera-440K 一条命令跑完：quantize → export_mem → gen_vectors + 自检。
+"""Tessera-440K（int8 权重版，docs/66）一条命令跑完：
+quantize → export_mem → gen_vectors → make_hexmem → gen_board_prompts → 自检。
 
-用法：python tools/tessera/run_all.py
+用法：TESS_FFN=320 python tools/tessera/run_all.py
 结论写进 results/python_selftest.log（PASS / WARN / FAIL）。
 
 自检项：
-  1. 参数量 = 393,728（与 CONTRACT 一致）
+  1. 参数量 = 393,728（FFN=320；int8 部署只支持 320）
   2. BFP 量化往返相对误差 < 2%
   3. 两次运行完全一致（确定性）
-  4. int 模型 vs fp32 对照模型 logits 余弦 > 0.98
+  4. int 模型 vs fp32 对照模型 logits 余弦 > 0.98（实数口径 + 同网格口径）
   5. prefill / decode 两条路径结果完全一致（同一段计算代码，只有 T 不同）
   6. 标定得到的 |y32| 不溢出 int32
   7. 从 mem/ 回读的模型与内存模型逐位一致
+  8. int8 数据契约（docs/66 §2）：总字节 393,216 + 512 = 393,728、3×32-bit 平铺数组
+     边界（AN_TOTAL=98,304，每数组 32,768 字，k>>15=a、k&0x7fff=addr）、A/AN 单位
+     一致（AN = byte/4，params.svh 与 params.json 逐块对齐）、per-tensor 文件与
+     hexmem（w0/w1/w2/gram）打包自洽
+  9. golden 重算：results/vectors/golden.json 与重算逐 logit 一致、from_mem 回读复现、
+     golden_board_prompts.json 三 prompt 的 48 token 序列与 from_mem 贪心一致
+ 10. ref_int vs Torch TessNet(hard=True + int8 权重) 逐 logit 相等（check_i8_torch）
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import re
 import sys
 import time
 from pathlib import Path
 
 import numpy as np
 
+import check_i8_torch
 import export_mem
+import gen_board_prompts
 import gen_vectors
+import make_hexmem
 import quantize
 import ref_int as R
 
 ROOT = Path(__file__).resolve().parents[2]
 RESULTS = ROOT / "results"
+VEC = RESULTS / "vectors"
 LOG = RESULTS / "python_selftest.log"
 COS_MIN = 0.98              # 任务给的 fp32 对照阈值
 PROMPT = gen_vectors.PROMPT
@@ -50,10 +63,10 @@ def _fmt(r):
 
 # ------------------------------------------------------------------- 自检
 def check_params():
-    """1. 参数量"""
+    """1. 参数量（int8 部署 FFN=320：393,728）"""
     n = sum(r * c for _, _, r, c in R.LAYOUT)
-    ok = (n == R.TOTAL_PARAMS) and (R.F != 320 or n == 393728)
-    return ok, f"参数量 = {n:,}（CONTRACT 393,728；FFN={R.F} 部署口径 {R.TOTAL_PARAMS:,}）"
+    ok = (R.F == 320) and (n == R.TOTAL_PARAMS == 393728)
+    return ok, f"参数量 = {n:,}（CONTRACT 393,728；FFN={R.F}，int8 部署唯一形状）"
 
 
 def check_bfp():
@@ -74,9 +87,8 @@ def check_bfp():
         "；".join(detail) + f"；int8 输入恒等 = {ident}"
 
 
-
 def _mk(q, sh=None, tables=None):
-    """按当前的 int4 权重 + per-channel 表构造整数参考模型"""
+    """按当前 int8 权重 + per-channel 表构造整数参考模型"""
     tables = tables if tables is not None else q["tables"]
     mul = {k: v[0] for k, v in tables.items()}
     shq = {k: v[1] for k, v in tables.items()}
@@ -98,8 +110,8 @@ def check_determinism(q, golden1):
         f"两次运行 logits 完全一致 = {h1 == h2}（md5 {h1[:12]}），权重一致 = {same_w}"
 
 
-def check_fp32(q):
-    """4. int 模型 vs fp32 对照：实数口径（主）与同网格口径（结构证据）"""
+def diag_fp32(q):
+    """4 的数据：int 模型 vs fp32 对照（实数口径 / 同网格口径）"""
     m = _mk(q)
     li = m.prefill(PROMPT)
     f_real = R.TesseraFP32(m)                       # 纯实数（不取整）
@@ -107,14 +119,21 @@ def check_fp32(q):
     f_grid.round_to_grid = True                     # 激活落到同一量化网格
     lr = f_real.prefill(PROMPT)
     lg = f_grid.prefill(PROMPT)
-    cos_real = _cos(li[-1], lr[-1])
-    cos_grid = _cos(li[-1], lg[-1])
-    worst = min(_cos(li[i], lr[i]) for i in range(len(li)))
-    agree = sum(int(np.argmax(a) == np.argmax(b)) for a, b in zip(li, lr))
-    ok = cos_real > COS_MIN
-    return ok, (f"末位余弦：实数口径 {cos_real:.4f}、同网格口径 {cos_grid:.4f}"
+    return {
+        "li": li,
+        "cos_real": _cos(li[-1], lr[-1]),
+        "cos_grid": _cos(li[-1], lg[-1]),
+        "worst": min(_cos(li[i], lr[i]) for i in range(len(li))),
+        "agree": sum(int(np.argmax(a) == np.argmax(b)) for a, b in zip(li, lr)),
+    }
+
+
+def check_fp32(fd):
+    """4. int 模型 vs fp32 对照：实数口径（主）与同网格口径（结构证据）"""
+    ok = fd["cos_real"] > COS_MIN
+    return ok, (f"末位余弦：实数口径 {fd['cos_real']:.4f}、同网格口径 {fd['cos_grid']:.4f}"
                 f"（阈值 {COS_MIN}，{'达标' if ok else '未达标'}）；"
-                f"逐位最小余弦 {worst:.4f}；8 步 argmax 与 fp32 一致 {agree}/8")
+                f"逐位最小余弦 {fd['worst']:.4f}；8 步 argmax 与 fp32 一致 {fd['agree']}/8")
 
 
 def check_paths(q):
@@ -139,13 +158,236 @@ def check_i32(q):
 
 
 def check_mem(q):
-    """7. 从 mem/ 回读（w.mem + params.json + LUT）跑出同样的 logits"""
+    """7. 从 mem/ 回读（w.mem + gamma.mem + params.json + LUT）跑出同样的 logits"""
     a = _mk(q)
     la = a.prefill(PROMPT)
     b = R.Tessera.from_mem(ROOT / "mem")
     lb = b.prefill(PROMPT)
-    same = np.array_equal(la, lb) and b.sh == a.sh
-    return same, f"mem/ 回读后 logits 与内存模型完全一致 = {same}"
+    same = (np.array_equal(la, lb) and b.sh == a.sh
+            and all(np.array_equal(a.mul[k], b.mul[k]) and np.array_equal(a.shq[k], b.shq[k])
+                    for k in a.mul))
+    return same, f"mem/（w.mem+gamma.mem）回读后 logits/SH/per-channel 表与内存模型完全一致 = {same}"
+
+
+def _svh_ints(text):
+    """解析 params.svh 的 `localparam int NAME = N;` → {NAME: N}"""
+    out = {}
+    for m in re.finditer(r"localparam\s+int\s+([A-Za-z0-9_]+)\s*=\s*(-?\d+)\s*;", text):
+        out[m.group(1)] = int(m.group(2))
+    return out
+
+
+def _read_dec(path):
+    return np.loadtxt(path, dtype=np.int64).reshape(-1)
+
+
+def check_i8_contract(q, params, buf, gbuf):
+    """8. int8 数据契约（docs/66 §2）：总字节 / 数组边界 / A-AN 单位一致 / 打包自洽"""
+    msgs, ok = [], True
+
+    def req(cond, text):
+        nonlocal ok
+        cond = bool(cond)
+        ok = ok and cond
+        msgs.append(("✓" if cond else "✗") + text)
+
+    a = R.an_layout()
+    wblocks = [e for e in a if not R.is_gamma(e[0])]
+    gblocks = [e for e in a if R.is_gamma(e[0])]
+
+    # ---- 总字节账：w.mem 393,216 B + gamma 512 B = 393,728 = 参数量
+    req(R.F == 320 and R.WMEM_BYTES == R.A_TOTAL == 393216 and R.GAMMA_BYTES == R.G_TOTAL == 512
+        and R.WMEM_BYTES + R.GAMMA_BYTES == 393728 == R.TOTAL_PARAMS and buf.size == 393216,
+        f"总字节 = 权重 {R.WMEM_BYTES:,} B（w.mem {buf.size:,} 行）+ γ {R.GAMMA_BYTES} B"
+        f"（gamma.mem {gbuf.size} 行）= {R.WMEM_BYTES + R.GAMMA_BYTES:,} = 参数量 {R.TOTAL_PARAMS:,}")
+    req(R.AN_TOTAL == 98304 and R.AN_TOTAL * 4 == R.A_TOTAL
+        and R.WMEM_WORDS == R.AN_TOTAL,
+        f"AN_TOTAL = {R.AN_TOTAL:,} = A_TOTAL/4 = {R.A_TOTAL:,}/4（每字 4 个 int8）")
+
+    # ---- 数组边界：3 个 32-bit 数组 × 32,768 字 = 98,304 字；k>>15=a、k&0x7fff=addr
+    req(R.N_ARRAYS == 3 and R.ARRAY_DEPTH == 32768
+        and R.N_ARRAYS * R.ARRAY_DEPTH == R.AN_TOTAL,
+        f"数组 {R.N_ARRAYS}×{R.ARRAY_DEPTH:,} 字 = {R.N_ARRAYS * R.ARRAY_DEPTH:,} 字 = AN_TOTAL"
+        "（字下标 k → a=k>>15∈{0,1,2}、addr=k&0x7fff∈[0,32768)）")
+
+    # ---- 布局：权重紧排 [0,393,216)，γ 紧排 [0,512)；每块 4 字节对齐
+    wend = gend = 0
+    cont = al4 = True
+    for name, off, bo, rows, cols in a:
+        size = rows * cols
+        if R.is_gamma(name):
+            cont = cont and (bo == gend)
+            gend = bo + size
+        else:
+            cont = cont and (bo == wend)
+            wend = bo + size
+            al4 = al4 and (bo % 4 == 0) and (size % 4 == 0)
+    req(cont and wend == R.A_TOTAL and gend == R.G_TOTAL,
+        f"布局紧排连续无重叠：w.mem 0..{wend:,}、gamma.mem 0..{gend}；"
+        f"权重块 {len(wblocks)} + γ 块 {len(gblocks)}")
+    req(al4, "每个权重块 byte_off 与 size 均为 4 的倍数（天然 32-bit 字对齐）")
+
+    # ---- 数组边界：每块 32-bit 字区间 [an_word, an_word+words) ⊂ [0, 98304)
+    bad = []
+    for name, off, bo, rows, cols in wblocks:
+        words = (rows * cols + 3) // 4
+        w0, w1 = bo // 4, bo // 4 + words
+        if not (0 <= w0 < w1 <= R.AN_TOTAL):
+            bad.append(f"{name}[{w0},{w1}) 越界")
+        if w0 // R.ARRAY_DEPTH not in (0, 1, 2) or (w1 - 1) // R.ARRAY_DEPTH not in (0, 1, 2):
+            bad.append(f"{name} 数组号越界")
+        if words * 4 != rows * cols:
+            bad.append(f"{name} 字数非整")
+    req(not bad, f"数组边界：全部权重字区间 ⊂ [0, {R.AN_TOTAL:,})，无块越界/跨到第 4 数组"
+        + ("" if not bad else "；" + "; ".join(bad[:3])))
+
+    # ---- A/AN 单位一致：AN_* = byte_off//4；params.svh 与 params.json 逐块对齐
+    svh = _svh_ints((ROOT / "rtl" / "params.svh").read_text(encoding="utf-8"))
+    entries = {e["name"]: e for e in params["layout"]}
+    bad2, bad3 = [], []
+    for name, off, bo, rows, cols in a:
+        key = name.upper().replace(".", "_")
+        e = entries.get(name)
+        if e is None:
+            bad2.append(f"{name} 不在 params.json")
+            continue
+        if R.is_gamma(name):
+            idx = [n for n, *_ in gblocks].index(name)
+            if not (e["byte_off"] == bo == idx * 128 and e["gram_word0"] == idx * 16
+                    and e["region"] == "gamma.mem"):
+                bad2.append(f"{name} gram 定位错")
+            continue
+        A, AN = svh.get(f"A_{key}"), svh.get(f"AN_{key}")
+        words = (rows * cols + 3) // 4
+        if A != bo or AN != bo // 4:
+            bad2.append(f"{name}: svh A={A} AN={AN} 期望 {bo}/{bo // 4}")
+        if not (e["offset"] == bo and e["byte_off"] == bo and e["an_word"] == bo // 4
+                and e["words"] == words and e["an_word"] * 4 == e["offset"]
+                and e["an_word"] == e["offset"] // 4):
+            bad3.append(f"{name}: params.json an_word/offset 不一致")
+    for k, want in (("A_TOTAL", R.A_TOTAL), ("AN_TOTAL", R.AN_TOTAL),
+                    ("G_TOTAL", R.G_TOTAL), ("GN_TOTAL", R.GN_TOTAL)):
+        if svh.get(k) != want:
+            bad2.append(f"svh {k}={svh.get(k)} 期望 {want}")
+    req(not bad2, "A_*/AN_* 逐块对齐：params.svh 的 A_*=byte_off、AN_*=byte_off/4、"
+        "A_TOTAL/AN_TOTAL/G_TOTAL/GN_TOTAL 全部正确"
+        + ("" if not bad2 else "；" + "; ".join(bad2[:3])))
+    req(not bad3, "params.json 的 offset/an_word/words 与 LAYOUT 一致，且 an_word*4 == offset"
+        + ("" if not bad3 else "；" + "; ".join(bad3[:3])))
+    if "sh" in params:
+        req(all(int(params["sh"][k]) == int(q["sh"][k]) for k in R.SH_KEYS),
+            "params.json 的 sh 与标定 SH 一致")
+
+    # ---- per-tensor 文件（19 个）与 w.mem/gamma.mem 字节自洽
+    bad4 = []
+    for name, off, bo, rows, cols in a:
+        f = ROOT / "mem" / (name.replace(".", "_") + ".mem")
+        if not f.exists():
+            bad4.append(f"{name}: 缺 {f.name}")
+            continue
+        vals = _read_dec(f)
+        size = rows * cols
+        if vals.size != size or vals.min() < -127 or vals.max() > 127:
+            bad4.append(f"{name}: 行数/取值越界")
+            continue
+        src = gbuf if R.is_gamma(name) else buf
+        if not np.array_equal((vals & 0xFF).astype(np.int64), src[bo:bo + size].astype(np.int64)):
+            bad4.append(f"{name}: 字节流与 w.mem/gamma.mem 不一致")
+    req(not bad4, f"per-tensor 文件 {len(a)} 个与 w.mem/gamma.mem 字节逐位自洽（有符号 -127..127）"
+        + ("" if not bad4 else "；" + "; ".join(bad4[:3])))
+
+    # ---- mem/ 真源：w.mem / gamma.mem 行数与取值
+    wf = _read_dec(ROOT / "mem" / "w.mem")
+    gf = _read_dec(ROOT / "mem" / "gamma.mem")
+    req(wf.size == 393216 and wf.min() >= 0 and wf.max() <= 255
+        and np.array_equal(wf, buf.astype(np.int64)) and gf.size == 512
+        and gf.min() >= 0 and gf.max() <= 255 and np.array_equal(gf, gbuf.astype(np.int64)),
+        f"mem/w.mem {wf.size:,} 行（0..255）、mem/gamma.mem {gf.size} 行，与 pack() 字节流一致")
+
+    # ---- hexmem 打包自洽：w0/w1/w2（32,768 行×8 hex 小端）+ gram（64 行×16 hex 小端）
+    bad5 = []
+    hexdir = ROOT / "mem" / "hex"
+    words32 = []
+    for ai in range(3):
+        f = hexdir / f"w{ai}.mem"
+        if not f.exists():
+            bad5.append(f"缺 {f.name}")
+            continue
+        lines = [ln for ln in f.read_text(encoding="ascii").splitlines() if ln.strip()]
+        if len(lines) != 32768 or any(not re.fullmatch(r"[0-9a-f]{8}", ln) for ln in lines):
+            bad5.append(f"{f.name}: {len(lines)} 行/格式错")
+            continue
+        words32.append(np.array([int(ln, 16) for ln in lines], dtype=np.uint32))
+    if words32:
+        w32 = np.concatenate(words32)
+        b = np.empty(R.WMEM_BYTES, dtype=np.uint8)
+        for j in range(4):
+            b[j::4] = ((w32 >> np.uint32(8 * j)) & np.uint32(0xFF)).astype(np.uint8)
+        if not np.array_equal(b.astype(np.int64), buf.astype(np.int64)):
+            bad5.append("w0/w1/w2 还原字节流 != w.mem")
+    gpath = hexdir / "gram.mem"
+    if not gpath.exists():
+        bad5.append("缺 gram.mem")
+    else:
+        glines = [ln for ln in gpath.read_text(encoding="ascii").splitlines() if ln.strip()]
+        if len(glines) != 64 or any(not re.fullmatch(r"[0-9a-f]{16}", ln) for ln in glines):
+            bad5.append(f"gram.mem: {len(glines)} 行/格式错")
+        else:
+            gw = np.array([int(ln, 16) for ln in glines], dtype=np.uint64)
+            g8 = np.empty(R.GAMMA_BYTES, dtype=np.uint8)
+            for j in range(8):
+                g8[j::8] = ((gw >> np.uint64(8 * j)) & np.uint64(0xFF)).astype(np.uint8)
+            if not np.array_equal(g8.astype(np.int64), gbuf.astype(np.int64)):
+                bad5.append("gram.mem 还原字节流 != gamma.mem")
+    # 旧 hex/w.mem 不应再存在
+    if (hexdir / "w.mem").exists():
+        bad5.append("旧的 mem/hex/w.mem 仍存在（int8 不再使用）")
+    req(not bad5, "hexmem 自洽：w0/w1/w2 各 32,768 行×8 hex（32-bit 小端）、gram 64 行×16 hex"
+        "（64-bit 小端），还原字节流 == w.mem/gamma.mem；旧 hex/w.mem 已删"
+        + ("" if not bad5 else "；" + "; ".join(bad5[:3])))
+    return ok, "；".join(msgs)
+
+
+def check_golden(q, golden):
+    """9. golden 重算：stored golden.json == 本次重算；from_mem 复现 golden 与 board 贪心"""
+    stored = json.loads((VEC / "golden.json").read_text(encoding="utf-8"))
+    same_logits = all(
+        s1["logits"] == s2["logits"] and s1["argmax"] == s2["argmax"]
+        for s1, s2 in zip(stored["steps"], golden["steps"]))
+    same_meta = (stored["meta"]["prompt"] == golden["meta"]["prompt"]
+                 and stored["meta"]["tokens"] == golden["meta"]["tokens"]
+                 and stored["meta"]["n_steps"] == golden["meta"]["n_steps"]
+                 and stored["meta"]["sh"] == golden["meta"]["sh"])
+    # from_mem 回读复现 golden.json（step0 = prefill 末位，step s 输入 = step s-1 argmax）
+    m = R.Tessera.from_mem(ROOT / "mem")
+    logits = m.prefill(PROMPT)[-1]
+    ok_mem = (logits.tolist() == stored["steps"][0]["logits"])
+    for s in range(1, len(stored["steps"])):
+        lg = m.decode_one(stored["steps"][s - 1]["argmax"])
+        ok_mem = ok_mem and (lg.tolist() == stored["steps"][s]["logits"])
+    # board prompts：from_mem 贪心 48 token 与 golden_board_prompts.json 一致
+    bp = json.loads((VEC / "golden_board_prompts.json").read_text(encoding="utf-8"))
+    ok_board, bad_bp = True, []
+    for name, prompt in gen_board_prompts.PROMPTS.items():
+        got = gen_board_prompts.greedy(m, prompt, 48)
+        if got != bp[name]["tokens"]:
+            ok_board = False
+            bad_bp.append(name)
+    ok = same_logits and same_meta and ok_mem and ok_board
+    return ok, (f"golden.json 与重算逐 logit/argmax 一致 = {same_logits}（meta 一致 = {same_meta}）；"
+                f"from_mem 回读复现 8 步 logits = {ok_mem}；"
+                f"board 三 prompt 48-token 贪心与 golden_board_prompts.json 一致 = {ok_board}"
+                f"（First:\\n\\n tokens[0]={bp['First:\\n\\n']['tokens'][0]}、"
+                f"ROMEO: tokens[0]={bp['ROMEO:']['tokens'][0]}、"
+                f"zzzzzzzz tokens[0..7]={bp['zzzzzzzz']['tokens'][:8]}）"
+                + ("" if ok_board else f"；不一致 {bad_bp}"))
+
+
+def check_torch(q):
+    """10. ref_int vs Torch TessNet(hard=True + int8 权重) 逐 logit 相等"""
+    res = check_i8_torch.run(weights=q["weights"], luts=q["luts"], sh=q["sh"],
+                             tables=q["tables"], verbose=False)
+    return res["ok"], res["detail"]
 
 
 def diag_resolution(q):
@@ -175,17 +417,24 @@ def main():
     q = quantize.main()
     t1 = time.perf_counter()
     buf, params = export_mem.main(q["weights"], q["scales"], q["luts"], q["sh"], q["tables"])
+    gbuf = export_mem.pack(q["weights"])[1]
     t2 = time.perf_counter()
     golden = gen_vectors.main(q["weights"], q["luts"], q["sh"], q["tables"])
+    make_hexmem.main()
+    gen_board_prompts.main()
     t3 = time.perf_counter()
 
+    fd = diag_fp32(q)
     checks = [("参数量", check_params()),
               ("BFP 量化往返", check_bfp()),
               ("确定性", check_determinism(q, golden)),
-              ("fp32 对照", check_fp32(q)),
+              ("fp32 对照", check_fp32(fd)),
               ("prefill/decode 等价", check_paths(q)),
               ("int32 不溢出", check_i32(q)),
-              ("mem 回读一致", check_mem(q))]
+              ("mem 回读一致", check_mem(q)),
+              ("int8 数据契约", check_i8_contract(q, params, buf, gbuf)),
+              ("golden 重算", check_golden(q, golden)),
+              ("Torch int8 对拍", check_torch(q))]
     checks = [(n, _fmt(r)) for n, r in checks]
     dg = diag_resolution(q)
     t4 = time.perf_counter()
@@ -194,10 +443,12 @@ def main():
     nwarn = sum(1 for _n, (s, _m) in checks if s == "WARN")
 
     f, c = dg["formula"], dg["chosen"]
+    bp = json.loads((VEC / "golden_board_prompts.json").read_text(encoding="utf-8"))
     lines = [
-        "Tessera-440K · Python 整数参考模型自检",
+        "Tessera-440K · Python 整数参考模型自检（int8 权重版 · docs/66）",
         f"生成时间 {time.strftime('%Y-%m-%d %H:%M:%S')}",
-        f"CONTRACT: V=512 D=128 L=2 H=8 HD=16 KVH=2 F={R.F} TMAX=128；参数量 {R.TOTAL_PARAMS:,}",
+        f"CONTRACT: V=512 D=128 L=2 H=8 HD=16 KVH=2 F={R.F} TMAX=128；参数量 {R.TOTAL_PARAMS:,}；"
+        f"int8 权重平铺 w.mem {R.WMEM_BYTES:,} B + gamma.mem {R.GAMMA_BYTES} B",
         "",
         f"SH 标定（{q['iters']} 趟前向，标定 prompt={quantize.CALIB_PROMPT!r}）：",
         "  " + " ".join(f"{k}={v}" for k, v in q["sh"].items()),
@@ -219,40 +470,51 @@ def main():
         f"{c['xn1']:.2f}、残差饱和 {c['sat']:.1f}%、末位余弦 {c['cos']:.4f}",
         "  原因：Pow2-RMSNorm 的 k=max(0,bitlen(ss)-7) 等效于除以 r²，输出幅度 ≈ γ/r；"
         "残差 r 越大，后一层 norm 输出越少 bit，1 LSB 的相对误差就越大。",
-        "备注 3（其它 CONTRACT 歧义与取舍）：",
-        ("  * L1 权重块起始 0x36000 与 L0.down（…+0x38000）重叠且总数只有 385,536，"
-         "已按紧密打包改为 0x38000，终点 0x60200 = 393,728；"
-         if R.F == 320 else
-         f"  * 权重布局按紧密打包顺排（FFN={R.F}：gate/up 行数、down 列数 = {R.F}，"
-         f"L1.wq 起 0x{R.LAYOUT[8][1]:X}，终点 0x{R.TOTAL_PARAMS:X}）；"),
-        "  * 末层 Norm 无独立 γ，复用 L1.g2；",
-        "  * GQA 映射 q 头 h → kv 头 h//4；RoPE 头内相邻维成对 (2i,2i+1)，索引 pos*8+i；",
-        "  * EXP_LUT[d]=round(128*exp(-d/4))（统一 8 位）、SILU_LUT[g+128]=sat8(round(silu(g))) "
-        "（CONTRACT 只固定了项数与 Q 格式；EXP_LUT[0]=128、p=(e*R)>>23）；",
-        "  * softmax 的 p 上限天然是 64（2^30/2^24），AV 增益已由 SH_AV 吸收。",
+        "备注 3（int8 契约与布局，docs/66 §2）：",
+        "  * 全部权重（emb + 线性层 + γ）int8；w.mem = emb + linears 紧排 393,216 B"
+        "（每元素 1 字节、行主序无 padding），γ 4×128=512 B 单独放 gamma.mem；"
+        "393,216 + 512 = 393,728 = 参数量。",
+        "  * 32-bit 平铺 ROM：3 个数组 × 32,768 字（4 权重/字，小端 {b[4k+3..4k]}），"
+        "共 98,304 字 = AN_TOTAL = A_TOTAL/4；字下标 k → 数组 a=k>>15、地址 addr=k&0x7fff；"
+        "A_*=字节偏移、AN_*=A_*/4。",
+        "  * gram ROM：γ 4 行 × 128 B → 64 个 64-bit 字（每行 16 字，小端）；"
+        "gram[r*16+q]，r=0..3 → L0.g1,L0.g2,L1.g1,L1.g2。",
+        "  * 权重量化：per-tensor 对称 int8，scale=max|w|/127、q=clamp(round(w/scale),-127,127)"
+        "（float32 口径，与 Torch q_ste 逐位一致）；γ = round+clamp(-127,127) 不缩放。",
+        "  * 标定：SH 8 趟前向（+2 趟 SH_ADD），per-channel 表 2,688 行不变；"
+        "SH_* 是 int8 权重下的重标定值（见上）。",
+        "  * 旧的 int4 权重布局（L1.wq 0x36000 重叠等）已废弃；int4 产物备份在 "
+        "results/mem_v16_backup/、results/mem_v18_backup/。",
+        "  * per-tensor 文件 mem/<tensor>.mem 仍保留（有符号十进制、未打包，tb 可用）；"
+        "ROM 真源为 mem/w.mem、mem/gamma.mem、mem/hex/w0..w2.mem、mem/hex/gram.mem。",
+        "  * 末层 Norm 无独立 γ，复用 L1.g2；GQA 映射 q 头 h → kv 头 h//4；"
+        "RoPE 头内相邻维成对 (2i,2i+1)，索引 pos*8+i；",
+        "  * EXP_LUT[d]=round(128*exp(-d/4))、SILU_LUT[g+128]=sat8(round(silu(g)))；"
+        "softmax 的 p 上限天然是 64（2^30/2^24），AV 增益已由 SH_AV 吸收。",
         "",
-        "备注 4（精度：per-channel 重量化 + emb 保持 int8，任务书要求 cosine ≥ 0.98）：",
+        "备注 4（精度：int8 权重 + per-channel 重量化，任务书要求 cosine ≥ 0.98）：",
         "  语义：y_q[n] = sat8(rs(y32[n]*MUL[n], 7+SH[n]))，MUL∈[64,127]（Q7 尾数）、"
         "SH∈[0,15]；每行一组，由标定给出（见 quantize.row_tables）。",
-        "  演进（都是实测，逐位比较口径见 [fp32 对照]）：",
-        "    全 int4 + 全局 SH            : 余弦 0.7401，argmax 5/8",
-        "    全 int4 + per-channel        : 余弦 0.8594，argmax 3/8（只加逐行缩放不够）",
-        "    emb int8 + 其余 int4 + per-channel : **余弦 0.9963，argmax 8/8**（本版）",
-        "    全 int8 基线                 : 余弦 0.9969，argmax 8/8",
-        "  为什么必须让 emb 留 int8：emb 同时是 embedding 查表源，int4 后残差流起点只有 ±8，"
-        "layer1 的残差 ss 在 Pow2-RMSNorm 的 k=bitlen(ss)-7 阶跃边界附近抖动，"
-        "k 翻转 → 整层放大/缩小 2 倍，余弦掉到 0.86（同网格口径 0.9105 也是这个原因）。"
-        "per-channel 只作用于 GEMM 输出，救不了起点精度。",
-        f"  代价：emb 65,536 B（int8）+ 其余 {R.I4_PARAMS // 2:,} B（int4）+ γ 512 B = "
-        f"{R.WMEM_BYTES:,} B，仍只有全 int8 的 58%；BRAM 用量见 docs/20_verify.md。",
-        "  另外：AV 仍用全局 SH（AV 也上逐行表实测更差：0.48）；LM Head 的逐行表恒为 "
-        "(127,0) 且 RTL 不消费 —— logits 是 int32、跨行必须可比，逐行缩放会改 argmax。",
+        f"  本版（全 int8 权重 + per-channel + emb int8）：实数口径余弦 {fd['cos_real']:.4f}、"
+        f"同网格口径 {fd['cos_grid']:.4f}，argmax 与 fp32 一致 {fd['agree']}/8。",
+        "  LM Head 的逐行表恒为 (127,0) 且 RTL 不消费 —— logits 是 int32、跨行必须可比；",
+        "  AV 仍用全局 SH（AV 上逐行表实测更差）。",
         "",
-        f"输出：mem/w.mem {buf.size:,} 行、mem/params.json、rtl/params.svh、"
-        f"results/vectors/golden.json",
-        f"8 步 argmax = {[s['argmax'] for s in golden['steps']]}",
+        "备注 5（int8 数据自检补充）：",
+        f"  * 总字节 393,216 + 512 = 393,728；数组边界 3×32,768 字；AN = A/4；"
+        f"per-tensor 19 张与 hexmem 打包还原逐位自洽（见 [int8 数据契约]）。",
+        f"  * golden：8 步 argmax = {[s['argmax'] for s in golden['steps']]}；"
+        f"board golden（48 token）：First:\\n\\n tokens[0]={bp['First:\\n\\n']['tokens'][0]}、"
+        f"ROMEO: tokens[0]={bp['ROMEO:']['tokens'][0]}、"
+        f"zzzzzzzz tokens[0..7]={bp['zzzzzzzz']['tokens'][:8]}。",
+        f"  * check_i8_torch：ref_int vs Torch(hard=True + int8 权重) 8192 logits 逐 logit 相等"
+        f"（int 权重/SH/per-channel 表一致），见 [Torch int8 对拍]。",
+        "",
+        f"输出：mem/w.mem {buf.size:,} 行、mem/gamma.mem 512 行、mem/hex/w0..w2 各 32,768 行 + "
+        f"gram 64 行、mem/params.json、rtl/params.svh、results/vectors/golden.json、"
+        f"golden_board_prompts.json",
         f"耗时：quantize {t1 - t0:.2f}s，export {t2 - t1:.2f}s，"
-        f"vectors {t3 - t2:.2f}s，自检 {t4 - t3:.2f}s，合计 {t4 - t0:.2f}s",
+        f"vectors+hexmem+board {t3 - t2:.2f}s，自检 {t4 - t3:.2f}s，合计 {t4 - t0:.2f}s",
         f"结论：{'全部通过' if ok else '存在 FAIL'}"
         + (f"（{nwarn} 项 WARN）" if nwarn else ""),
     ]

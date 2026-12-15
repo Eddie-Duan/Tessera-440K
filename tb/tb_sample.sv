@@ -2,6 +2,7 @@
 // ============================================================================
 //  tb_sample.sv —— 采样（CTRL[2]=SAMPLE_EN / CTRL[3]=SAMPLE_T2）在 sched 层的验证
 //
+//  int8 权重格式（docs/66_int8.md §2）：3 个 32-bit 权重数组 wm0/wm1/wm2 + gram。
 //  prompt = 8×'z'（122，与板上 zzzzzzzz 场景一致）；n_gen=8。
 //  依次跑 4 次：贪心(sample_en=0) / 采样 T=1 / 采样 T=1 重跑 / 采样 T=2，
 //  检查：
@@ -20,11 +21,14 @@ module tb_sample;
   logic rst_n = 0;
   always #10 clk = ~clk;                 // 50 MHz
 
-  localparam int WW = 28736;
-  localparam int AW = 18432;
+  localparam int WW = 32768;             // 每个 32-bit 权重数组的字数（3 个数组 = 98,304 字）
+  localparam int AW = 18432;             // amem 字数（64-bit）
 
   // ---------------------------------------------------------------- 存储模型
-  logic [63:0] wmem [0:WW-1];
+  logic [31:0] wm0 [0:WW-1];
+  logic [31:0] wm1 [0:WW-1];
+  logic [31:0] wm2 [0:WW-1];
+  logic [63:0] gram [0:63];
   logic [63:0] amem [0:AW-1];
   logic [63:0] cos_rom [0:255];
   logic [63:0] sin_rom [0:255];
@@ -32,7 +36,10 @@ module tb_sample;
   logic [8:0]  prompt_rom [0:127];
 
   initial begin
-    $readmemh("mem/hex/w.mem", wmem);
+    $readmemh("mem/hex/w0.mem", wm0);
+    $readmemh("mem/hex/w1.mem", wm1);
+    $readmemh("mem/hex/w2.mem", wm2);
+    $readmemh("mem/hex/gram.mem", gram);
     $readmemh("mem/hex/rope_cos.mem", cos_rom);
     $readmemh("mem/hex/rope_sin.mem", sin_rom);
     $readmemh("mem/hex/silu_lut.mem", silu_rom);
@@ -47,8 +54,10 @@ module tb_sample;
   logic [6:0]  n_prompt;
   logic [7:0]  n_gen;
   logic        sample_en = 0, sample_t2 = 0;
-  logic [15:0] waddr;
-  logic [63:0] wdata, wdata_r;
+  logic [16:0] waddr;
+  logic [31:0] wdata, wdata_r;
+  logic [5:0]  gaddr;
+  logic [63:0] gdata, gdata_r;
   logic [14:0] araddr, wraddr;
   logic [63:0] ardata, ardata_r, wrdata;
   logic [7:0]  wrsel;
@@ -64,8 +73,16 @@ module tb_sample;
   logic signed [31:0] lg_data;
   logic [31:0] perf_cycle, perf_wbytes, perf_macs;
 
-  always_ff @(posedge clk) wdata_r <= wmem[waddr];
+  // 17-bit 字地址 = {arr[1:0], addr[14:0]}：按契约选 3 个 32-bit 数组
+  wire [1:0] w_arr = waddr[16:15];
+  always_ff @(posedge clk)
+    wdata_r <= (w_arr == 2'd0) ? wm0[waddr[14:0]] :
+               (w_arr == 2'd1) ? wm1[waddr[14:0]] : wm2[waddr[14:0]];
   assign wdata = wdata_r;
+
+  // γ 读：gaddr 后 1 拍有效
+  always_ff @(posedge clk) gdata_r <= gram[gaddr];
+  assign gdata = gdata_r;
 
   always_ff @(posedge clk) ardata_r <= amem[araddr];
   assign ardata = ardata_r;
@@ -94,6 +111,7 @@ module tb_sample;
     .sample_en(sample_en), .sample_t2(sample_t2),
     .busy(busy), .done(done), .token_out(token_out), .token_valid(token_valid),
     .waddr(waddr), .wdata(wdata),
+    .gaddr(gaddr), .gdata(gdata),
     .araddr(araddr), .ardata(ardata),
     .wraddr(wraddr), .wrdata(wrdata), .wrsel(wrsel), .wr_en(wr_en),
     .caddr(caddr), .cdata(cdata), .saddr(saddr), .sdata(sdata),
@@ -148,8 +166,9 @@ module tb_sample;
       endcase
       run = k;
       tok_cnt = 0;
-      @(posedge clk) start = 1;
-      @(posedge clk) start = 0;
+      // 非阻塞驱动 start（寄存器输出语义，避免与 DUT 组合 waddr 同拍竞争）
+      @(posedge clk) start <= 1'b1;
+      @(posedge clk) start <= 1'b0;
       r = 0;
       while (!done && r < 20_000_000) begin @(posedge clk); r = r + 1; end
       if (!done) begin $display("[FAIL] run %0d timeout", k); $fatal; end
@@ -171,10 +190,10 @@ module tb_sample;
       if (k == 1) cyc_s = perf_cycle;
     end
 
-    // 1) 贪心 == golden zzzzzzzz[0..7]（v16 生产权重：'e',' ','a','n','d',' ','t','h'）
+    // 1) 贪心 == golden zzzzzzzz[0..7]（int8 生产权重：'e','d',' ','t','h','e',' ','s'）
     chk("greedy tokens == golden zzzzzzzz[0..7]",
-        greedy[0] == 101 && greedy[1] == 32 && greedy[2] == 97 && greedy[3] == 110 &&
-        greedy[4] == 100 && greedy[5] == 32 && greedy[6] == 116 && greedy[7] == 104);
+        greedy[0] == 101 && greedy[1] == 100 && greedy[2] == 32 && greedy[3] == 116 &&
+        greedy[4] == 104 && greedy[5] == 101 && greedy[6] == 32 && greedy[7] == 115);
 
     // 2) T=1 两次完全一致（确定性）
     chk("T=1 deterministic (two runs equal)",
@@ -213,5 +232,3 @@ module tb_sample;
     $finish;
   end
 endmodule
-
-

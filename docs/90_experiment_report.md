@@ -611,4 +611,136 @@ v16 判平（old 略正、new 略负）；且 F448_30k 不及 F448_8k（new128 �
 | 21 | v19（FFN=448）构建（19:50–20:02） | `bd.tcl bitstream` | 综合 WNS +5.357；BRAM **144.5/140**；`place_design` DRC UTLZ-1 → **无 bit** | **不采用**：32,768 字悬崖；FFN ≤ 404 才装得下 | §10.4、`docs/20_verify.md` §8、`results/exp/ffn448_synth/` |
 | 22 | 30k ckpt "崩了" 诊断（19:48–19:50） | `diag30k.py` 重载 ckpt 复评 | ckpt 正常（首 8 批 43.95%、24 批 44.19%）；假跌根因=restore best 后未 recalibrate | 修 `train_distill`/`ffn_probe` | §10.3、`results/exp/diag30k.*` |
 | 23 | 参考/非部署 ckpt（eval_v2 附录） | `trained_i8`（int8 重训）、`trained_float`（fp32）、`trained_from_mem`（旧路线）、`trained_v2c` | 部署口径下 i8 21.19/20.64、float 16.18（非部署口径）；from_mem 40.70/39.52；v2c 43.56/42.56 | 均**非生产**（i8/float 口径不匹配，v2c 未超 v16） | `results/eval_v2/leaderboard.md` 附录、`docs/65` §3.6 |
-| — | **未执行/未做** | ① S0-30k 对照（大概率复现 v16）；② byte-on-corpus_v2 对照（BPE 归因）；③ BPE 集成（改 9-bit 外壳+固件）；④ 更强 seq128 teacher；⑤ FFN>404（需改 ROM 组织）；⑥ `docs/50_technique.md` E0–E7 板级测量 ladder（本轮板未连/未做）；⑦ int8 权重与 per-group 缩放（装不下/需改 RTL） | — | 留给下一轮，按需授权 | `docs/50_technique.md`、`docs/65` §3.6、§9.6 |
+| 24 | int8 权重复评（21:1x，eval_v2 部署口径） | `trained_i8` 4 格 + 配对 CI | **45.199 / 44.254 / 44.949 / 44.029** vs v16 +1.34/+1.47/+0.66/+0.77（CI 全不含 0）；σ_uni 34721 | **采纳（v20）** | §12.1、`results/eval_i8_check.log` |
+| 25 | int8 ROM 探针（21:2x–22:0x） | `int8rom_probe2`：位宽/数组组合 OOC synth；`int8rom_probe3` 验证 | 规则 `tile=位宽×ceil(字数/32768)`；64-bit 128 块 ✗；**3×32-bit = 96 块 ✓**；probe3 = 96/0/32 | 选 3×32-bit 数组 + gram 64-bit | §12.2、`results/int8rom2_vivado*.log`、`results/probe3.log` |
+| 26 | int8 实现 + 仿真（22:0x–22:47） | T1 工具 / T2 RTL / T3 tb 并行 | run_all 11/11、`check_i8_torch` 8192 exact、sim **10/10 ALL PASS**；tb_sample 首轮 FAIL = 旧编译单元假象（删 xsim.dir 即过） | 采纳 | §12.3–12.4、`results/_rtl_final_sim.log` |
+| 27 | v20a 构建（22:34–22:38） | `bd.tcl bitstream`（3×32-bit 数组，三路读） | 综合 WNS +5.541；**LUT 69,775/53,200（131%）**、BRAM 21.5；三条 32K×32 被推成 LUT → `place_design` DRC UTLZ-1 → 无 bit | 修复：独立同步读 + 寄存 mux | §12.5、`results/bd_vivado_v20.log` |
+| 28 | v20b 构建 + 上板（22:50–23:1x） | 修复后 `bd.tcl`（972 s）；JTAG 烧 v20 复核 | WNS **+1.954** / WHS +0.065；LUT **13,483（25.34%）**、FF 5,439、BRAM **117.5/140**、DSP 36；bit `AB4FFCBF…`；**板上 48/48×3 + 采样 T=1/T=2 与 tb 一致**；cycles +10.1~10.4%（174.9 tok/s） | **采纳（生产 v20）** | §12.5–12.6、`results/hw_v20_all.log`、`results/hw_v20_cycles.log` |
+| — | **未执行/未做** | ① S0-30k 对照（大概率复现 v16）；② byte-on-corpus_v2 对照（BPE 归因）；③ BPE 集成（改 9-bit 外壳+固件）；④ 更强 seq128 teacher；⑤ FFN>320（需重排 ROM/外挂存储，int8 下 3×32-bit 已用满 32,768 字）；⑥ `docs/50_technique.md` E0–E7 板级测量 ladder（板已连，未按该协议跑）；⑦ per-group/更细粒度 int8 缩放、int8+FFN 组合 | — | 留给下一轮，按需授权 | `docs/50_technique.md`、`docs/65` §3.6、§9.6 |
+
+---
+
+## 12. INT8 权重部署（12/15 21:10–23:xx）：评测尺 + 上板确证的收益
+
+**一句话**：int4→int8 权重是本轮唯一同时通过 `eval_v2` 与板上复核的收益（四格 +0.66~+1.47 pt）；
+ROM 改为 3×32,768×32 位数组 + 64 位 distributed `gram`（**96 块 RAMB36**），代价是 decode 拍数 +11.5%。
+设计契约见 `docs/66_int8.md`，构建记录见 `docs/20_verify.md` §9。
+
+### 12.1 收益确认（eval_v2，部署口径）
+
+12-15 下午的容量诊断（`docs/65` §3.6）已给出：int8 权重 +1.26/+1.31 pt，float 训练无增益（→ 上限在容量/架构，不在量化）。
+本轮直接用现成的 `tools/tessera/trained_i8.npz`（int8 重训权重，同配方 FFN=320）在 eval_v2 部署口径
+（`hard=True`；old100k / new1m × seq64 / seq128）复评（`results/eval_i8_check.log`，σ_uni 34,721.4）：
+
+| 模型 | old64 | old128 | new64 | new128 | 评测 seed |
+|---|---|---|---|---|---|
+| v16（int4 生产） | 43.859 | 42.784 | 44.289 | 43.264 | 1562/781/15627/7813 |
+| **trained_i8（int8）** | **45.199** | **44.254** | **44.949** | **44.029** | 同上 |
+| Δ（int8 − v16） | **+1.340** | **+1.470** | **+0.660** | **+0.765** | — |
+
+（CE_uni 2.4769 / 2.5077 / 2.4649 / 2.4937；权重 vs fp32 逐张量余弦 0.99971–0.99999（`trained_i8` 复算），
+旧 int4 per-row 0.9906–0.9999；端到端以 eval_v2 为准。）
+
+### 12.2 ROM 探针：int8 为什么装不下、怎样装下
+
+位平面 ROM 的 tile 规则（`scripts/int8rom_probe/`、`int8rom_probe2/` 实测）：**tile 数 = 位宽 × ceil(字数 / 32,768)**。
+
+| 组织 | 字数 | tile | 结论 |
+|---|---|---|---|
+| int4（v18）：1×64-bit 深、位平面 64 平面 | 28,736 个 64-bit 字 | 64 × 1 = **64** | v18 实际 64 块 |
+| int8 沿用 64-bit 宽读 | 49,152 个 64-bit 字 | 64 × 2 = **128** | ✗ 加 rest 21.5 → 149.5/140 |
+| int8 改 3×32,768 的 32 位数组 | 98,304 个 32-bit 字 | 32 × 1 × 3 = **96** | ✓ 加 rest → **117.5/140** |
+| 其它（1×32 位 32768 字 等）探针模式 | — | 128 / 104 等 | 均超或不可用 |
+
+γ（512 B）走 `gram` 64×64-bit distributed（1 拍读），不占 BRAM；amem 16 块、rest 小表合计 ~21.5 不变。
+
+### 12.3 实现（T1 工具 / T2 RTL / T3 tb 并行）
+
+- **数据格式**：`w.mem` 393,216 B = `w0/w1/w2` 三个 32,768×32 位数组（`waddr[16:15]` 选数组，`waddr[14:0]` 选字）；
+  每 32 位字 = 4 个 int8（线序 4 字节/字，`lane i = f_byte(entry, i)`）。`gemm_row` 每行读 `rw32 = klen/4` 字
+  （128 B→32 字、320 B→80 字、32 B→8 字），每 2 字拼 `{hi,lo}`（lo 先到、hi 后到）写 64×64 wrow LUTRAM；
+  run 阶段 `kw8 = klen/8`。权重读字节数不变：**393,856 B/步**。
+- **RTL**：`tess_pkg`（`WBYTES=393,728`、`WROM_BYTES=393,216`、`WW32=98,304`、`WM_DEPTH=32,768`、`GRAM_W=64`、`FFN=320`）；
+  `tess_top`/`tess_axil`（3 数组 + `gram`，AW=7,680 不变，`gaddr/gdata` 接 sched；DBG 槽 0..3 仍 `{waddr_d[15:0], wdata_r[15:0]}`，
+  `TESS_DBG` 辅助 `f_wmem/f_wmem64/f_gram`）；`gemm_row`（17 位 waddr / 32 位 wdata / `wbase` 字偏移）；
+  `sched`（行基址 = klen/4 字；γ 走 gram 1 拍：`BG10=0/BG20=16/BG11=32/BG21=48`；emb/LM 32 字/行）；`mem_probe`；
+  `tess_axil.v` 薄壳未改；`norm_pow2.sv` 仅 1 行注释。`f_nib4/f_dot8q/f_exp4` 删除。
+- **工具**：`quantize.py`（per-tensor /127 + 行表）、`export_mem.py`（3 段 w0/w1/w2 + gamma）、`run_all.py`（**11 项自检全过**，1.41 s）、
+  `check_i8_torch.py`（T=1.0 自检 8,192 logits 与 ref 逐位相等）、`gen_board_prompts.py`、`make_hexmem.py`。
+- **新 `SH` 表**（标定后，`rtl/params.svh`）：L0 WQ 7 / WK 6 / WV 6 / WO 6 / GATE 8 / UP 9 / DOWN 3；
+  L1 WQ 9 / WK 8 / WV 7 / WO 6 / GATE 9 / UP 9 / DOWN 5；AV 7/7；**ADD 2/2**；`SCORE_SH=9`。
+- **tb**：`tb_gemm_row`/`tb_gemm_simple`/`tb_model`/`tb_sample`/`tb_axil` int8 化
+  （tb_model 新端口 WW=32,768×3、AW=18,432；tb_axil `f_wmem`/`f_wmem64` 暂存后位选、ROM 断言 ≥0x4000、emb 槽 16/17 = `f_wmem64(0x46*16)`）；
+  其余 5 个 tb 未改。**板 golden**（`results/vectors/golden_board_prompts.json`）：
+  `zzzzzzzz`=[101,100,32,116,104,101,32,115,111,...]（`"ed the so so …"`）、`ROMEO:`=[32,116,104,101,32,115,101,101,32,...]、
+  `First:\n\n`=[32×16,97,110,100,32,116,104,101,32,115,111,...]。
+
+### 12.4 仿真（10/10 ALL PASS，干净重编）
+
+22:40:27 删全部 `xsim.dir/snap_*` 后重编重跑，22:47:56 结束，EXIT=0（`results/_rtl_final_sim.log`）：
+
+| tb | 结果 |
+|---|---|
+| tb_axil | 83/83 |
+| tb_gemm_row | 144/144 cycles=944（rand klen=320 nt=3 nrows=16 checks=48 errs=0 cycles=9008；neg/pos 30/48 饱和 ±127） |
+| tb_gemm_simple | 16/16 cycles=176 |
+| tb_kv | 2048/2048 |
+| tb_lcd_text | 16/16 |
+| tb_model | **E2E PASS**（8 步 × 512 logits 全等、argmax 32、cycle=3,472,689、权重读 3,150,848 B、MAC 5,449,088） |
+| tb_norm | 71/71 cycles=336 |
+| tb_sample | 7/7（greedy = golden zzzzzzzz[0..7]；T=1 两次一致；T=2 与 T=1 不同且非全同） |
+| tb_softmax | 16/16 cycles=272 |
+| tb_uart | 5/5 |
+
+坑：**旧编译单元**——首轮 tb_sample 出 `0 0 0`、T=1/2 相同，是 xvlog 编到旧快照（xelab 行号 96/91 vs 当前 108）导致，
+干净重编即过；并发编辑时先删 `snap_*`。tb_gemm_row 旧阻塞 `start` 与 DUT 组合 waddr 预取竞争 → 改 NBA；
+tb_axil 的 xvlog 不支持对函数调用结果直接位选 → 先暂存。
+
+### 12.5 构建：v20a 的 LUT 事故与修复
+
+- **v20a（22:34–22:38，`results/bd_vivado_v20.log`）**：综合 0 error、post-synth WNS **+5.541 ns**；但
+  `wdata_r = waddr[16] ? wm2[...] : waddr[15] ? wm1[...] : wm0[...]` 让 Vivado 2020.2 **推断不出 block ROM**
+  （综合表 `p_0_out | 32768x32 | LUT` ×3）：Slice LUTs **69,775/53,200（131%）**、F7 Muxes 28,121/26,600、
+  BRAM 仅 21.5/140；`place_design` 报 5 条 **DRC UTLZ-1**（F7 Muxes / LUT as Logic / LUT6 / MUXF7 / Slice LUTs）→ 无 bit。
+  **教训：失败点不在 BRAM 容量（只用了 21.5），而在 ROM 推断模式**；只测容量的探针测不出这个。
+- **修复**：`rtl/tess_axil.sv`/`rtl/tess_top.sv` 每数组独立同步读 + 寄存选择位 mux（`wq0..wq2` + `wsel_r`；`wdata_r` 变 wire）；
+  OOC probe3（`scripts/int8rom_probe3/`）→ `RAMB36=96 RAMB18=0 LUT=32`（`results/probe3.log`、`results/synth_int8rom3/util.rpt`）。
+- **v20b（22:50–23:06，`results/bd_vivado_v20b.log`，exit 0 / 972 s）**：**post-synth WNS +5.541 ns**；
+  **post-impl WNS +1.954 ns / WHS +0.065 ns**（0 违例）；Slice LUTs **13,483/53,200（25.34%）**
+  （LUT as Logic 13,185、LUT as Memory 298、F7 Muxes 269）；Slice Registers 5,439（5.11%）；
+  **Block RAM Tile 117.5/140（83.93%；RAMB36E1 117 + RAMB18E1 1）**；DSP 36（16.36%）。
+  归档：`prj/tessera_ps/tessera_ps_v20.bit`（4,045,674 B，SHA256 `AB4FFCBF6B166B12EBFE8713F39CC58E40EB53BDEF375EFC4263710B2A09D64A`）、
+  `prj/tessera_ps/tessera_ps_v20.xsa`（1,146,219 B，SHA256 `7C3EF2E3250530475BA3BD94454FD92631B9701E71A83C44621344FAC72433C3`）；
+  报告 `results/exp/int8_v20_synth/`、`results/synth_ps/`。
+
+### 12.6 上板（v20 = int8 权重 + v18 采样路径）
+
+- JTAG 烧 `tessera_ps_v20.bit`（`results/_v20_board_all.tcl`；BOOT MODE=JTAG；PS 停下、不走 ELF，直接 AXI 写 prompt / 读 FIFO）；
+  板在线（APU / ARM / xc7z020，21:2x 烧 v18 后未断电）。
+- **贪心 48 token ×3 prompt 与 int8 golden 逐位一致（48/48 ×3）**（`results/hw_v20_all.log`）：
+  - `zzzzzzzz` → `"ed the so so so so so so so so so so the so so s"`（101 100 32 116 104 101 32 115 111 …）
+  - `First:\n\n` → 32×16 + `"and the so so so so so so so so "`（97 110 100 32 116 104 101 32 115 111 …）
+  - `ROMEO:` → `" the see the so so so so so so so so so so so so"`（32 116 104 101 32 115 101 101 32 …）
+  - int8 权重下输出偏重复（`so so so…`）——是当前 44 万参数/字节级词表的质量上限表现，不是 bug；质量以 eval_v2 与 512-logit E2E 逐位对拍为准。
+- **采样（v18 路径保留）**：`CTRL[2]=1`（T=1，CTRL=5）两次 48 token 逐位一致；前 8 个 token = `101 100 32 116 104 101 32 109` = `tb_sample` T=1；
+  T=2（CTRL=13）前 8 个 = `105 110 103 32 116 104 101 32` = `tb_sample` T=2。
+- **拍数（`results/_v20_cycles.tcl` 读 0x14/0x18 全 32 位，`results/hw_v20_cycles.log`）**：
+
+  | 运行 | v20(int8) 拍 | v16(int4) 拍 | 变化 |
+  |---|---|---|---|
+  | `ROMEO:`(6)+48 生成 | **14,568,873**（291.38 ms） | 13,192,617（263.85 ms） | +10.4% |
+  | `zzzzzzzz`(8)+48 生成 | **14,932,089**（298.64 ms） | 13,555,833（271.12 ms） | +10.1% |
+  | 平均 decode/步（47 步） | 285,904 拍 = 5.72 ms/token → **174.9 tok/s** | 257,232 拍 = 5.14 ms/token → 194.4 tok/s | +11.2% 拍 |
+  | prefill 8 token（仿真） | 1,494,585 拍 = 29.89 ms | 1,465,912 拍 = 29.32 ms | +2.0% |
+
+  与仿真自洽（decode 拍数随 t 线性 ≈ 280.8k + 166·t：仿真 7 步均值 282.6k、板上 47 步均值 285.9k）。
+
+### 12.7 决策与遗留
+
+- **生产 = v20**：int8 权重（`trained_i8.npz`；驱动 `trained.npz`/`trained_distill.npz`/`mem/`/`rtl/params.svh`）+ v18 采样路径；FFN 保持 320；
+  BPE 未集成（需 9-bit 传输外壳 + 固件编解码）；v16/v18 bit 存档保留，回退 = `tools/tessera/trained_v16.npz` + `results/mem_v16_backup/`。
+- 资源余量：BRAM 117.5/140（余 22.5）、LUT 25.3%、DSP 16.4%。再加宽 FFN 会撞 96→128 块 ROM 悬崖（3×32 数组最后一格已用满 32,768 字），
+  需要重排 ROM 或外挂存储；BPE / 更宽模型留给下一轮。
+- 证据：`results/eval_i8_check.log`、`results/probe3.log`、`results/synth_int8rom3/util.rpt`、`results/bd_vivado_v20{,b}.log`、
+  `results/exp/int8_v20_synth/`、`results/_rtl_final_sim.log`、`results/vectors/golden_board_prompts.json`、
+  `results/hw_v20_all.log`、`results/hw_v20_cycles.log`、`results/_v20_board_all.tcl`、`results/_v20_cycles.tcl`。

@@ -1,42 +1,48 @@
-Tessera-440K · Python 整数参考模型自检
-生成时间 2026-12-15 19:59:07
-CONTRACT: V=512 D=128 L=2 H=8 HD=16 KVH=2 F=320 TMAX=128；参数量 393,728
+Tessera-440K · Python 整数参考模型自检（int8 权重版 · docs/66）
+生成时间 2026-12-15 22:20:08
+CONTRACT: V=512 D=128 L=2 H=8 HD=16 KVH=2 F=320 TMAX=128；参数量 393,728；int8 权重平铺 w.mem 393,216 B + gamma.mem 512 B
 
 SH 标定（8 趟前向，标定 prompt=b'tessera!'）：
-  SH_WQ_L0=8 SH_WK_L0=7 SH_WV_L0=7 SH_WO_L0=6 SH_GATE_L0=9 SH_UP_L0=9 SH_DOWN_L0=2 SH_WQ_L1=9 SH_WK_L1=7 SH_WV_L1=7 SH_WO_L1=6 SH_GATE_L1=9 SH_UP_L1=9 SH_DOWN_L1=4 SH_AV_L0=6 SH_AV_L1=7 SH_ADD_L0=2 SH_ADD_L1=2
+  SH_WQ_L0=12 SH_WK_L0=11 SH_WV_L0=11 SH_WO_L0=11 SH_GATE_L0=13 SH_UP_L0=13 SH_DOWN_L0=7 SH_WQ_L1=13 SH_WK_L1=13 SH_WV_L1=12 SH_WO_L1=11 SH_GATE_L1=13 SH_UP_L1=14 SH_DOWN_L1=10 SH_AV_L0=7 SH_AV_L1=7 SH_ADD_L0=2 SH_ADD_L1=2
 
-[PASS] 参数量：参数量 = 393,728（CONTRACT 393,728；FFN=320 部署口径 393,728）
+[PASS] 参数量：参数量 = 393,728（CONTRACT 393,728；FFN=320，int8 部署唯一形状）
 [PASS] BFP 量化往返：BFP 往返相对误差 max = 1.076% (< 2%)；normal×1000: k=5, rel=1.076%；uniform×200: k=1, rel=0.650%；int8 输入恒等 = True
-[PASS] 确定性：两次运行 logits 完全一致 = True（md5 b55e74281293），权重一致 = True
-[PASS] fp32 对照：末位余弦：实数口径 1.0000、同网格口径 1.0000（阈值 0.98，达标）；逐位最小余弦 1.0000；8 步 argmax 与 fp32 一致 8/8
+[PASS] 确定性：两次运行 logits 完全一致 = True（md5 baf42097e031），权重一致 = True
+[PASS] fp32 对照：末位余弦：实数口径 1.0000、同网格口径 1.0000（阈值 0.98，达标）；逐位最小余弦 0.9998；8 步 argmax 与 fp32 一致 7/8
 [PASS] prefill/decode 等价：prefill(8) 与 prefill(4)+decode×4 的末位 logits 完全一致 = True，pos=8/8
-[PASS] int32 不溢出：标定 max|y32| 上界 = 49,802（int32 上限 2,147,483,647）
-[PASS] mem 回读一致：mem/ 回读后 logits 与内存模型完全一致 = True
+[PASS] int32 不溢出：标定 max|y32| 上界 = 1,139,718（int32 上限 2,147,483,647）
+[PASS] mem 回读一致：mem/（w.mem+gamma.mem）回读后 logits/SH/per-channel 表与内存模型完全一致 = True
+[PASS] int8 数据契约：✓总字节 = 权重 393,216 B（w.mem 393,216 行）+ γ 512 B（gamma.mem 512 行）= 393,728 = 参数量 393,728；✓AN_TOTAL = 98,304 = A_TOTAL/4 = 393,216/4（每字 4 个 int8）；✓数组 3×32,768 字 = 98,304 字 = AN_TOTAL（字下标 k → a=k>>15∈{0,1,2}、addr=k&0x7fff∈[0,32768)）；✓布局紧排连续无重叠：w.mem 0..393,216、gamma.mem 0..512；权重块 15 + γ 块 4；✓每个权重块 byte_off 与 size 均为 4 的倍数（天然 32-bit 字对齐）；✓数组边界：全部权重字区间 ⊂ [0, 98,304)，无块越界/跨到第 4 数组；✓A_*/AN_* 逐块对齐：params.svh 的 A_*=byte_off、AN_*=byte_off/4、A_TOTAL/AN_TOTAL/G_TOTAL/GN_TOTAL 全部正确；✓params.json 的 offset/an_word/words 与 LAYOUT 一致，且 an_word*4 == offset；✓params.json 的 sh 与标定 SH 一致；✓per-tensor 文件 19 个与 w.mem/gamma.mem 字节逐位自洽（有符号 -127..127）；✓mem/w.mem 393,216 行（0..255）、mem/gamma.mem 512 行，与 pack() 字节流一致；✓hexmem 自洽：w0/w1/w2 各 32,768 行×8 hex（32-bit 小端）、gram 64 行×16 hex（64-bit 小端），还原字节流 == w.mem/gamma.mem；旧 hex/w.mem 已删
+[PASS] golden 重算：golden.json 与重算逐 logit/argmax 一致 = True（meta 一致 = True）；from_mem 回读复现 8 步 logits = True；board 三 prompt 48-token 贪心与 golden_board_prompts.json 一致 = True（First:\n\n tokens[0]=32、ROMEO: tokens[0]=32、zzzzzzzz tokens[0..7]=[101, 100, 32, 116, 104, 101, 32, 115]）
+[PASS] Torch int8 对拍：ref_int vs Torch(hard=True,int8) ckpt=trained_i8.npz：prefill 8×512=一致，8 步 logits 逐 logit 相等=True；比较 8192 个 logits，不等 0 个，max|diff|=0；argmax 8/8 一致=True；int 权重一致=True，SH 一致=True，per-channel 表一致=True；8 步 argmax=[32, 32, 32, 32, 32, 32, 32, 32]（9.2s）
 
 备注 1（SH_ADD 的取值）：CONTRACT §2.3 的加数是 §2.2 已经 sat8 的 y_q，按 max|y| 套同一公式必然得到 SH_ADD=0（等价写法：加数取 y32 则得到 max(SH_WO,SH_DOWN)，算术结果相同）。本次在公式值之上按“残差 rms ≤ 64”的准则再加 2 位，理由是下面备注 2 的量化有效位问题；把 quantize.RMS_TARGET 置 None 可退回纯公式标定。
 备注 2（SH_ADD=0 时的量化有效位，这是 fp32 余弦的诊断数据）：
-  SH_ADD=0（公式值）：残差 rms 106.2、L1 norm 输出 rms 101.47、残差饱和 55.4%、末位余弦 1.0000
-  SH_ADD=2（本次采用）：残差 rms 58.5、L1 norm 输出 rms 96.06、残差饱和 0.4%、末位余弦 1.0000
+  SH_ADD=0（公式值）：残差 rms 106.8、L1 norm 输出 rms 98.22、残差饱和 54.0%、末位余弦 1.0000
+  SH_ADD=2（本次采用）：残差 rms 59.2、L1 norm 输出 rms 101.92、残差饱和 1.1%、末位余弦 1.0000
   原因：Pow2-RMSNorm 的 k=max(0,bitlen(ss)-7) 等效于除以 r²，输出幅度 ≈ γ/r；残差 r 越大，后一层 norm 输出越少 bit，1 LSB 的相对误差就越大。
-备注 3（其它 CONTRACT 歧义与取舍）：
-  * L1 权重块起始 0x36000 与 L0.down（…+0x38000）重叠且总数只有 385,536，已按紧密打包改为 0x38000，终点 0x60200 = 393,728；
-  * 末层 Norm 无独立 γ，复用 L1.g2；
-  * GQA 映射 q 头 h → kv 头 h//4；RoPE 头内相邻维成对 (2i,2i+1)，索引 pos*8+i；
-  * EXP_LUT[d]=round(128*exp(-d/4))（统一 8 位）、SILU_LUT[g+128]=sat8(round(silu(g))) （CONTRACT 只固定了项数与 Q 格式；EXP_LUT[0]=128、p=(e*R)>>23）；
-  * softmax 的 p 上限天然是 64（2^30/2^24），AV 增益已由 SH_AV 吸收。
+备注 3（int8 契约与布局，docs/66 §2）：
+  * 全部权重（emb + 线性层 + γ）int8；w.mem = emb + linears 紧排 393,216 B（每元素 1 字节、行主序无 padding），γ 4×128=512 B 单独放 gamma.mem；393,216 + 512 = 393,728 = 参数量。
+  * 32-bit 平铺 ROM：3 个数组 × 32,768 字（4 权重/字，小端 {b[4k+3..4k]}），共 98,304 字 = AN_TOTAL = A_TOTAL/4；字下标 k → 数组 a=k>>15、地址 addr=k&0x7fff；A_*=字节偏移、AN_*=A_*/4。
+  * gram ROM：γ 4 行 × 128 B → 64 个 64-bit 字（每行 16 字，小端）；gram[r*16+q]，r=0..3 → L0.g1,L0.g2,L1.g1,L1.g2。
+  * 权重量化：per-tensor 对称 int8，scale=max|w|/127、q=clamp(round(w/scale),-127,127)（float32 口径，与 Torch q_ste 逐位一致）；γ = round+clamp(-127,127) 不缩放。
+  * 标定：SH 8 趟前向（+2 趟 SH_ADD），per-channel 表 2,688 行不变；SH_* 是 int8 权重下的重标定值（见上）。
+  * 旧的 int4 权重布局（L1.wq 0x36000 重叠等）已废弃；int4 产物备份在 results/mem_v16_backup/、results/mem_v18_backup/。
+  * per-tensor 文件 mem/<tensor>.mem 仍保留（有符号十进制、未打包，tb 可用）；ROM 真源为 mem/w.mem、mem/gamma.mem、mem/hex/w0..w2.mem、mem/hex/gram.mem。
+  * 末层 Norm 无独立 γ，复用 L1.g2；GQA 映射 q 头 h → kv 头 h//4；RoPE 头内相邻维成对 (2i,2i+1)，索引 pos*8+i；
+  * EXP_LUT[d]=round(128*exp(-d/4))、SILU_LUT[g+128]=sat8(round(silu(g)))；softmax 的 p 上限天然是 64（2^30/2^24），AV 增益已由 SH_AV 吸收。
 
-备注 4（精度：per-channel 重量化 + emb 保持 int8，任务书要求 cosine ≥ 0.98）：
+备注 4（精度：int8 权重 + per-channel 重量化，任务书要求 cosine ≥ 0.98）：
   语义：y_q[n] = sat8(rs(y32[n]*MUL[n], 7+SH[n]))，MUL∈[64,127]（Q7 尾数）、SH∈[0,15]；每行一组，由标定给出（见 quantize.row_tables）。
-  演进（都是实测，逐位比较口径见 [fp32 对照]）：
-    全 int4 + 全局 SH            : 余弦 0.7401，argmax 5/8
-    全 int4 + per-channel        : 余弦 0.8594，argmax 3/8（只加逐行缩放不够）
-    emb int8 + 其余 int4 + per-channel : **余弦 0.9963，argmax 8/8**（本版）
-    全 int8 基线                 : 余弦 0.9969，argmax 8/8
-  为什么必须让 emb 留 int8：emb 同时是 embedding 查表源，int4 后残差流起点只有 ±8，layer1 的残差 ss 在 Pow2-RMSNorm 的 k=bitlen(ss)-7 阶跃边界附近抖动，k 翻转 → 整层放大/缩小 2 倍，余弦掉到 0.86（同网格口径 0.9105 也是这个原因）。per-channel 只作用于 GEMM 输出，救不了起点精度。
-  代价：emb 65,536 B（int8）+ 其余 163,840 B（int4）+ γ 512 B = 229,888 B，仍只有全 int8 的 58%；BRAM 用量见 docs/20_verify.md。
-  另外：AV 仍用全局 SH（AV 也上逐行表实测更差：0.48）；LM Head 的逐行表恒为 (127,0) 且 RTL 不消费 —— logits 是 int32、跨行必须可比，逐行缩放会改 argmax。
+  本版（全 int8 权重 + per-channel + emb int8）：实数口径余弦 1.0000、同网格口径 1.0000，argmax 与 fp32 一致 7/8。
+  LM Head 的逐行表恒为 (127,0) 且 RTL 不消费 —— logits 是 int32、跨行必须可比；
+  AV 仍用全局 SH（AV 上逐行表实测更差）。
 
-输出：mem/w.mem 229,888 行、mem/params.json、rtl/params.svh、results/vectors/golden.json
-8 步 argmax = [32, 32, 32, 32, 32, 32, 32, 32]
-耗时：quantize 0.19s，export 0.29s，vectors 0.06s，自检 0.45s，合计 0.99s
+备注 5（int8 数据自检补充）：
+  * 总字节 393,216 + 512 = 393,728；数组边界 3×32,768 字；AN = A/4；per-tensor 19 张与 hexmem 打包还原逐位自洽（见 [int8 数据契约]）。
+  * golden：8 步 argmax = [32, 32, 32, 32, 32, 32, 32, 32]；board golden（48 token）：First:\n\n tokens[0]=32、ROMEO: tokens[0]=32、zzzzzzzz tokens[0..7]=[101, 100, 32, 116, 104, 101, 32, 115]。
+  * check_i8_torch：ref_int vs Torch(hard=True + int8 权重) 8192 logits 逐 logit 相等（int 权重/SH/per-channel 表一致），见 [Torch int8 对拍]。
+
+输出：mem/w.mem 393,216 行、mem/gamma.mem 512 行、mem/hex/w0..w2 各 32,768 行 + gram 64 行、mem/params.json、rtl/params.svh、results/vectors/golden.json、golden_board_prompts.json
+耗时：quantize 0.16s，export 0.29s，vectors+hexmem+board 0.83s，自检 10.88s，合计 12.16s
 结论：全部通过

@@ -226,3 +226,23 @@ GEMM 输出上，救不了起点精度；emb 占参数量的 16.6%，留 int8 �
 - 根因：`w.mem` 34,880 字 > **32,768 字**（位平面 ROM 悬崖：每 bit 平面 64→128 块 RAMB36，
   +64 块）；`w.mem 字数 = (107,008 + 384·FFN)/8`，32,768 字上限 ⇔ **FFN ≤ 404**。
   生产保持 **FFN=320 / v16 / v18 bit**；背景与评测见 `docs/90_experiment_report.md` §10。
+
+## 9. v20（INT8 权重）构建与上板（12/15 23:06–23:15，生产）
+
+- 构建：`bd.tcl -tclargs bitstream`（`results/bd_vivado_v20b.log`，972 s，0 error）：
+  **post-synth WNS +5.541 ns**；post-impl **WNS +1.954 ns / WHS +0.065 ns**（0 违例）；
+  Slice LUT **13,483/53,200（25.34%；LUT as Logic 13,185 / LUT as Memory 298）**、FF 5,439（5.11%）、
+  **BRAM 117.5/140（83.93%；RAMB36E1 117 + RAMB18E1 1）**、DSP 36（16.36%）。
+  bit `prj/tessera_ps/tessera_ps_v20.bit`（4,045,674 B，SHA256 `AB4FFCBF6B166B12EBFE8713F39CC58E40EB53BDEF375EFC4263710B2A09D64A`）、
+  xsa `prj/tessera_ps/tessera_ps_v20.xsa`（1,146,219 B，SHA256 `7C3EF2E3250530475BA3BD94454FD92631B9701E71A83C44621344FAC72433C3`）；
+  报告 `results/exp/int8_v20_synth/`、`results/synth_ps/`。
+- 构建坑（v20a）：三条 `32K×32` 同步读被 Vivado 推成 LUT（LUT 69,775/53,200 = 131%，BRAM 仅 21.5）→
+  `place_design` DRC UTLZ-1；改「每数组独立读 + 寄存 mux」后 BRAM 落到 117.5；probe3 预先验证
+  `RAMB36=96 RAMB18=0 LUT=32`（`results/probe3.log`）。
+- 上板（`results/_v20_board_all.tcl`、`results/hw_v20_all.log`）：int8 golden **48/48 ×3 prompt**
+  （`zzzzzzzz` → `"ed the so so so so so so so so so so the so so s"`；`First:\n\n` → 32×16 + `"and the so so so so so so so so "`；
+  `ROMEO:` → `" the see the so so so so so so so so so so so so"`）；采样 T=1 两次逐位一致、T=2 与 `tb_sample` 一致。
+- 拍数（`results/hw_v20_cycles.log`）：`zzzzzzzz`(8)+48 = **14,932,089**（298.64 ms），`ROMEO:`(6)+48 = **14,568,873**（291.38 ms）；
+  v16 = 13,555,833 / 13,192,617 → **+10.1% / +10.4%**；平均 decode 285,904 拍/token（5.72 ms，**174.9 tok/s**；v16 194.4）；
+  prefill(8) 仿真 1,494,585（+2.0%）。
+- 完整账：`docs/90_experiment_report.md` §12；设计/探针 `docs/66_int8.md`。

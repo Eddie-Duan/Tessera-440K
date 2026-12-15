@@ -8,11 +8,20 @@ localparam int NLAYER  = 2;     // 层数
 localparam int NHEAD   = 8;     // q 头
 localparam int HDIM    = 16;    // 头维
 localparam int KVHEAD  = 2;     // kv 头
-localparam int FFN     = 320;   // FFN 中间维（可配 320/384/448：改这里 + rtl/params.svh + mem/hex；FFN=448 实验见 docs/90 §10）
-localparam int TMAX    = 128;   // 上下文上限（int4 权重腾出 ROM 后恢复到 128）
+localparam int FFN     = 320;   // FFN 中间维（int8 版固定 320；旧 int4 实验的 384/448 见 docs/90 §10）
+localparam int TMAX    = 128;   // 上下文上限（int8 权重 FFN=320 下保持 128）
 
-// 权重总字节数（CONTRACT 第 3 节）
-localparam int WBYTES  = 393728;
+// 权重存储（int8 版本，见 docs/66_int8.md §2/§3）
+//   w.mem 平铺 int8 字节：emb 65,536 B + L0/L1 各 14 个矩阵（FFN=320）→ 393,216 B。
+//   32-bit 字 w32[k] = {b[4k+3], b[4k+2], b[4k+1], b[4k]}，k = 0..98,303；
+//   3 个 32,768 深的 ROM 数组：数组号 = k[16:15]（= k>>15），数组内地址 = k[14:0]。
+//   γ 不走 w.mem，单独 64×64-bit 分布式 ROM（gram）：行 r=0..3 依次 L0_G1/L0_G2/L1_G1/L1_G2，
+//   每行 16 个 64-bit 字（q=0..15），地址 = r*16 + q。
+localparam int WROM_BYTES = 393216;  // w.mem 字节数（= A_TOTAL；emb+linears，不含 γ）
+localparam int WBYTES     = 393728;  // 总参数字节数（= WROM_BYTES + γ 512 = A_TOTAL + G_TOTAL）
+localparam int WW32       = 98304;   // 32-bit 字数（= WROM_BYTES/4 = AN_TOTAL）
+localparam int WM_DEPTH = 32768;   // 单个权重 ROM 数组深度（3 个数组共 98,304 字）
+localparam int GRAM_W   = 64;      // γ ROM 深度（64 × 64-bit）
 
 // rs(x,s) = round-half-up 算术右移；sat8 饱和到 [-127,127]
 function automatic logic signed [31:0] f_rsh(input logic signed [31:0] x, input int s);
@@ -51,33 +60,9 @@ function automatic logic signed [7:0] f_byte(input logic [63:0] w, input int i);
   f_byte = w[i*8 +: 8];
 endfunction
 
-// ---- int4 权重（64 位字装 16 个，低半字节在前）----
-// 取第 half 个半字（0=bits[31:0]，1=bits[63:32]）里的第 i 个 nibble，符号扩展成 int8
-function automatic logic signed [7:0] f_nib4(input logic [63:0] w,
-                                             input logic half, input int i);
-  logic [3:0] q;
-  q = w[(half ? 32 : 0) + i*4 +: 4];
-  f_nib4 = {{4{q[3]}}, q};              // 4 位有符号 [-8,7] → int8
-endfunction
-
-// 8 路点积：8 个 int8 激活 × 8 个 int4 权重（由 half 选低/高半字），int32 累加
-function automatic logic signed [31:0] f_dot8q(input logic [63:0] a,
-                                               input logic [63:0] w,
-                                               input logic half);
-  logic signed [31:0] s;
-  s = 32'sd0;
-  for (int i = 0; i < 8; i++)
-    s = s + $signed(a[i*8 +: 8]) * f_nib4(w, half, i);
-  return s;
-endfunction
-
-// 16 个 int4 权重展开成 2 个 64 位激活字（每字 8 个 int8），供 embedding 查表用
-function automatic logic [63:0] f_exp4(input logic [63:0] w, input logic half);
-  logic [63:0] o;
-  for (int i = 0; i < 8; i++)
-    o[i*8 +: 8] = f_nib4(w, half, i);
-  return o;
-endfunction
+// ---- 权重统一为 int8：取 64 位字里的第 i 个字节（i=0..7），即 f_byte ----
+// 旧的 int4 打包函数（f_nib4 / f_dot8q / f_exp4）已随 int8 切换移除；RTL 与 tb
+// 只需要 f_byte。wrow 的 64-bit 条目 = {hi32, lo32}，lane i 权重 = f_byte(entry, i)。
 // ---- 向量化算子（RTL 与 tb 共用，保证"参考"与"实现"同一份代码）----
 // 8 字节平方和
 function automatic int f_sq8(input logic [63:0] w);

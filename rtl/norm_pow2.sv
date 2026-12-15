@@ -12,7 +12,7 @@ module norm_pow2 (
   input  logic [6:0]  nt,          // token 数
   input  logic [13:0] base,        // X 首字地址（token0 第 0 字节）
   input  logic [5:0]  stride_w,    // 每 token 字数（D/8 = 16）
-  input  logic [15:0] gam_base,    // γ 在 wmem 的字地址（16 字 = 128 字节）
+  input  logic [15:0] gam_base,    // γ 行基址（gram 字地址；16 字 = 128 字节，行 r=0..3）
   output logic        busy,
   output logic        done,
   output logic [13:0] araddr,

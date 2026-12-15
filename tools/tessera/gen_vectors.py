@@ -88,10 +88,14 @@ def _step(idx, logits, dbg, model, note):
 
 
 def main(weights=None, luts=None, sh=None, tables=None):
-    if weights is None or luts is None or sh is None:
+    luts = luts or R.default_luts()
+    if weights is None or sh is None or tables is None:
+        # 单跑：权重缺省 = trained.npz（int8 量化）；SH/表必须与 mem/ 同一套
+        # （per-channel 表不在 params.svh 里，所以用 quantize.calibrate 重算而不是只 read_sh）
         weights = weights if weights is not None else quantize.build_weights()[0]
-        luts = luts or R.default_luts()
-        sh = sh or quantize.read_sh()
+        _sh, _ma, _p, _e, _tb = quantize.calibrate(weights, luts)
+        sh = sh or _sh
+        tables = tables or _tb
     OUT.mkdir(parents=True, exist_ok=True)
     golden = build(weights, luts, sh, tables)
 

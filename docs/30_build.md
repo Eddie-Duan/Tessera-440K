@@ -228,3 +228,15 @@ CONFIG.PCW_UART0_BAUD_RATE {115200}
 3. **不占串口的验证**（`results/_jtag_verify.tcl`）：直接写 PROMPT/NP/CTRL=1(贪心) 读 FIFO。21:20 实测 `ROMEO:` 前 16 token = `32 73 32 115 104 101 32 115 101 101 109 101 116 104 101 114`，与 `results/vectors/golden_board_prompts.json` 一致；`CYCLES=13,192,617`；ARM `Running`、PC 在固件段。
 4. 串口 = 板载 CH340（本次 **COM11**；COM14 是外接 USB-TTL，空闲输出 NUL）。固件起来后空回车 = 默认 prompt（采样 T=1），或 `ROMEO:` + 回车看 `[out]`。
 5. **注意**：BOOT MODE=JTAG 时下次断电会停在 BootROM 等 JTAG——要重新 `dow+con`；用 SD 启动盘跑另一个项目前把跳线拨回 SD。
+
+## 11. v20（INT8 权重）构建与烧录（12/15 23:06）
+
+- 出 bit：`vivado.bat -mode batch -source scripts\bd.tcl -log results\bd_vivado_v20b.log -journal results\bd_vivado_v20b.jou -tclargs bitstream`
+  （972 s，0 error）。`bd.tcl` 的 `$readmemh` 校验预期 `mem/hex/{w0,w1,w2,gram}.mem`（`mem/hex/w.mem` 已废弃；
+  `make_hexmem.py` 删旧文件并生成 `w0/w1/w2` 32,768 行 × 32-bit + `gram.mem` 64 行 × 64-bit）。
+  ROM = `WROM_BYTES=393,216`（三组 32,768 字）+ γ 512 B 走 gram 分布式 LUT；产物 `prj/tessera_ps/tessera_ps_v20.bit/.xsa`。
+- 构建坑：三条 32K×32 同步读直接写成 `wdata <= wm0[..] + …` 会被 Vivado 推成 LUT（v20a：LUT 131%、BRAM 21.5、place DRC UTLZ-1）；
+  必须每数组独立寄存器读 + 寄存选择位做 3:1 mux（v20b：BRAM 117.5、LUT 13,483）。
+- 上板（BOOT MODE=JTAG，流程同 §10，脚本 `results/_v20_board_all.tcl`）：烧 v20 bit 后不走 ELF，直接 AXI 写 prompt / 读 FIFO：
+  贪心 48×3 prompt 对 int8 golden、采样 T=1 两次 + T=2 与 `tb_sample` 对拍；拍数用 `results/_v20_cycles.tcl`（0x14 低 16 位 + 0x18 高 16 位）。
+- 回退：v16 权重 `tools/tessera/trained_v16.npz` + `results/mem_v16_backup/mem/` + `rtl/params.svh` 备份；v16/v18 bit 在 `prj/tessera_ps/`。

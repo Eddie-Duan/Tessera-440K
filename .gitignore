@@ -72,3 +72,4 @@ tools/tessera/teacher_v2.npz
 
 # ---- int8 ROM BRAM probe: generated init files ----
 scripts/int8rom_probe/rom*.mem
+scripts/int8rom_probe2/*.mem

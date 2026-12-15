@@ -3,23 +3,25 @@
 
 流程：
   1. 权重来源二选一：
-     * 若存在 tools/tessera/trained.npz（tools/tessera/train.py 的产物），加载训练权重；
+     * 若存在 tools/tessera/trained.npz（int8 训练 ckpt，见 docs/66），加载训练权重；
      * 否则退回固定 seed=20261207 生成 N(0, 0.02) 随机权重（向后兼容旧流程）。
-     两种来源都做 per-tensor 对称量化：emb 保持 **int8**（scale=max|w|/127），
-     其余权重 **int4**（scale=max|w|/7，clamp(round(w/scale), -8, 7)，按有符号 [-8,7]
-     解释）；γ 不量化，是 int8（Q7，127 ≈ 1.0）；
+     两种来源都做 per-tensor 对称量化（docs/66 §2）：
+       - emb + 全部线性权重：**int8**（scale=max|w|/127，q=clamp(round(w/scale), -127, 127)），
+         与训练 q_ste(p,127,-127) 同一规则；
+       - γ：round+clamp(-127,127)（Q7，127 ≈ 1.0；与训练 q_gamma 一致）；
   2. 生成 EXP_LUT(33,8 位，EXP_LUT[0]=128)、SILU_LUT(256,int8)、RoPE Q15 表；
   3. 跑前向标定每个矩阵输出的 SH = max(0, bitlen(max|y32|) - 7)，
      以及 SH_ADD / SH_AV / SH_G / SH_U，结果写进 rtl/params.svh。
 
-注意：权重值的类型在这里就变成"值域 [-8,7] 的普通整数"，ref_int.py 的算术
-（int8 激活 × int8 值 → int32）完全不用改 —— int4 只是存储/量化方式。
+注意：权重值的类型在这里就变成"值域 [-127,127] 的普通整数"（int8），ref_int.py 的算术
+（int8 激活 × int8 权重 → int32）完全不用改 —— int8 只是存储/量化方式。
 
 单独运行：python tools/tessera/quantize.py
 """
 
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 
@@ -52,32 +54,41 @@ SVH = ROOT / "rtl" / "params.svh"
 
 
 # ------------------------------------------------------------- 权重与量化
-W_QMAX = 7                  # int4 正向饱和（-8 只通过 clamp 下界出现）
+W_QMAX = 127                # int8 权重量化：denom=127, qmin=-127（docs/66 §2）
 
 
-def quantize_tensor(w, denom=W_QMAX, qmin=-8):
+def quantize_tensor(w, denom=W_QMAX, qmin=-W_QMAX):
     """per-tensor 对称量化：scale = max|w|/denom，q = clamp(round(w/scale), qmin, denom)
 
-    int4 时 denom=7、qmin=-8：负向多一个电平，是"对称但不居中"的量化；
-    emb 例外，保持 int8（denom=127、qmin=-127），因为它是残差流的精度起点。
+    int8 口径（docs/66 §2）：denom=127、qmin=-127（对称、负向比正向少一个电平 -128，
+    与 sat8 的 [-127,127] 一致）；emb 与线性权重同规则（训练 q_ste(p,127,-127)）。
     """
-    w = np.asarray(w, dtype=np.float64)
-    scale = max(float(np.abs(w).max()) / float(denom), 1e-12)
-    q = np.clip(np.rint(w / scale), qmin, denom).astype(np.int64)
-    return q, scale
+    # 必须按 float32 复刻 Torch 的量化口径（trained_i8.npz 是 float32 ckpt，q_ste 用
+    # float32 算 scale 与除法）：float64 会在大约 0.5 边界处与 Torch 差 1 个 LSB
+    # （实测 emb[360,40]/L1.gate[164,118]/L1.down[58,95] 恰好 3 处），导致 ref_int 与
+    # Torch 参考不再逐 logit 相等。float32 的 numpy / torch 在同一舍入模式下逐位一致。
+    w32 = np.asarray(w, dtype=np.float32)
+    amax = np.float32(np.abs(w32).max())
+    scale = np.float32(amax / np.float32(denom))
+    if scale < np.float32(1e-12):
+        scale = np.float32(1e-12)
+    q = np.clip(np.rint(w32 / scale), qmin, denom).astype(np.int64)
+    return q, float(scale)
 
 
-TRAINED = Path(__file__).with_name("trained.npz")
+# 权重来源默认 tools/tessera/trained.npz（= trained_i8.npz 的 int8 副本；trained_i8.npz
+# 原件不动，int4 旧权重在 trained_v16.npz，产物备份在 results/mem_v16_backup/、mem_v18_backup/）。
+# 可用环境变量 TESS_WEIGHTS 覆盖（export_mem / run_all / gen_vectors 都经 build_weights 读）。
+TRAINED = Path(os.environ.get("TESS_WEIGHTS", str(Path(__file__).with_name("trained.npz"))))
 WEIGHT_SOURCE = ""          # build_weights() 填，write_svh() 写进 params.svh 注释
 
 
 def build_weights():
     """权重来源：优先 tools/tessera/trained.npz（训练权重），否则随机种子兜底。
 
-    两种来源走同一套量化：
-      * emb（R.I8_TENSORS）保持 int8：quantize_tensor(a, 127, -127)；
-      * 其余矩阵 per-tensor int4：quantize_tensor(a)；
-      * γ 不量化，int8（训练后是每个维度的 scale，127 ≈ 1.0）。
+    两种来源走同一套 int8 量化（docs/66 §2）：
+      * emb + 全部线性权重：per-tensor int8：quantize_tensor(a, 127, -127)；
+      * γ：round+clamp(-127,127)（Q7，127 ≈ 1.0；与训练 q_gamma 一致，不做 per-tensor 缩放）。
 
     返回 (weights: dict[name]->int64 二维数组, scales: dict[name]->float)。
     """
@@ -93,7 +104,7 @@ def build_weights():
         WEIGHT_SOURCE = f"随机权重 seed={SEED}"
     weights, scales = {}, {}
     for name, _, rows, cols in R.LAYOUT:
-        if name.endswith(("g1", "g2")):                 # γ 不量化
+        if name.endswith(("g1", "g2")):                 # γ：round+clamp（q_gamma 口径）
             if trained is not None:
                 g = np.asarray(trained[name], dtype=np.float64).reshape(rows, cols)
                 weights[name] = np.clip(np.rint(g), -127, 127).astype(np.int64)
@@ -105,10 +116,7 @@ def build_weights():
             a = np.asarray(trained[name], dtype=np.float64).reshape(rows, cols)
         else:
             a = rng.normal(0.0, W_SIGMA, (rows, cols))
-        if name in R.I8_TENSORS:                        # emb 保持 int8
-            q, sc = quantize_tensor(a, 127, -127)
-        else:
-            q, sc = quantize_tensor(a)
+        q, sc = quantize_tensor(a, 127, -127)           # int8（全张量同规则）
         weights[name], scales[name] = q, sc
     return weights, scales
 
@@ -232,17 +240,23 @@ def write_svh(sh, maxabs, iters, extra=0, tables=None, path=SVH):
     lines += ["", "// CONTRACT 2.9 的命名（与上面对应项等值）"]
     for alias, base in R.SH_ALIAS.items():
         lines.append(f"localparam int {alias:<13s} = {base};")
-    lines += ["", "// w.mem 起始偏移：A_* = 行号（w.mem 每行 = 1 字节，int4 两个/字节）；",
-              "// AN_* = 64 位字地址（每字 16 个 int4 权重），RTL 的 wbase 用这个"]
-    for name, elem_off, byte_off, rows, cols in R.packed_layout():
+    lines += ["", "// int8 平铺布局（docs/66 §2）：w.mem = 连续 int8 字节流（emb → L0... → L1.down），",
+              "// 每行 1 字节（1 个权重），行主序、无 padding；A_* = 字节偏移（w.mem 行号），",
+              "// AN_* = 32-bit 字偏移（= A_*/4，RTL 的 wbase 用这个；每字 4 个 int8 权重）。",
+              "// γ 4×128 不在 w.mem 里：mem/gamma.mem（512 B）→ mem/hex/gram.mem（64×64-bit），",
+              "// gram[r*16+q]：r=0..3 → L0.g1,L0.g2,L1.g1,L1.g2；q=0..15 为行内第 q 个 64-bit 字。"]
+    for name, elem_off, byte_off, rows, cols in R.an_layout():
+        if R.is_gamma(name):
+            continue            # γ 走 gram ROM，不给 A_*/AN_*
         key = name.replace('.', '_').upper()
-        tag = "int8 γ" if R.is_gamma(name) else ("int8" if name in R.I8_TENSORS else "int4")
         lines.append(f"localparam int A_{key:<9s} = {byte_off:6d};"
-                     f"   // 0x{byte_off:05X}  {rows}x{cols} {tag}")
-        lines.append(f"localparam int AN_{key:<8s} = {byte_off // 8:6d};"
-                     f"   // 0x{byte_off // 8:05X}  字地址（16 权重/字）")
-    lines.append(f"localparam int A_TOTAL   = {R.WMEM_BYTES};   // w.mem 行数（字节）")
-    lines.append(f"localparam int AN_TOTAL  = {R.WMEM_WORDS};   // wmem 字数（64 位）")
+                     f"   // 0x{byte_off:05X}  {rows}x{cols} int8")
+        lines.append(f"localparam int AN_{key:<8s} = {byte_off // 4:6d};"
+                     f"   // 0x{byte_off // 4:05X}  32-bit 字地址（4 权重/字）")
+    lines.append(f"localparam int A_TOTAL   = {R.WMEM_BYTES};   // w.mem 行数（字节）= emb+linears")
+    lines.append(f"localparam int AN_TOTAL  = {R.WMEM_WORDS};   // 32-bit 字数（= A_TOTAL/4）")
+    lines.append(f"localparam int G_TOTAL   = {R.GAMMA_BYTES};   // gamma.mem 行数（字节）= γ 4×128")
+    lines.append(f"localparam int GN_TOTAL  = {R.GAMMA_WORDS};   // gram ROM 行数（64-bit 字）")
     lines += ["", "// per-channel 重量化表的行基址（MUL/SH 两张表共用；表长 = 权重行数）",
               "// y_q[n] = sat8(rs(y32[n] * MUL[T_<名> + n], 7 + SH[T_<名> + n]))"]
     b = 0

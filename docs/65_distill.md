@@ -374,3 +374,15 @@ Shakespeare 口径 1/154 B vs 新语料 1/483 B）上不如旧模型。**要跟�
   校准表，否则末段 val 假跌 3+ pt；`run_distill` 与 `ffn_probe` 都已修）；eval_v2 需按 ckpt 形状
   推断 FFN，label 不能含 `/`、`--cmp` 要真实路径（标签撞车会覆盖 `trained_distill` 行与 σ_uni）。
 - 完整账：`docs/90_experiment_report.md` §10；构建记录 `docs/20_verify.md` §8。
+
+## 9. INT8 权重部署（12/15 21:10–23:15）：`trained_i8` → v20
+
+- 生产权重由 int4（`trained_v16.npz`，FFN=320）换成 **int8**（`trained_i8.npz` → `trained.npz`/`trained_distill.npz`/`mem/`/`rtl/params.svh`）；
+  配方不变（FFN=320、seq64、T=1、α=0.5）。int4 的 per-channel 重量化 / Pow2-RMSNorm / BFP / exp LUT / SH_* 全部沿用，
+  只是权重每字节存 1 个 int8、ROM 改 3×32-bit 数组 + gram 分布式 LUT（γ）。
+- eval_v2 四格（old64/old128/new64/new128）：int8 **45.199 / 44.254 / 44.949 / 44.029** vs v16 **+1.34 / +1.47 / +0.66 / +0.77**（CI 不含 0）；
+  CE_uni 2.4769/2.5077/2.4649/2.4937；`results/eval_i8_check.log`、`docs/90` §12.1。
+- 板级：v20 已上板，int8 golden **48/48×3**、采样 T=1/T=2 与 tb 一致；cycles **+10.1~10.4%**（174.9 tok/s）；BRAM 117.5/140；
+  见 `docs/20_verify.md` §9、`docs/90` §12.6。
+- 瓶颈：换成 int8 权重后「量化误差」已不是主要限制（权重 vs fp32 余弦 0.9997–0.99999）；
+  剩余收益主要靠容量/架构/数据（见 `docs/90` §9–§10、`docs/70` §15）。

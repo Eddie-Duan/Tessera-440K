@@ -2,6 +2,10 @@
 
 本文件是唯一真值定义。Python 参考模型与 RTL 都按此实现；任何不一致都视为 bug。
 
+> 注（2026-12-15 v20）：部署权重为 **int8**（`trained_i8.npz`，emb/线性层/γ 均 int8，FFN=320）；`.mem` 存储与 RTL 为
+> 3×32-bit ROM + gram LUT，int4 打包与位平面描述见 `docs/66_int8.md` 与 `docs/90` §12；数学语义（BFP、Pow2-RMSNorm、
+> exp LUT、per-row `MUL/SH` 重量化）不变。
+
 ## 1. 模型
 
 | 项 | 值 |

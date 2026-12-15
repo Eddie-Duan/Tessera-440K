@@ -38,14 +38,15 @@ SCORE_SH = 9              # 注意力分数 s=(Q·K)>>SCORE_SH（原为 2=除 �
                           # 0.22%/0.07%（results/_probe_sat.log），留足训练余量。
 EXP_STEP = 4.0            # EXP_LUT[d] = round(128*exp(-d/4))，8 位可存（见 make_exp_lut）
 
-# ------------------------------------------------ 权重内存布局（元素偏移）
-# 与 CONTRACT 第 3 节逐项一致（FFN=320 时）；唯一例外是 L1 块：CONTRACT 写 0x36000，
-# 但 L0.down 占到 0x2E000+0xA000=0x38000，按 0x36000 会与 L0.down 重叠 8192 个元素
-# 且总长变成 385,536（≠ 393,728）。这里按"紧密打包且总数=393,728"取 0x38000，
-# 终点正好 0x60200 = 393,728。
+# ------------------------------------------------ 权重内存布局（int8 平铺，docs/66 §2）
+# 2026-12-15 int8 部署（docs/66）：所有权重（emb + 线性层 + γ）都是 int8（1 字节/元素）。
+#   * mem/w.mem     = 连续 int8 字节流：emb → L0.wq ... L1.down（行主序、无 padding），
+#                     393,216 B = WEIGHT_PARAMS；每行 1 个十进制字节（0..255）。
+#   * mem/gamma.mem = γ 4×128 = 512 B（单独 ROM；RTL 放 gram ROM，不进 wmem）。
+# A_* = 字节偏移（w.mem 行号，= 元素流下标，1 元素 1 字节）；AN_* = 32-bit 字偏移
+# （= byte_off // 4，每行 128/320 B 都是 4 的倍数，天然对齐；RTL 的 wbase 用这个）。
 # FFN 可参数化：gate/up 行数、down 列数 = FFN，各块紧密顺排。
-# 2026-12-15 FFN 扩容实验（docs/90 §10）：默认仍 = 320（生产 v16/v18 形状：参数 393,728、w.mem 229,888 B = 28,736 字、终点 0x60200）；
-# 实验用 TESS_FFN=384/448 覆盖（FFN=448：参数 492,032、w.mem 279,040 B = 34,880 字、终点 0x78200）。
+# int8 只支持 FFN=320（FFN=384/448 需要 ≥4 个 32-bit 数组 → 128+ 块，BRAM 装不下，docs/66 §0）。
 def _build_layout(ffn: int):
     shapes = [
         ("emb",     512, 128),
@@ -64,71 +65,82 @@ def _build_layout(ffn: int):
 
 FFN = int(os.environ.get("TESS_FFN", "320"))
 F = FFN
+if F != 320:
+    raise ValueError(
+        f"int8 部署只支持 FFN=320（收到 TESS_FFN={F}）；"
+        "FFN=384/448 是 int4 实验形状，int8 需 ≥4 个 32-bit 数组（docs/66 §0）")
 LAYOUT = _build_layout(F)
-TOTAL_PARAMS = sum(r * c for _, _, r, c in LAYOUT)      # FFN=448: 492,032；FFN=320: 393,728
+TOTAL_PARAMS = sum(r * c for _, _, r, c in LAYOUT)      # FFN=320: 393,728
 
 
 def is_gamma(name: str) -> bool:
-    """γ（Pow2-RMSNorm 的 scale）不参与 int4 量化，仍是 int8（初值 127）"""
+    """γ（Pow2-RMSNorm 的 scale）也是 int8（初值 127），单独放 mem/gamma.mem"""
     return name.endswith(("g1", "g2"))
 
 
-# emb 保持 int8（残差流的精度起点；int4 后 X 只有 ±8，layer1 会在 Pow2-RMSNorm 的
-# k=bitlen(ss)-7 阶跃上发散），其余权重是 int4；γ 也仍是 int8。
-I8_TENSORS = ("emb",)
+# int8 权重口径（docs/66 §2）：per-tensor denom=127, qmin=-127；emb/γ 同规则。
+# 保留 I8_TENSORS 名字（现在 = 全部张量）；旧 int4 的 I4_PARAMS 已不存在。
+I8_TENSORS = tuple(nm for nm, _o, _r, _c in LAYOUT)
 EMB_PARAMS = 512 * 128                                  # 65,536
-I4_PARAMS = sum(r * c for nl, _o, r, c in LAYOUT
-                if not is_gamma(nl) and nl not in I8_TENSORS)   # 327,680
-WEIGHT_PARAMS = sum(r * c for nl, _o, r, c in LAYOUT if not is_gamma(nl))
+WEIGHT_PARAMS = sum(r * c for nl, _o, r, c in LAYOUT if not is_gamma(nl))  # 393,216
 GAMMA_PARAMS = TOTAL_PARAMS - WEIGHT_PARAMS             # 512
 
 
-def packed_layout():
-    """int4 打包后 w.mem 的物理布局 → [(name, elem_off, byte_off, rows, cols)]
+def an_layout():
+    """int8 平铺布局 → [(name, elem_off, byte_off, rows, cols)]
 
-    w.mem 的行 = 1 字节：
-      * [0, EMB_PARAMS)                       emb（int8，每行 1 个元素）
-      * [EMB_PARAMS, EMB_PARAMS+I4_PARAMS//2) 其余权重 int4，每字节 2 个（低半字节在前）
-      * [+ GAMMA_PARAMS)                      γ（int8，每行 1 个）
-
-    elem_off 仍是"元素流"里的下标（与 LAYOUT 一致，供 from_mem 回读拼接），
-    byte_off 才是 w.mem 的行号，也是 rtl/params.svh 里 A_* 的取值。
+    * 权重（emb + linears）在 mem/w.mem 里连续排列：1 元素 = 1 字节，byte_off == elem_off，
+      总长 WEIGHT_PARAMS = 393,216 B。
+    * γ 不在 w.mem 里：byte_off = elem_off - WEIGHT_PARAMS（即 mem/gamma.mem 的行号），
+      总长 GAMMA_PARAMS = 512 B。
+    * AN_*（32-bit 字偏移）= byte_off // 4；每行 128 或 320 B 都是 4 的倍数。
     """
-    out, g = [], 0
+    out = []
     for name, off, rows, cols in LAYOUT:
-        if is_gamma(name):
-            byte_off = EMB_PARAMS + I4_PARAMS // 2 + g   # γ 每个元素占 1 字节
-            g += rows * cols
-        elif name in I8_TENSORS:
-            byte_off = off                               # emb：1 元素 1 字节
-        else:
-            byte_off = EMB_PARAMS + (off - EMB_PARAMS) // 2
+        byte_off = off - WEIGHT_PARAMS if is_gamma(name) else off
         out.append((name, off, byte_off, rows, cols))
     return out
 
 
-# w.mem 行数（字节数）= 65,536(int8 emb) + 163,840(int4) + 512(γ)
-WMEM_BYTES = EMB_PARAMS + I4_PARAMS // 2 + GAMMA_PARAMS  # 229,888
-# wmem ROM 字数（64 位字）
-WMEM_WORDS = WMEM_BYTES // 8                             # 28,736
+# 兼容旧名（外部脚本可能还引用 packed_layout；语义已换成 an_layout）
+packed_layout = an_layout
+
+# mem/w.mem 行数（字节数）= 393,728 − 512(γ) = 393,216（= A_TOTAL）
+WMEM_BYTES = WEIGHT_PARAMS                               # 393,216
+WROM_BYTES = WMEM_BYTES                                  # 别名（tess_pkg 的 WROM_BYTES）
+# 32-bit 字个数（= AN_TOTAL）；3 个 32,768 深的数组恰好铺满 98,304 字
+WMEM_WORDS = WMEM_BYTES // 4                             # 98,304
+WROM_WORDS = WMEM_WORDS
+# mem/gamma.mem 行数（字节数）= 512；gram ROM = 64 个 64-bit 字（4 行 × 16 字）
+GAMMA_BYTES = GAMMA_PARAMS                               # 512
+GAMMA_WORDS = GAMMA_BYTES // 8                           # 64
+WROM_DEPTH = 32768                                       # 每个 32-bit 数组的深度
+# docs/66 §2 的对外名字（= params.svh 的 A_TOTAL/AN_TOTAL/G_TOTAL/GN_TOTAL）
+A_TOTAL = WMEM_BYTES                                     # 393,216 字节
+AN_TOTAL = WMEM_WORDS                                    # 98,304 个 32-bit 字
+G_TOTAL = GAMMA_BYTES                                    # 512 字节
+GN_TOTAL = GAMMA_WORDS                                   # 64 个 64-bit 字
+N_ARRAYS = 3                                             # 3 个 32-bit 平铺 ROM 数组
+ARRAY_DEPTH = WROM_DEPTH                                 # 每数组 32,768 字
+assert N_ARRAYS * ARRAY_DEPTH == AN_TOTAL
 
 
 def configure_ffn(ffn: int) -> None:
-    """进程内切换 FFN（多 ckpt 混合评测用；等价于 TESS_FFN 环境变量）。
-
-    2026-12-15：FFN=320 的 v16 与 FFN=448 的 F448 需要同进程对比，eval_v2 按 ckpt 形状调用。
-    """
-    global FFN, F, LAYOUT, TOTAL_PARAMS, I4_PARAMS, WEIGHT_PARAMS, GAMMA_PARAMS
-    global WMEM_BYTES, WMEM_WORDS
-    FFN = F = int(ffn)
-    LAYOUT = _build_layout(F)
+    """进程内切换 FFN；int8 部署只支持 FFN=320（docs/66 §0），其它值直接报错。"""
+    global FFN, F, LAYOUT, TOTAL_PARAMS, I8_TENSORS, WEIGHT_PARAMS, GAMMA_PARAMS
+    global WMEM_BYTES, WROM_BYTES, WMEM_WORDS, WROM_WORDS, GAMMA_BYTES, GAMMA_WORDS
+    if int(ffn) != 320:
+        raise ValueError(f"int8 部署只支持 FFN=320（收到 {ffn}）；docs/66 §0")
+    FFN = F = 320
+    LAYOUT = _build_layout(320)
     TOTAL_PARAMS = sum(r * c for _, _, r, c in LAYOUT)
-    I4_PARAMS = sum(r * c for nl, _o, r, c in LAYOUT
-                    if not is_gamma(nl) and nl not in I8_TENSORS)
+    I8_TENSORS = tuple(nm for nm, _o, _r, _c in LAYOUT)
     WEIGHT_PARAMS = sum(r * c for nl, _o, r, c in LAYOUT if not is_gamma(nl))
     GAMMA_PARAMS = TOTAL_PARAMS - WEIGHT_PARAMS
-    WMEM_BYTES = EMB_PARAMS + I4_PARAMS // 2 + GAMMA_PARAMS
-    WMEM_WORDS = WMEM_BYTES // 8
+    WMEM_BYTES = WROM_BYTES = WEIGHT_PARAMS
+    WMEM_WORDS = WROM_WORDS = WMEM_BYTES // 4
+    GAMMA_BYTES = GAMMA_PARAMS
+    GAMMA_WORDS = GAMMA_BYTES // 8
 
 
 def table_rows():
@@ -287,28 +299,33 @@ class Tessera:
     # ---- 构造 / 复位
     @classmethod
     def from_mem(cls, mem_dir) -> "Tessera":
-        """从 mem/ 目录（params.json + w.mem + LUT）加载
+        """从 mem/ 目录（params.json + w.mem + gamma.mem + LUT）加载
 
-        w.mem 是 int4 打包后的字节流（每行 1 字节）：前 WEIGHT_PARAMS//2 行每字节
-        装 2 个 int4（低半字节在前），尾部 512 行是 int8 γ。这里做一次解包，
-        还原成 393,728 个"int4 值域里的整数"，再用 params.json 的 elem_off 切片。
+        int8 平铺（docs/66 §2）：
+          * mem/w.mem     = WEIGHT_PARAMS 行十进制字节（0..255）：emb + 全部 linears 连续，
+                            每行 1 个 int8 权重（byte_off == elem_off），行主序、无 padding；
+          * mem/gamma.mem = GAMMA_PARAMS 行（512）：γ 4×128，行号 = elem_off − WEIGHT_PARAMS；
+          * params.json 的 elem_off 是"元素流"下标（= LAYOUT 顺序），byte_off 是所在文件的行号。
+        直接按 int8 signed 还原（字节 ≥128 减 256），不再做 nibble 解包。
         """
         d = Path(mem_dir)
         params = json.loads((d / "params.json").read_text(encoding="utf-8"))
         raw = np.loadtxt(d / "w.mem", dtype=np.int64).reshape(-1)
         assert raw.size == params["lines"], "w.mem 行数与 params.json 不符"
-        i4b = EMB_PARAMS
-        i4e = EMB_PARAMS + I4_PARAMS // 2
-        emb = raw[:i4b]
-        emb = np.where(emb >= 128, emb - 256, emb)           # emb：int8
-        wbytes, gbytes = raw[i4b:i4e], raw[i4e:]
-        lo = (wbytes & 0x0F)
-        hi = (wbytes >> 4) & 0x0F
-        vals = np.empty(wbytes.size * 2, dtype=np.int64)
-        vals[0::2] = np.where(lo >= 8, lo - 16, lo)          # 低半字节在前
-        vals[1::2] = np.where(hi >= 8, hi - 16, hi)
-        gam = np.where(gbytes >= 128, gbytes - 256, gbytes)  # γ：int8
-        flat = np.concatenate([emb, vals, gam])
+        assert raw.size == WMEM_BYTES, f"w.mem 行数 {raw.size} != {WMEM_BYTES}（int8 平铺）"
+        assert raw.min() >= 0 and raw.max() <= 255, "w.mem 必须是字节 0..255"
+        gray = np.loadtxt(d / "gamma.mem", dtype=np.int64).reshape(-1)
+        assert gray.size == GAMMA_BYTES, f"gamma.mem 行数 {gray.size} != {GAMMA_BYTES}"
+        assert gray.min() >= 0 and gray.max() <= 255, "gamma.mem 必须是字节 0..255"
+        wstream = np.where(raw >= 128, raw - 256, raw)        # w.mem：int8 signed
+        gstream = np.where(gray >= 128, gray - 256, gray)     # gamma.mem：int8 signed
+        flat = np.empty(TOTAL_PARAMS, dtype=np.int64)         # 元素流（= LAYOUT 顺序）
+        for t in params["layout"]:
+            off = int(t["elem_off"])
+            n = int(t["rows"]) * int(t["cols"])
+            bo = int(t["byte_off"])
+            src = gstream if is_gamma(t["name"]) else wstream
+            flat[off:off + n] = src[bo:bo + n]
         assert flat.size == params["total"], "w.mem 解包后元素数与 params.json 不符"
         w = {t["name"]: flat[t["elem_off"]:t["elem_off"] + t["rows"] * t["cols"]]
              .reshape(t["rows"], t["cols"]) for t in params["layout"]}

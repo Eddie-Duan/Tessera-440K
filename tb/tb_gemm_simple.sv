@@ -1,20 +1,33 @@
 `timescale 1ns/1ps
-// 确定性简单用例：权重全 1（int4 打包成 0x1111...）、激活全 1，检查数据通路与半字选择
+// ============================================================================
+//  tb_gemm_simple.sv —— gemm_row 确定性简单用例（int8 权重新格式）
+//    * 权重全 1（每个 int8 字节 = 0x01 → 32-bit 字 0x0101_0101），激活全 1
+//    * klen=16 字节 = 4 个 32-bit 字 = 2 个 64-bit 行条目；nt=2、nrows=8
+//    * wbase 单位是 32-bit 字；17-bit waddr = {arr[1:0], addr[14:0]}（arr=waddr[16:15]）
+//    * per-channel 表：MUL=127、SH=1 → 期望每个输出 = (16*127+128)>>8 = 8
+//    * 断言拍数 = nrows*(2*(klen/8) + nt*(4*(klen/8)+1))（load 2 拍/条目）
+// ============================================================================
 module tb_gemm_simple;
   logic clk = 0, rst_n = 0, start = 0, busy, done;
   logic [6:0] nt = 2;  logic [8:0] nrows = 8;  logic [9:0] klen = 16;
-  logic [15:0] wbase = 0; logic [13:0] abase = 100, ybase = 200;
+  logic [16:0] wbase = 17'd0; logic [13:0] abase = 100, ybase = 200;
   logic [5:0] ystride = 1; logic [4:0] sh = 2;
 
   logic [11:0] trow = 12'd0;
-  logic [15:0] waddr;  logic [63:0] wdata;
+  logic [16:0] waddr;  logic [31:0] wdata;
   logic [13:0] araddr; logic [63:0] ardata;
   logic [13:0] wraddr; logic [7:0] wrbyte; logic [7:0] wrsel; logic wr_en;
 
-  logic [63:0] wmem [0:511], amem [0:511];
-  logic [63:0] wdata_r, ardata_r;
+  // 3 个 32-bit 数组（按契约 {arr[1:0], addr[14:0]} 选数组）
+  logic [31:0] wm0 [0:511], wm1 [0:511], wm2 [0:511];
+  logic [63:0] amem [0:511];
+  logic [31:0] wdata_r;
+  logic [63:0] ardata_r;
 
-  always_ff @(posedge clk) wdata_r  <= wmem[waddr];
+  wire [1:0] w_arr = waddr[16:15];
+  always_ff @(posedge clk)
+    wdata_r <= (w_arr == 2'd0) ? wm0[waddr[14:0]] :
+               (w_arr == 2'd1) ? wm1[waddr[14:0]] : wm2[waddr[14:0]];
   always_ff @(posedge clk) ardata_r <= amem[araddr];
   assign wdata  = wdata_r;
   assign ardata = ardata_r;
@@ -38,24 +51,28 @@ module tb_gemm_simple;
   );
 
   always #5 clk = ~clk;
-  always @(posedge clk) if (wr_en) $display("W n=%0d m=%0d word=%0d sel=%b st=%0d", dut.n, dut.m, wraddr, wrsel, dut.st);
+  always @(posedge clk) if (wr_en) $display("W wraddr=%0d sel=%b", wraddr, wrsel);
 
-  integer i, m, n, errs, checks, cyc;
+  integer i, m, n, errs, checks, cyc, ecyc;
   logic signed [7:0] got, exp;
 
   initial begin
-    for (i = 0; i < 512; i++) begin wmem[i] = '0; amem[i] = '0; end
-    for (i = 0; i < 16; i++) wmem[i] = 64'h1111_1111_1111_1111;  // 每字 16 个 int4 = 1
-    for (i = 0; i < 4; i++) amem[100+i] = {8{8'sd1}};// 2 token × 16 字节
+    for (i = 0; i < 512; i++) begin wm0[i] = '0; wm1[i] = '0; wm2[i] = '0; amem[i] = '0; end
+    // 每字 4 个 int8 = 1；row n 的基址 = n*(klen/4) = 4n 字 → 覆盖 0..31 字
+    for (i = 0; i < 32; i++) wm0[i] = 32'h0101_0101;
+    // 2 token × 16 字节 = 4 个 64-bit 字，每字节 = 1
+    for (i = 0; i < 4; i++) amem[100+i] = {8{8'sd1}};
     for (i = 0; i < 64; i++) begin                  // per-channel 表：MUL=127、SH=1
       dut.mulrom[i] = 8'd127; dut.shrom[i] = 8'd1;
     end
 
     rst_n = 0; repeat (3) @(posedge clk); rst_n = 1;
-    @(posedge clk); start = 1; @(posedge clk); start = 0;
+    // 非阻塞驱动 start（寄存器输出语义，避免与 DUT 组合 waddr 同拍竞争）
+    @(posedge clk); start <= 1'b1; @(posedge clk); start <= 1'b0;
 
     cyc = 0;
-    while (!done && cyc < 100000) begin @(posedge clk); cyc = cyc + 1; end
+    // #1：等本拍 NBA 落地后再采样 done（数 start 采样拍 → done 拉高拍）
+    while (!done && cyc < 100000) begin @(posedge clk); #1; cyc = cyc + 1; end
     if (cyc >= 100000) begin $display("[FAIL] timeout"); $fatal; end
     repeat (4) @(posedge clk);
 
@@ -71,12 +88,14 @@ module tb_gemm_simple;
           if (errs < 6) $display("[FAIL] m=%0d n=%0d got=%0d exp=%0d", m, n, got, exp);
         end
       end
+    // 拍数断言：load 2 拍/条目（E=klen/8 个条目）+ run 4 拍/条目 + 每 token 1 拍写
+    ecyc = nrows * (2*(klen/8) + nt*(4*(klen/8) + 1));
+    if (cyc != ecyc) begin
+      errs++;
+      $display("[FAIL] cycles=%0d exp=%0d（2 拍/条目 load）", cyc, ecyc);
+    end
     if (errs == 0) $display("[PASS] %0d/%0d cycles=%0d", checks, checks, cyc);
     else           $display("[FAIL] %0d/%0d", checks-errs, checks);
     $finish;
   end
 endmodule
-
-
-
-

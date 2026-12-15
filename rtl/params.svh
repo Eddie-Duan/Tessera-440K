@@ -6,22 +6,22 @@
 // 语义（无表 / 兜底）：y_q = sat8(rs(y32, SH))；SH = max(0, bitlen(max|y32|) - 7)
 // 残差：r = sat8(x + rs(y_q, SH_ADD))，加数就是上一步的 y_q
 
-localparam int SH_WQ_L0      =  8;   // max|y32| = 20913
-localparam int SH_WK_L0      =  7;   // max|y32| = 9731
-localparam int SH_WV_L0      =  7;   // max|y32| = 8539
-localparam int SH_WO_L0      =  6;   // max|y32| = 23311
-localparam int SH_GATE_L0    =  9;   // max|y32| = 47025
-localparam int SH_UP_L0      =  9;   // max|y32| = 49802
-localparam int SH_DOWN_L0    =  2;   // max|y32| = 25418
-localparam int SH_WQ_L1      =  9;   // max|y32| = 35969
-localparam int SH_WK_L1      =  7;   // max|y32| = 12738
-localparam int SH_WV_L1      =  7;   // max|y32| = 14754
-localparam int SH_WO_L1      =  6;   // max|y32| = 17816
-localparam int SH_GATE_L1    =  9;   // max|y32| = 49721
-localparam int SH_UP_L1      =  9;   // max|y32| = 45016
-localparam int SH_DOWN_L1    =  4;   // max|y32| = 34534
+localparam int SH_WQ_L0      = 12;   // max|y32| = 342613
+localparam int SH_WK_L0      = 11;   // max|y32| = 228932
+localparam int SH_WV_L0      = 11;   // max|y32| = 209331
+localparam int SH_WO_L0      = 11;   // max|y32| = 335382
+localparam int SH_GATE_L0    = 13;   // max|y32| = 873324
+localparam int SH_UP_L0      = 13;   // max|y32| = 878778
+localparam int SH_DOWN_L0    =  7;   // max|y32| = 391398
+localparam int SH_WQ_L1      = 13;   // max|y32| = 830591
+localparam int SH_WK_L1      = 13;   // max|y32| = 664204
+localparam int SH_WV_L1      = 12;   // max|y32| = 375197
+localparam int SH_WO_L1      = 11;   // max|y32| = 429617
+localparam int SH_GATE_L1    = 13;   // max|y32| = 975612
+localparam int SH_UP_L1      = 14;   // max|y32| = 1064182
+localparam int SH_DOWN_L1    = 10;   // max|y32| = 1139718
 
-localparam int SH_AV_L0      =  6;   // max|AV y32| = 16256
+localparam int SH_AV_L0      =  7;   // max|AV y32| = 16256
 localparam int SH_AV_L1      =  7;   // max|AV y32| = 16129
 localparam int SH_ADD_L0     =  2;   // 公式值 0 + 残差分辨率修正 2（加数 max|y_q| = 127）
 localparam int SH_ADD_L1     =  2;   // 公式值 0 + 残差分辨率修正 2（加数 max|y_q| = 127）
@@ -34,48 +34,45 @@ localparam int SH_G_L1       = SH_GATE_L1;
 localparam int SH_U_L1       = SH_UP_L1;
 localparam int SH_DN_L1      = SH_DOWN_L1;
 
-// w.mem 起始偏移：A_* = 行号（w.mem 每行 = 1 字节，int4 两个/字节）；
-// AN_* = 64 位字地址（每字 16 个 int4 权重），RTL 的 wbase 用这个
+// int8 平铺布局（docs/66 §2）：w.mem = 连续 int8 字节流（emb → L0... → L1.down），
+// 每行 1 字节（1 个权重），行主序、无 padding；A_* = 字节偏移（w.mem 行号），
+// AN_* = 32-bit 字偏移（= A_*/4，RTL 的 wbase 用这个；每字 4 个 int8 权重）。
+// γ 4×128 不在 w.mem 里：mem/gamma.mem（512 B）→ mem/hex/gram.mem（64×64-bit），
+// gram[r*16+q]：r=0..3 → L0.g1,L0.g2,L1.g1,L1.g2；q=0..15 为行内第 q 个 64-bit 字。
 localparam int A_EMB       =      0;   // 0x00000  512x128 int8
-localparam int AN_EMB      =      0;   // 0x00000  字地址（16 权重/字）
-localparam int A_L0_WQ     =  65536;   // 0x10000  128x128 int4
-localparam int AN_L0_WQ    =   8192;   // 0x02000  字地址（16 权重/字）
-localparam int A_L0_WK     =  73728;   // 0x12000  32x128 int4
-localparam int AN_L0_WK    =   9216;   // 0x02400  字地址（16 权重/字）
-localparam int A_L0_WV     =  75776;   // 0x12800  32x128 int4
-localparam int AN_L0_WV    =   9472;   // 0x02500  字地址（16 权重/字）
-localparam int A_L0_WO     =  77824;   // 0x13000  128x128 int4
-localparam int AN_L0_WO    =   9728;   // 0x02600  字地址（16 权重/字）
-localparam int A_L0_GATE   =  86016;   // 0x15000  320x128 int4
-localparam int AN_L0_GATE  =  10752;   // 0x02A00  字地址（16 权重/字）
-localparam int A_L0_UP     = 106496;   // 0x1A000  320x128 int4
-localparam int AN_L0_UP    =  13312;   // 0x03400  字地址（16 权重/字）
-localparam int A_L0_DOWN   = 126976;   // 0x1F000  128x320 int4
-localparam int AN_L0_DOWN  =  15872;   // 0x03E00  字地址（16 权重/字）
-localparam int A_L1_WQ     = 147456;   // 0x24000  128x128 int4
-localparam int AN_L1_WQ    =  18432;   // 0x04800  字地址（16 权重/字）
-localparam int A_L1_WK     = 155648;   // 0x26000  32x128 int4
-localparam int AN_L1_WK    =  19456;   // 0x04C00  字地址（16 权重/字）
-localparam int A_L1_WV     = 157696;   // 0x26800  32x128 int4
-localparam int AN_L1_WV    =  19712;   // 0x04D00  字地址（16 权重/字）
-localparam int A_L1_WO     = 159744;   // 0x27000  128x128 int4
-localparam int AN_L1_WO    =  19968;   // 0x04E00  字地址（16 权重/字）
-localparam int A_L1_GATE   = 167936;   // 0x29000  320x128 int4
-localparam int AN_L1_GATE  =  20992;   // 0x05200  字地址（16 权重/字）
-localparam int A_L1_UP     = 188416;   // 0x2E000  320x128 int4
-localparam int AN_L1_UP    =  23552;   // 0x05C00  字地址（16 权重/字）
-localparam int A_L1_DOWN   = 208896;   // 0x33000  128x320 int4
-localparam int AN_L1_DOWN  =  26112;   // 0x06600  字地址（16 权重/字）
-localparam int A_L0_G1     = 229376;   // 0x38000  1x128 int8 γ
-localparam int AN_L0_G1    =  28672;   // 0x07000  字地址（16 权重/字）
-localparam int A_L0_G2     = 229504;   // 0x38080  1x128 int8 γ
-localparam int AN_L0_G2    =  28688;   // 0x07010  字地址（16 权重/字）
-localparam int A_L1_G1     = 229632;   // 0x38100  1x128 int8 γ
-localparam int AN_L1_G1    =  28704;   // 0x07020  字地址（16 权重/字）
-localparam int A_L1_G2     = 229760;   // 0x38180  1x128 int8 γ
-localparam int AN_L1_G2    =  28720;   // 0x07030  字地址（16 权重/字）
-localparam int A_TOTAL   = 229888;   // w.mem 行数（字节）
-localparam int AN_TOTAL  = 28736;   // wmem 字数（64 位）
+localparam int AN_EMB      =      0;   // 0x00000  32-bit 字地址（4 权重/字）
+localparam int A_L0_WQ     =  65536;   // 0x10000  128x128 int8
+localparam int AN_L0_WQ    =  16384;   // 0x04000  32-bit 字地址（4 权重/字）
+localparam int A_L0_WK     =  81920;   // 0x14000  32x128 int8
+localparam int AN_L0_WK    =  20480;   // 0x05000  32-bit 字地址（4 权重/字）
+localparam int A_L0_WV     =  86016;   // 0x15000  32x128 int8
+localparam int AN_L0_WV    =  21504;   // 0x05400  32-bit 字地址（4 权重/字）
+localparam int A_L0_WO     =  90112;   // 0x16000  128x128 int8
+localparam int AN_L0_WO    =  22528;   // 0x05800  32-bit 字地址（4 权重/字）
+localparam int A_L0_GATE   = 106496;   // 0x1A000  320x128 int8
+localparam int AN_L0_GATE  =  26624;   // 0x06800  32-bit 字地址（4 权重/字）
+localparam int A_L0_UP     = 147456;   // 0x24000  320x128 int8
+localparam int AN_L0_UP    =  36864;   // 0x09000  32-bit 字地址（4 权重/字）
+localparam int A_L0_DOWN   = 188416;   // 0x2E000  128x320 int8
+localparam int AN_L0_DOWN  =  47104;   // 0x0B800  32-bit 字地址（4 权重/字）
+localparam int A_L1_WQ     = 229376;   // 0x38000  128x128 int8
+localparam int AN_L1_WQ    =  57344;   // 0x0E000  32-bit 字地址（4 权重/字）
+localparam int A_L1_WK     = 245760;   // 0x3C000  32x128 int8
+localparam int AN_L1_WK    =  61440;   // 0x0F000  32-bit 字地址（4 权重/字）
+localparam int A_L1_WV     = 249856;   // 0x3D000  32x128 int8
+localparam int AN_L1_WV    =  62464;   // 0x0F400  32-bit 字地址（4 权重/字）
+localparam int A_L1_WO     = 253952;   // 0x3E000  128x128 int8
+localparam int AN_L1_WO    =  63488;   // 0x0F800  32-bit 字地址（4 权重/字）
+localparam int A_L1_GATE   = 270336;   // 0x42000  320x128 int8
+localparam int AN_L1_GATE  =  67584;   // 0x10800  32-bit 字地址（4 权重/字）
+localparam int A_L1_UP     = 311296;   // 0x4C000  320x128 int8
+localparam int AN_L1_UP    =  77824;   // 0x13000  32-bit 字地址（4 权重/字）
+localparam int A_L1_DOWN   = 352256;   // 0x56000  128x320 int8
+localparam int AN_L1_DOWN  =  88064;   // 0x15800  32-bit 字地址（4 权重/字）
+localparam int A_TOTAL   = 393216;   // w.mem 行数（字节）= emb+linears
+localparam int AN_TOTAL  = 98304;   // 32-bit 字数（= A_TOTAL/4）
+localparam int G_TOTAL   = 512;   // gamma.mem 行数（字节）= γ 4×128
+localparam int GN_TOTAL  = 64;   // gram ROM 行数（64-bit 字）
 
 // per-channel 重量化表的行基址（MUL/SH 两张表共用；表长 = 权重行数）
 // y_q[n] = sat8(rs(y32[n] * MUL[T_<名> + n], 7 + SH[T_<名> + n]))

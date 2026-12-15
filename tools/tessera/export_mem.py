@@ -1,14 +1,16 @@
 # -*- coding: utf-8 -*-
-"""Tessera-440K 权重与 LUT 落盘工具。
+"""Tessera-440K 权重与 LUT 落盘工具（int8 权重口径，docs/66 §2）。
 
 输出（全部在 mem/ 下）：
-  w.mem          197,120 行 = 1 字节/行：前 196,608 行是 int4 打包（每字节 2 个，
-                 低半字节在前）；尾部 512 行是 int8 的 4 个 γ（不能塞进 int4）
-  <tensor>.mem   每个张量单独一个文件（元素值，未打包，便于人看/定点载入）
+  w.mem          393,216 行 = 1 字节/行：连续 int8 平铺流
+                 emb(65,536) → L0.wq/wk/wv/wo/gate/up/down → L1.wq/.../down，
+                 行主序、无 padding（每行 128 或 320 B）；每行一个十进制字节 0..255。
+  gamma.mem      512 行 = 1 字节/行：γ 4×128（L0.g1,L0.g2,L1.g1,L1.g2），不在 w.mem 里。
+  <tensor>.mem   每个张量单独一个文件（有符号元素值，未打包，便于人看/定点载入）
   rope_cos.mem / rope_sin.mem   1024 行 int16 Q15
   exp_lut.mem    33 行 8 位（EXP_LUT[0]=128，统一 8 位，d>32 记 0）
   silu_lut.mem   256 行 int8
-  params.json    偏移表（字地址，16 权重/字）+ SH + scale + LUT 说明
+  params.json    偏移表（A_* 字节偏移 / AN_* = byte/4 的 32-bit 字偏移）+ SH + scale + LUT 说明
 
 单独运行：python tools/tessera/export_mem.py（SH 从 rtl/params.svh 读回）
 """
@@ -27,21 +29,25 @@ ROOT = Path(__file__).resolve().parents[2]
 MEM = ROOT / "mem"
 
 NOTES = [
-    "w.mem 的行单位 = 1 字节。权重区每字节装 2 个 int4（低半字节在前，"
-    "即 w[2i] 在 bits[3:0]、w[2i+1] 在 bits[7:4]）；一个 64 位字 = 16 个权重。",
-    "尾部 512 字节是 4 个 γ 的 int8 原值（γ=127 超出 int4 值域，不能打包）；"
-    "因此 w.mem = 196,608 + 512 = 197,120 行（24,640 个 64 位字），比"
-    "“纯 int4 的 196,864 行”多 512 字节，这是把 γ 留在 int8 的必然代价。",
-    "params.json 的 offset 单位 = 16 权重字（wmem 64 位字地址）；elem_off 是"
-    "解包后的元素下标（393,728 个），供 ref_int.from_mem 回读切片。",
+    "int8 平铺（docs/66 §2）：w.mem 每行 = 1 个 int8 权重（十进制字节 0..255），"
+    "顺序 = emb(65,536 B) → L0.wq 16,384 → L0.wk 4,096 → L0.wv 4,096 → L0.wo 16,384 → "
+    "L0.gate 40,960 → L0.up 40,960 → L0.down 40,960 → L1 同 L0；总 393,216 B。",
+    "每行 128 B（wq/wk/wv/wo、gate/up）或 320 B（down）都是 4 的倍数，无 padding。",
+    "32-bit 字（mem/hex/w0..w2.mem）：w32[k] = {b[4k+3],b[4k+2],b[4k+1],b[4k]}（小端），"
+    "共 98,304 字；数组 a = k>>15（0/1/2）、地址 addr = k[14:0]，各 32,768 行 × 8 hex。",
+    "γ 4×128 = 512 B 单独放 gamma.mem（行号 = elem_off − 393,216）；"
+    "hex 为 mem/hex/gram.mem：64 行 × 16 hex，gram[r*16+q] = γ 行 r 的第 q 个 64-bit 字"
+    "（r=0..3 → L0.g1,L0.g2,L1.g1,L1.g2；字节 8q 在 bit[7:0]）。",
+    "A_* = 字节偏移（w.mem 行号）；AN_* = 32-bit 字偏移（= A_*/4，RTL 的 wbase 用这个）。"
+    "elem_off 是 LAYOUT 元素流下标（权重 byte_off == elem_off；γ byte_off = elem_off − 393,216）。",
     "L1 块起始按 0x38000 而非 CONTRACT 写的 0x36000：L0.down 占到 0x2E000+0xA000="
     "0x38000，若用 0x36000 会与 L0.down 重叠 8192 元素且总长只有 385,536≠393,728。"
-    "本布局紧密打包，终点 0x60200 = 393,728（打包后 196,608 字节）。",
-    "SH_ADD 由 quantize.RMS_TARGET 决定（int4 权重下残差 rms 自动变小，见"
-    "results/python_selftest.log 备注 1/2）；quantize.RMS_TARGET=None 可退回纯公式。",
+    "本布局紧密打包，终点 0x60200 = 393,728（权重区 393,216 B）。",
+    "权重量化：per-tensor denom=127,qmin=-127（emb 与全部线性权重同规则）；"
+    "γ 为 round+clamp(-127,127)（Q7，127≈1.0）。SH_ADD 由 quantize.RMS_TARGET 决定。",
     "EXP_LUT[d] = round(128*exp(-d/4))，d=0..32；统一 8 位（128 = 1.0），DSP/ROM "
     "按 8 位字节存，d>32 记 0（softmax 里 d 先 clamp 到 31）。",
-    "softmax 的 p = sat8((e*R)>>23)，R = floor(2^30/S)；p 上限自然是 128→sat8 127",
+    "softmax 的 p = sat8((e*R)>>23)，R = floor(2^30/S)；p 上限自然是 128→sat8 127"
     "（AV 增益已由 SH_AV 吸收）。",
     "SILU_LUT[g+128] = sat8(round(silu(g)))，用 g 的整数单位（silu(127)≈127）。",
     "γ 初值 127（Q7≈1.0）；末层 norm 复用 L1.g2（CONTRACT 未定义独立末层 γ）。",
@@ -51,27 +57,19 @@ NOTES = [
 ]
 
 
-def pack4(weights):
-    """int4 元素流 → 打包字节（低半字节在前）；emb 不进这条流（它是 int8）"""
-    elems = np.concatenate([np.asarray(weights[nm]).reshape(-1)
-                            for nm, _o, r, c in R.LAYOUT
-                            if not R.is_gamma(nm) and nm not in R.I8_TENSORS])
-    assert elems.size == R.I4_PARAMS
-    assert elems.size % 2 == 0
-    pair = elems.reshape(-1, 2)
-    return ((pair[:, 0] & 0xF) | ((pair[:, 1] & 0xF) << 4)).astype(np.int64)
-
-
 def pack(weights):
-    """整条 w.mem 字节流：int8 emb 区 + int4 权重区 + int8 γ 区（每行 1 字节）"""
-    emb = np.concatenate([np.asarray(weights[nm]).reshape(-1) & 0xFF
-                          for nm, _o, r, c in R.LAYOUT if nm in R.I8_TENSORS])
+    """整条 int8 平铺流 → (w.mem 字节流, gamma.mem 字节流)
+
+    * w.mem：LAYOUT 顺序里除 γ 外的全部张量（emb + 14 个线性矩阵），每元素 1 字节；
+    * gamma.mem：γ 4×128（LAYOUT 顺序），每元素 1 字节。
+    """
+    wvals = np.concatenate([np.asarray(weights[nm]).reshape(-1) & 0xFF
+                            for nm, _o, _r, _c in R.LAYOUT if not R.is_gamma(nm)])
     gvals = np.concatenate([np.asarray(weights[nm]).reshape(-1) & 0xFF
-                            for nm, _o, r, c in R.LAYOUT if R.is_gamma(nm)])
-    assert emb.size == R.EMB_PARAMS and gvals.size == R.GAMMA_PARAMS
-    buf = np.concatenate([emb, pack4(weights), gvals]).astype(np.int64)
-    assert buf.size == R.WMEM_BYTES, buf.size
-    return buf
+                            for nm, _o, _r, _c in R.LAYOUT if R.is_gamma(nm)])
+    assert wvals.size == R.WMEM_BYTES, (wvals.size, R.WMEM_BYTES)
+    assert gvals.size == R.GAMMA_BYTES, (gvals.size, R.GAMMA_BYTES)
+    return wvals.astype(np.int64), gvals.astype(np.int64)
 
 
 def write_mem(path, arr):
@@ -79,6 +77,18 @@ def write_mem(path, arr):
     flat = np.asarray(arr).reshape(-1)
     path.write_text("\n".join(str(int(v)) for v in flat) + "\n", encoding="utf-8")
     return flat.size
+
+
+def _layout_entry(nm, off, bo, r, c):
+    e = {"name": nm, "elem_off": off, "byte_off": bo,
+         "offset_hex": f"0x{bo:05X}", "rows": r, "cols": c, "size": r * c,
+         "file": nm.replace(".", "_") + ".mem"}
+    if R.is_gamma(nm):
+        e.update({"region": "gamma.mem", "gram_word0": bo // 8})
+    else:
+        e.update({"region": "w.mem", "offset": bo, "an_word": bo // 4,
+                  "words": (r * c + 3) // 4})
+    return e
 
 
 def main(weights=None, scales=None, luts=None, sh=None, tables=None):
@@ -90,9 +100,11 @@ def main(weights=None, scales=None, luts=None, sh=None, tables=None):
     sh = sh or quantize.read_sh()
     MEM.mkdir(parents=True, exist_ok=True)
 
-    buf = pack(weights)
-    n = write_mem(MEM / "w.mem", buf)
+    wbuf, gbuf = pack(weights)
+    n = write_mem(MEM / "w.mem", wbuf)
     assert n == R.WMEM_BYTES, n
+    ng = write_mem(MEM / "gamma.mem", gbuf)
+    assert ng == R.GAMMA_BYTES, ng
     for name, _, rows, cols in R.LAYOUT:
         write_mem(MEM / (name.replace(".", "_") + ".mem"), weights[name])
     write_mem(MEM / "rope_cos.mem", luts["cos"])
@@ -130,28 +142,20 @@ def main(weights=None, scales=None, luts=None, sh=None, tables=None):
     write_mem(MEM / "sh_all.mem", np.concatenate(sh_all))
 
     notes = list(NOTES)
-    if R.F != 320:
-        tiers = (R.WMEM_WORDS + 32767) // 32768   # 每 32,768 字 = 64 个 RAMB36（64 位宽 × 512 深）
-        notes.append(
-            f"FFN 扩容实验（FFN={R.F}，默认 320）：参数 {R.TOTAL_PARAMS:,} 元素；"
-            f"w.mem {R.WMEM_BYTES:,} 字节 = {R.WMEM_WORDS:,} 字（{tiers} 个 32K 字档，"
-            f"约 {tiers * 64} 个 RAMB36 等效）；per-row 表 {R.TABLE_TOTAL} 行；"
-            f"L0/L1 的 gate/up 行数与 down 列数 = {R.F}。")
     params = {
         "ffn": int(R.F),
-        "total": int(R.EMB_PARAMS + R.I4_PARAMS + R.GAMMA_PARAMS),  # 393,728 元素
-        "lines": int(buf.size),                        # 197,120：w.mem 行数（字节）
-        "wmem_words": R.WMEM_WORDS,                    # 24,640：64 位字数
-        "packing": "int4 低半字节在前，每字节 2 个；64 位字 = 16 个权重；"
-                   "尾部 512 字节为 int8 γ",
-        "offset_unit": "16 权重（wmem 64 位字地址）",
+        "total": int(R.TOTAL_PARAMS),                  # 393,728 参数（= w.mem + gamma.mem）
+        "lines": int(wbuf.size),                       # 393,216：w.mem 行数（字节）
+        "gamma_lines": int(gbuf.size),                 # 512：gamma.mem 行数（字节）
+        "wmem_words": int(R.WMEM_WORDS),               # 98,304：32-bit 字数（= AN_TOTAL）
+        "n_arrays": 3, "array_depth": int(R.WROM_DEPTH), "word_bits": 32,
+        "packing": "int8 平铺：1 字节/权重；w.mem = emb + 全部 linears（行主序无 padding）；"
+                   "γ 单独 gamma.mem；每 4 字节 = 1 个 32-bit 小端字",
+        "offset_unit": "字节（A_* = w.mem 行号）；AN_* = byte/4（32-bit 字偏移）",
         "table_unit": "行（每行一组 MUL/SH，MUL∈[64,127] Q7，SH∈[0,15]）",
         "seed": quantize.SEED,
-        "layout": [{"name": nm, "offset": off // 16, "offset_hex": f"0x{bo:05X}",
-                    "elem_off": off, "words": (r * c + 15) // 16,
-                    "rows": r, "cols": c, "size": r * c,
-                    "file": nm.replace(".", "_") + ".mem"}
-                   for nm, off, bo, r, c in R.packed_layout()],
+        "layout": [_layout_entry(nm, off, bo, r, c)
+                   for nm, off, bo, r, c in R.an_layout()],
         "per_row": per_row,
         "table_total": R.TABLE_TOTAL,
         "sh": {k: int(sh[k]) for k in R.SH_KEYS},
@@ -167,9 +171,10 @@ def main(weights=None, scales=None, luts=None, sh=None, tables=None):
     }
     (MEM / "params.json").write_text(
         json.dumps(params, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print(f"[export] mem/w.mem = {n} 行（{R.WMEM_WORDS} 字）；张量文件 {len(R.LAYOUT)} 个；"
+    print(f"[export] mem/w.mem = {n} 行（{R.WMEM_WORDS} 个 32-bit 字）；"
+          f"mem/gamma.mem = {ng} 行；张量文件 {len(R.LAYOUT)} 个；"
           f"LUT 4 个；per-row 表 {len(per_row)} 张 / {R.TABLE_TOTAL} 行")
-    return buf, params
+    return wbuf, params
 
 
 if __name__ == "__main__":

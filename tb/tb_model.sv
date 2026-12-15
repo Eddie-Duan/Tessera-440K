@@ -1,6 +1,6 @@
 `timescale 1ns/1ps
 // ============================================================================
-//  tb_model.sv —— 整模型端到端对拍（RTL 版顶层，无 LCD）
+//  tb_model.sv —— 整模型端到端对拍（RTL 版顶层，无 LCD）—— int8 权重格式
 //
 //  用与 tess_top 相同的存储模型载入 mem/hex/*.mem，跑 prompt（默认 8 token）的
 //  prefill，把 LM Head 的 512 个 logits 写 results/rtl_logits.txt；给出 +ng=N 时
@@ -10,8 +10,12 @@
 //
 //  运行：xsim snap_model -R [-testplusarg ng=7]
 //
-//  说明：mem/*.mem 是十进制文本，$readmemh 不认，故用 make_hexmem.py 生成的
-//  mem/hex/*.mem（同一份数据源的 64 位字打包）。
+//  int8 权重格式（docs/66_int8.md §2）：
+//    * 权重 = 393,216 B int8 平铺 → 98,304 个 32-bit 字 → 3 个 32,768 深的数组
+//      wm0/wm1/wm2（mem/hex/w0.mem/w1.mem/w2.mem，8 hex/行）；
+//    * waddr 17-bit = {arr[1:0], addr[14:0]}，arr=waddr[16:15]；wdata 32-bit（1 拍延迟）；
+//    * γ = mem/hex/gram.mem（64 行×16 hex）；gaddr[5:0]（行 r*16+q，r=0..3 依次
+//      L0_G1,L0_G2,L1_G1,L1_G2），gdata 64-bit（1 拍延迟）。
 // ============================================================================
 `include "tess_pkg.svh"
 
@@ -20,12 +24,15 @@ module tb_model;
   logic rst_n = 0;
   always #10 clk = ~clk;                 // 50 MHz
 
-  localparam int WW = 28736;             // wmem 字数（emb int8 + 其余 int4）
-  localparam int AW = 18432;             // amem 字数
+  localparam int WW = 32768;             // 每个 32-bit 权重数组的字数（3 个数组 = 98,304 字）
+  localparam int AW = 18432;             // amem 字数（64-bit）
   localparam int MAXSTEP = 72;           // 最多记录 72 步（默认跑 8 步；长上下文验证用）
 
   // ---------------------------------------------------------------- 存储模型
-  logic [63:0] wmem [0:WW-1];
+  logic [31:0] wm0 [0:WW-1];
+  logic [31:0] wm1 [0:WW-1];
+  logic [31:0] wm2 [0:WW-1];
+  logic [63:0] gram [0:63];
   logic [63:0] amem [0:AW-1];
   logic [63:0] cos_rom [0:255];
   logic [63:0] sin_rom [0:255];
@@ -33,7 +40,10 @@ module tb_model;
   logic [8:0]  prompt_rom [0:127];
 
   initial begin
-    $readmemh("mem/hex/w.mem", wmem);
+    $readmemh("mem/hex/w0.mem", wm0);
+    $readmemh("mem/hex/w1.mem", wm1);
+    $readmemh("mem/hex/w2.mem", wm2);
+    $readmemh("mem/hex/gram.mem", gram);
     $readmemh("mem/hex/rope_cos.mem", cos_rom);
     $readmemh("mem/hex/rope_sin.mem", sin_rom);
     $readmemh("mem/hex/silu_lut.mem", silu_rom);
@@ -46,8 +56,10 @@ module tb_model;
   logic [8:0]  token_out;
   logic [6:0]  n_prompt;
   logic [7:0]  n_gen;
-  logic [15:0] waddr;
-  logic [63:0] wdata, wdata_r;
+  logic [16:0] waddr;
+  logic [31:0] wdata, wdata_r;
+  logic [5:0]  gaddr;
+  logic [63:0] gdata, gdata_r;
   logic [14:0] araddr, wraddr;
   logic [63:0] ardata, ardata_r, wrdata;
   logic [7:0]  wrsel;
@@ -63,8 +75,16 @@ module tb_model;
   logic signed [31:0] lg_data;
   logic [31:0] perf_cycle, perf_wbytes, perf_macs;
 
-  always_ff @(posedge clk) wdata_r <= wmem[waddr];
+  // 17-bit 字地址 = {arr[1:0], addr[14:0]}：按契约选 3 个 32-bit 数组
+  wire [1:0] w_arr = waddr[16:15];
+  always_ff @(posedge clk)
+    wdata_r <= (w_arr == 2'd0) ? wm0[waddr[14:0]] :
+               (w_arr == 2'd1) ? wm1[waddr[14:0]] : wm2[waddr[14:0]];
   assign wdata = wdata_r;
+
+  // γ 读：gaddr 后 1 拍有效
+  always_ff @(posedge clk) gdata_r <= gram[gaddr];
+  assign gdata = gdata_r;
 
   always_ff @(posedge clk) ardata_r <= amem[araddr];
   assign ardata = ardata_r;
@@ -93,6 +113,7 @@ module tb_model;
     .sample_en(1'b0), .sample_t2(1'b0),
     .busy(busy), .done(done), .token_out(token_out), .token_valid(token_valid),
     .waddr(waddr), .wdata(wdata),
+    .gaddr(gaddr), .gdata(gdata),
     .araddr(araddr), .ardata(ardata),
     .wraddr(wraddr), .wrdata(wrdata), .wrsel(wrsel), .wr_en(wr_en),
     .caddr(caddr), .cdata(cdata), .saddr(saddr), .sdata(sdata),
@@ -146,8 +167,9 @@ module tb_model;
     repeat (8) @(posedge clk);
     rst_n = 1;
     repeat (4) @(posedge clk);
-    @(posedge clk) start = 1;
-    @(posedge clk) start = 0;
+    // 非阻塞驱动 start（寄存器输出语义，避免与 DUT 组合 waddr 同拍竞争）
+    @(posedge clk) start <= 1'b1;
+    @(posedge clk) start <= 1'b0;
 
     r = 0;
     while (!done && r < 60_000_000) begin @(posedge clk); r = r + 1; end
