@@ -218,3 +218,13 @@ CONFIG.PCW_UART0_BAUD_RATE {115200}
   `vivado.bat -mode batch -source scripts\bd.tcl -log results\bd_vivado.log -tclargs bitstream`。
 - **FFN=448 不可上板**：w.mem 34,880 字越 32,768 字悬崖 → BRAM 144.5/140，`place_design`
   DRC UTLZ-1（`docs/20_verify.md` §8、`docs/90_experiment_report.md` §10）；上限 **FFN ≤ 404**。
+
+## 10. 烧录与启动模式：BOOT MODE = JTAG（12/15 21:20 复烧记录）
+
+**一句话**：烧 v18 bit + ELF 用 JTAG 启动模式（`BOOT MODE` 跳线拨到 JTAG，不动 SD 卡）。非 JTAG 模式下 PS 的 DAP 可能进入死状态：`rst -system` / `dow` / `mrd` 全报 `AP transaction error, DAP status 0x30000021`（或 `APB Memory access port is disabled`），而 `fpga -file` 仍能成功 → 断电重启 + JTAG 跳线即恢复（12/11 `results/_board_vs_sim.md` 同症）。
+
+1. **BOOT MODE 跳线拨到 JTAG**（BootROM 直接等 JTAG，DAP 必开；SD 内容不动）。
+2. 上电后 `xsdb` 跑（脚本 `results/_program_v18.tcl`）：`connect → targets -set {APU*} → rst -system → targets -set {ARM*#0} → stop → source prj\vitis_ws\tess_plat\hw\ps7_init.tcl → ps7_init → ps7_post_config → fpga -file prj\tessera_ps\tessera_ps_v18.bit → dow prj\vitis_gui\tess_app\Debug\tess_app.elf → con`。注意 `rst -system` 后要立刻 `stop`（否则 SD 镜像可能抢 MMU）。
+3. **不占串口的验证**（`results/_jtag_verify.tcl`）：直接写 PROMPT/NP/CTRL=1(贪心) 读 FIFO。21:20 实测 `ROMEO:` 前 16 token = `32 73 32 115 104 101 32 115 101 101 109 101 116 104 101 114`，与 `results/vectors/golden_board_prompts.json` 一致；`CYCLES=13,192,617`；ARM `Running`、PC 在固件段。
+4. 串口 = 板载 CH340（本次 **COM11**；COM14 是外接 USB-TTL，空闲输出 NUL）。固件起来后空回车 = 默认 prompt（采样 T=1），或 `ROMEO:` + 回车看 `[out]`。
+5. **注意**：BOOT MODE=JTAG 时下次断电会停在 BootROM 等 JTAG——要重新 `dow+con`；用 SD 启动盘跑另一个项目前把跳线拨回 SD。
