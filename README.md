@@ -20,11 +20,13 @@ Zynq-7020 上的一个 44 万参数 Transformer 推理加速器：**用真实硬
 | **仿真** | `pwsh -File scripts/sim.ps1` → **ALL PASS**（9 个 tb：tb_gemm_row 144/144、tb_norm 71/71、tb_axil 83/83、tb_model E2E 8 步 × 512 logits …） |
 | 时序/资源 | 实现后 WNS **+2.084 ns**（50 MHz 满足）；Slice LUT 24.28%（12,918） |
 | 最新修复 | **`f_sat8` 负向饱和在综合后失效**（上一版板上"稀疏维符号翻转"的真凶：仿真 −127 饱和 → 板上回绕成 +68/+118/…）；`f_sat8` 改位级饱和，commit `fd6d87c` |
+| **采样（v18）** | ✅ `prj/tessera_ps/tessera_ps_v18.bit`：贪心 48/48 = v16 金标；`CTRL[2]=1` 时 T=1/T=2 采样可读（`"e the se…"` / `"e the re…"`）、固定种子同 prompt 逐字节可复现、与 xsim `tb_sample` 逐位一致；温度标定 shift=11/12（原 13/14 必乱码，模型 logit std≈35k） |
+| **教师 v2 / 学生 v2（12/15）** | 教师 27.5M 参数 / 8 层 → 57.9%；学生 fresh 同配方 30k 步 24-batch **43.88% / 42.55%**（旧 44.06 / 42.74），loss 更低（2.51→2.43）→ **未超基线，生产保留 v16 的 44.06% 权重**；详见 `docs/65_distill.md` §2.1 / §3.5 |
 
 **复现**：
 1. 仿真：`pwsh -File scripts/sim.ps1` → ALL PASS
 2. 出 bit：`vivado -mode batch -source scripts/bd.tcl` → `prj/tessera_ps/tessera_ps.runs/impl_1/system_wrapper.bit`（已存档 `prj/tessera_ps/tessera_ps_v16.bit`）
-3. 上板：JTAG 下 `tessera_ps_v16.bit` → `results/_v16_tokens.tcl`（`zzzzzzzz` / `First:\n\n` 边跑边抽 FIFO）/ `results/_v16_tokens_romeo.tcl`（`ROMEO:`）→ 对 `results/vectors/golden_board_prompts.json`
+3. 上板：JTAG 下 `tessera_ps_v16.bit` → `results/_v16_tokens.tcl`（`zzzzzzzz` / `First:\n\n` 边跑边抽 FIFO）/ `results/_v16_tokens_romeo.tcl`（`ROMEO:`）→ 对 `results/vectors/golden_board_prompts.json`；采样版 `tessera_ps_v18.bit` → `results/_v18_board_all.tcl`（贪心 + T=1/T=2 + 确定性，真值见 `results/hw_v18_all.log`）
 4. 调试全程：`results/_board_vs_sim.md`；问题总表与根因：`docs/90_experiment_report.md`
 
 ---
@@ -40,7 +42,7 @@ Zynq-7020 上的一个 44 万参数 Transformer 推理加速器：**用真实硬
 | 归一化 | Pow2-RMSNorm（`k = max(0, bitlen(Σx²) − 7)`，无 sqrt，硬件友好） |
 | 精度 | 权重 int8、激活 int8（块浮点 BFP）、累加 int32 |
 | 参数 | **393,728 B**（emb 65,536 + 2×163,840 + 4×128 γ） |
-| 采样 | argmax（确定性，便于位精确对拍） |
+| 采样 | 默认 argmax（`CTRL[2]=0`，确定性便于位精确对拍）；`CTRL[2]=1` 时 LFSR 平方取比按温度采样（`CTRL[3]` 选 T=2，否则 T=1），见 `docs/65_distill.md` §6 第 7 条 |
 
 ## 2. 硬件结构
 
@@ -125,4 +127,3 @@ D:\Xilinx\Vivado\2020.2\bin\vivado.bat -mode batch -source scripts\build.tcl
    这是随机权重模型的产物，真实训练过的权重不会这样。
 4. **没有 PS**：不做 DMA/中断，输入靠 `mem/prompt.mem` 与 UART，输出靠 LCD 与 UART。
 5. **BRAM 占用**：权重 384 KB + 激活 144 KB + LUT 4 KB ≈ 87%，已接近 7020 上限；加 ILA 需减 TMAX。
-
