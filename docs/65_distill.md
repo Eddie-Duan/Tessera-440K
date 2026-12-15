@@ -59,8 +59,19 @@ RoPE、SwiGLU、emb 与 LM head 共享。
 学生的 70×；GQA 不要，RTX 5070 Laptop 8 GB 显存够用），seq 128 / batch 48 / lr 6e-4，
 8000 步 / **1224 s** → val seq64 loss 1.4503 / **57.01%**，seq128 loss 1.4089 / **57.89%**
 （v1 同口径 55.54% / 55.86%，+1.5 / +2.0 点）。→ `teacher_v2.npz`（105 MB 未压缩，
-compressed 仅 102 MB，直接提交原文件）；旧 `teacher.npz` 不动，`teacher.meta.json` 记 v2、
-`teacher.meta.v1.json` 为 v1 备份。**§3.5 的蒸馏用 v2 教师。**
+**超 GitHub 100 MB 单文件限制 → 不入库**：留在本地磁盘、已 `.gitignore`；旧 `teacher.npz` 不动，
+`teacher.meta.json` 记 v2、`teacher.meta.v1.json` 为 v1 备份。**§3.5 的蒸馏用 v2 教师。**）
+
+重建命令（同参数 + 默认种子 20261210 → 结果确定；RTX 5070 Laptop 8 GB 上 **1224 s**、6.5 it/s；CPU 会慢很多）：
+
+```powershell
+.venv_gpu\Scripts\python.exe -u tools\tessera\train_distill.py teacher `
+  --steps 8000 --seq 128 --batch 48 --lr 6e-4 --warmup 500 `
+  --d 512 --layers 8 --heads 16 --ffn 1536 --out tools\tessera\teacher_v2.npz
+```
+
+产物 `teacher_v2.npz`：110,151,378 B（105.05 MB），SHA256 `CCCAFEAF7DEEC4C8462BD2BC4558B3B061049F67F3A638D50DD823EBE7F39FAC`
+（本次实测日志 `results/distill_teacher_v2.log`）。
 
 ## 3. 蒸馏学生（阶段 3）
 
@@ -143,6 +154,10 @@ QAT 阶段不带来增益，最终权重仍用 float 阶段的 `trained_distill.
 * fresh 同配方重训（旧 v1 配方 + 教师 v2：30,000 步、seq64、batch64、α=0.5、warmup 500、recal 250）→
   `trained_v2c.npz`，2038 s 正常跑完（14.7 it/s；8-batch 最好 loss 2.2721、8-batch acc 最高 44.40% @29500；
   旧 v1 8-batch 最好 44.30%）。
+* 低 lr 续训 `trained_v2d.npz`（`--init trained_v2c.npz`，20k 步预算：seq64、batch64、lr 1e-4、warmup 300、
+  α=0.5、教师 v2）：8-batch 最好 loss 2.2982（~5k 步）、@6500 步 44.37%；**10,800 步时第二次 CUDA OOM**
+  （`distill_v2d.log`，同样在 `loss.backward`）→ 未跑完；24-batch 实测 43.42%（seq64）/ 42.32%（seq128），
+  比 v2c 更差 → **低 lr 续训也没带来提升**。
 
 **24-batch 公平对比（`results/eval_v2_final.log`，部署口径 hard=True，与 44.06% 同脚本同口径）：**
 
@@ -152,13 +167,14 @@ QAT 阶段不带来增益，最终权重仍用 float 阶段的 `trained_distill.
 | `trained_v2c.npz`（fresh，教师 v2） | **2.4312** / 43.88% | **2.4654** / 42.55% |
 | `trained_v2.npz`（runA best） | 2.4753 / 41.67% | 2.4698 / 41.83% |
 | `trained_v2b.npz`（resume best） | 2.5223 / 41.51% | 2.5107 / 41.72% |
+| `trained_v2d.npz`（v2c 低 lr 续训，10.8k/20k 步 OOM 中止） | 2.4806 / 43.42% | 2.5170 / 42.32% |
 
 **结论**：
-1. **更强教师没有带来准确率提升**：44.06 → 43.88（−0.18 点，≈平手），seq128 42.74 → 42.55（−0.19 点）。
+1. **更强教师没有带来准确率提升，低 lr 续训也没有**：44.06 → 43.88（−0.18 点，≈平手），seq128 42.74 → 42.55（−0.19 点）；续训 v2d 43.42/42.32 更差（`results/eval_v2d.log`）。
 2. **但 loss 明显下降**：seq64 2.51 → 2.43、seq128 2.55 → 2.47（≈−3~4%）→ 学生"置信度/分布拟合"更好，
    只是 argmax 命中率没变。**瓶颈更像是 44 万参数 student 的容量、而不是教师质量**（负结果，如实记录；
    该权重可作后续采样/温度实验的更佳基础）。
-3. 两个不推荐：runA（OOM 中断）与 resume（退化）都明显差于 fresh。
+3. 三个不推荐：runA（OOM 中断）、resume（退化）、v2d（续训，OOM 中止）都明显差于 fresh v2c。
 4. 生产权重因此**保留 v16 的 44.06% 权重（`trained_distill.npz`）**；`trained_v2c.npz` 仅作备选/记录。
 
 ## 4. 验收（实测数字）

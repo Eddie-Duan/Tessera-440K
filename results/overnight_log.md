@@ -9,11 +9,12 @@
 
 | 时间 | 事件 | 结果 / 产物 |
 |---|---|---|
-| 12:21–12:41 | 教师 v2 训练（`train_distill.py teacher`，d=512 / 8 层 / 16 头 / FFN 1536 / 27,533,312 参数，seq128 batch48） | 8000 步 / 1224 s；val seq64 loss 1.4503 acc **57.01%**，seq128 loss 1.4089 acc **57.89%**。→ `tools/tessera/teacher_v2.npz`（110 MB，已提交）；`teacher.meta.json` = v2，v1 备份 `teacher.meta.v1.json`；旧 `teacher.npz` 未动 |
+| 12:21–12:41 | 教师 v2 训练（`train_distill.py teacher`，d=512 / 8 层 / 16 头 / FFN 1536 / 27,533,312 参数，seq128 batch48） | 8000 步 / 1224 s；val seq64 loss 1.4503 acc **57.01%**，seq128 loss 1.4089 acc **57.89%**。→ `tools/tessera/teacher_v2.npz`（110 MB；**超 GitHub 100MB 限制 → 不入库**，留本地 + `.gitignore`，重建命令见 `docs/65_distill.md` §2.1）；`teacher.meta.json` = v2，v1 备份 `teacher.meta.v1.json`；旧 `teacher.npz` 未动 |
 | 12:45–12:52 | 蒸馏超参 sweep（2000 步/alpha，seq128 batch48，teacher_v2） | α=0.3 → 24.81%；**α=0.5 → 40.36%（最优）**；α=0.7 → 24.62%（0.3/0.7 后期崩，0.5 稳）→ 取 α=0.5。日志 `results/distill_sweep_v2.log` |
 | 12:52–13:19 | run A：70k 步、seq128、batch48、α=0.5、teacher_v2 → `trained_v2.npz` | step ~13100 CUDA OOM 中断（RTX 5070 Laptop 8 GB；正常占用 ~1.27 GB，当时有其它进程）；**best（8-batch 口径 loss 2.3304 @ 8.5k）已保存** |
 | 13:20–13:59 | resume 60k（`--init trained_v2.npz` → `trained_v2b.npz`） | 轨迹 41.6–42.9%（8-batch）徘徊；res 23000 起掉到 35.8% / 34.8% / 36.3%（loss 2.55–2.59）→ **13:59:59 手动终止**（best 2.3359 @ res13500 保留） |
 | 13:49–14:50 | fresh 对照 run（旧配方 + 教师 v2：seq64、batch64、30k 步、α=0.5、warmup 500、recal 250）→ `trained_v2c.npz` | 早期与旧 v1 齐平（@3500 41.82% vs 旧 41.54%）；**最终结果见 §4** |
+| 14:27–14:37 | v2c 低 lr 续训 `trained_v2d.npz`（20k 预算：seq64、batch64、lr 1e-4、warmup 300、α=0.5） | ~5k 步 best 2.2982；**10,800 步第二次 CUDA OOM**（`loss.backward`）中止；24-batch 43.42% / 42.32% → 不如 v2c（`distill_v2d.log`、`eval_v2d.log`） |
 | 13:32 | v17 bit（v16 权重 + 未标定采样 RTL） | 上板贪心 48/48 金标 ✓；**采样 T=1 乱码**（见 §2） |
 | 13:47:34–13:58:30 | v18 bit（v16 权重 + 标定后采样 RTL） | 0 error / 0 critical warning；post-impl WNS **1.721 ns**；$readmem check PASSED；bit md5 `20491335F795A5C748F43B6702545F09`，4,045,674 B → `prj/tessera_ps/tessera_ps_v18.bit` |
 | 13:59:21 | v18 上板对拍（`results/hw_v18_all.log`） | 见 §3 |
@@ -46,6 +47,7 @@
 | `trained_v2c.npz`（fresh、教师 v2、30k 步） | **2.4312** / 43.88% | **2.4654** / 42.55% |
 | `trained_v2.npz`（runA best @8.5k） | 2.4753 / 41.67% | 2.4698 / 41.83% |
 | `trained_v2b.npz`（resume best @13.5k） | 2.5223 / 41.51% | 2.5107 / 41.72% |
+| `trained_v2d.npz`（v2c 低 lr 续训，10.8k/20k 步 OOM 中止） | 2.4806 / 43.42% | 2.5170 / 42.32% |
 | `trained_from_mem.npz`（历史基线） | 3.3310 / 40.55% | 3.3356 / 39.34% |
 
 ## 5. 结论与建议
@@ -58,12 +60,12 @@
    （loss 更低 → 可作后续采样/温度实验的基础）。
 3. **采样 v18 交付**：贪心 48/48 = v16 金标、T=1/T=2 可读且与 xsim `tb_sample` 逐位一致、固定种子同 prompt
    逐字节可复现；温度标定 `shift=11/12`（原 13/14 必乱码）；`47533cf` 提交。
-4. runA（OOM 中断）与 resume（退化）两个 checkpoint 明显更差，不推荐；resume 不稳是本次另一个坑（见 §1）。
+4. runA（OOM 中断）、resume（退化）、v2d（低 lr 续训，10.8k/20k 步 OOM 中止，43.42%/42.32%）三个 checkpoint 都明显更差，不推荐；OOM×2（runA 13.1k、v2d 10.8k）与 resume 退化（res 23k 后）是本次两个环境/训练坑（见 §1、§6）。
 5. 任务目标 45% 仍未达到（44.06%），如实汇报；v2 系列说明"堆教师"不是有效方向。
 
 ## 6. 遗留 / 未做
 
-* run A 的 OOM 与 resume 不稳（res 23000 后验证崩）——v2 方案以 fresh v2c 为准；`trained_v2b.npz` 的 best 不推荐。
+* run A 的 OOM 与 resume 不稳（res 23000 后验证崩）、v2d 的 OOM（10.8k）——v2 方案以 fresh v2c 为准；`trained_v2b.npz`/`trained_v2d.npz` 的 best 均不推荐。
 * 新权重**不替换** `mem/` 生产权重（v16 保留 44.06%，见 §5）；`mem_v16_backup` 与 git 历史均可回滚。
 * 准确率 45% 目标未达：下一步方向建议加宽 student / 更长训练 / 蒸馏超参（教师不是瓶颈，见 §5）。
 * 历史遗留（见 `docs/90_experiment_report.md` §5）：BOOT.BIN 含旧 bit（需授权写 SD）、`hard=True` QAT 反传 NaN、权重精度 per-group 缩放等。
