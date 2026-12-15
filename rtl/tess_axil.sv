@@ -298,6 +298,9 @@ module tess_axil_core #(
   logic [31:0] ctrl_shadow;
   logic        done_sticky;
   logic        sched_start;
+  // CTRL[2]=SAMPLE_EN（1=采样，0=贪心逐位不变）；CTRL[3]=SAMPLE_T2（1=温度2）
+  wire sample_en = ctrl_shadow[2];
+  wire sample_t2 = ctrl_shadow[3];
 
   // NP 钳位后的新值（写 NP 时既要更新 np_reg，也要触发 PL 重画 prompt）
   wire [7:0] np_new = (w_data_r[7:0] == 8'd0)  ? 8'd1  :
@@ -506,6 +509,7 @@ module tess_axil_core #(
   sched u_sched (
     .clk(sys_clk), .rst_n(app_rst_n), .start(sched_start),
     .n_prompt(np_reg[6:0]), .n_gen(NGEN[7:0]),
+    .sample_en(sample_en), .sample_t2(sample_t2),
     .busy(busy), .done(done), .token_out(token_out), .token_valid(token_valid),
     .waddr(waddr), .wdata(wdata),
     .araddr(araddr), .ardata(ardata),

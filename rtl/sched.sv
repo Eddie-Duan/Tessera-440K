@@ -49,6 +49,8 @@ module sched (
   input  logic        start,          // 单拍启动
   input  logic [6:0]  n_prompt,       // prefill token 数（1..76）
   input  logic [7:0]  n_gen,          // 总共生成 token 数（含 prefill 末位的 argmax）
+  input  logic        sample_en,      // CTRL[2]：1=采样（0=贪心，与原行为逐位一致）
+  input  logic        sample_t2,      // CTRL[3]：1=温度 2（仅 sample_en=1 有效）
 
   output logic        busy,
   output logic        done,
@@ -140,7 +142,9 @@ module sched (
     S_A_VW0=54, S_A_VW1=55, S_A_NEXT=56,
     S_M0=57, S_M1=58, S_M1B=59, S_M2=60, S_M3=61, S_M4=62,
     S_M4B=66,                        // LM Head 点积流水第 2 级（树 + 累加 / argmax）
-    S_C0=63, S_C1=64, S_C2=65;
+    S_C0=63, S_C1=64, S_C2=65,
+    S_Z0=67, S_Z1=68, S_Z2=69,       // 采样：Z = Σ expv(mb - logit)
+    S_S0=70, S_S1=71, S_S2=72;       // 采样：LFSR 阈值累计比较选 token
 
   // ============================================================ 寄存器（先全部声明）
   logic [6:0]  st;
@@ -180,6 +184,14 @@ module sched (
   logic [6:0]  mk;
   logic [9:0]  mn;
   logic signed [31:0] macc, mb;
+  // 采样（CTRL[2]）：LM 阶段 logits 存 PB[0..511]；Z=Σ expv(d) 后按 LFSR 阈值累计选 token
+  // lfsr：xorshift32；每次 start 重置为种子并用 prompt token 异或，故同 prompt 同序列。
+  logic [31:0] z_sum, r_thr, lfsr;
+  logic [31:0] cum;
+  logic [8:0]  sidx;
+  wire [31:0] lfsr_x1   = lfsr ^ (lfsr << 13);
+  wire [31:0] lfsr_x2   = lfsr_x1 ^ (lfsr_x1 >> 17);
+  wire [31:0] lfsr_next = lfsr_x2 ^ (lfsr_x2 << 5);
   // 自定义块总线出口
   logic [14:0] c_araddr, c_wraddr;
   logic [63:0] c_wrdata;
@@ -493,6 +505,7 @@ module sched (
       a_head <= '0; a_r <= '0; a_j <= '0; qi <= '0; mx <= -8'sd128; fill <= -8'sd127;
       q0 <= '0; q1 <= '0; k0 <= '0; pword <= '0; v0 <= '0; v1 <= '0; pw <= '0;
       mk <= '0; mn <= '0; macc <= '0; mb <= -32'sd1;
+      z_sum <= '0; r_thr <= '0; cum <= '0; sidx <= '0; lfsr <= 32'hA5C3_5A3C;
       lg_we <= 1'b0; lg_addr <= '0; lg_data <= '0;
       for (int b = 0; b < 16; b++) begin acc[b] <= '0; xl[b] <= '0; end
       g_nt <= '0; g_nrows <= '0; g_klen <= '0; g_wbase <= '0; g_trow <= '0;
@@ -516,6 +529,7 @@ module sched (
             perf_cycle <= 32'd0; perf_wbytes <= 32'd0; perf_macs <= 32'd0;
             pos0 <= 8'd0; nt <= n_prompt; layer <= 1'b0; gen_cnt <= 8'd0;
             tok_cur <= 9'd0; best_n <= 9'd0; seq <= Q_EMB; sel <= 4'd0;
+            lfsr <= 32'hA5C3_5A3C;
             st <= S_DISP;
           end
         end
@@ -716,6 +730,8 @@ module sched (
         end
         S_E1: begin
           etok <= (gen_cnt == 0) ? {1'b0, pdata[7:0]} : tok_cur;
+          // 采样种子混入 prompt token（仅 prefill 阶段），不同 prompt 得到不同随机序列
+          if (gen_cnt == 8'd0) lfsr <= lfsr ^ {23'd0, pdata};
           st   <= S_E2;
         end
         S_E2: begin
@@ -923,8 +939,10 @@ module sched (
         S_M1: st <= S_M1B;
         S_M1B: begin xl[mk] <= ardata; mk <= mk + 1'b1; st <= S_M0; end
         S_M2: begin
-          if (mn == 10'd512) st <= S_FIN;
-          else begin
+          if (mn == 10'd512) begin
+            if (sample_en) begin z_sum <= 32'd0; sidx <= 9'd0; st <= S_Z0; end
+            else st <= S_FIN;
+          end else begin
             mk <= '0; macc <= '0;
             c_waddr <= AEW + (mn * 16'd16);
             st <= S_M3;
@@ -947,6 +965,13 @@ module sched (
             lg_addr <= mn[8:0];
             lg_data <= la;
             lg_we   <= 1'b1;
+            // 采样模式：把 512 个 logit（int32）存 PB[0..511]；贪心模式不写，行为逐位不变
+            if (sample_en) begin
+              c_wraddr <= PB + {6'b0, mn[8:0]};
+              c_wrdata <= {32'd0, la};
+              c_wrsel  <= 8'hFF;
+              c_wr_en  <= 1'b1;
+            end
             if (la > mb) begin mb <= la; best_n <= mn[8:0]; end
             perf_macs   <= perf_macs + 32'd128;
             perf_wbytes <= perf_wbytes + 32'd128;     // 128 个 int8 = 128 字节
@@ -955,6 +980,50 @@ module sched (
           end else begin
             macc <= la;
             st   <= S_M4;
+          end
+        end
+
+        // ---------------------------------------------------- 采样（CTRL[2]=1）
+        // 复用 softmax 的 exp LUT：e = EXP_LUT[clamp((mb-logit)>>(T2?1:0),0,31)]
+        // （EXP_LUT[d]=round(128*exp(-d/4))，T=2 等价于 exp(-d/8) 的粗粒度温度）。
+        // 先求 Z=Σe，再取 r=(lfsr[23:12]*Z)>>12 ∈ [0,Z)，扫 logit 累计到 >r 的 token。
+        S_Z0: begin c_araddr <= PB + {6'b0, sidx}; st <= S_Z1; end
+        S_Z1: st <= S_Z2;
+        S_Z2: begin
+          automatic logic signed [31:0] dd32 = mb - $signed(ardata);
+          automatic logic signed [31:0] d2   = sample_t2 ? (dd32 >>> 14) : (dd32 >>> 13);
+          automatic int dd = (d2 < 0) ? 0 : ((d2 > 31) ? 31 : int'(d2));
+          automatic logic [7:0] ee = f_expv(dd);
+          z_sum <= z_sum + {24'd0, ee};
+          if (sidx == 9'd511) st <= S_S0;
+          else begin
+            sidx <= sidx + 9'd1;
+            c_araddr <= PB + {6'b0, sidx} + 15'd1;
+            st <= S_Z1;
+          end
+        end
+        S_S0: begin
+          r_thr    <= (z_sum * {20'd0, lfsr[23:12]}) >> 12;
+          lfsr     <= lfsr_next;
+          cum      <= 32'd0;
+          sidx     <= 9'd0;
+          c_araddr <= PB;
+          st <= S_S1;
+        end
+        S_S1: st <= S_S2;
+        S_S2: begin
+          automatic logic signed [31:0] dd32 = mb - $signed(ardata);
+          automatic logic signed [31:0] d2   = sample_t2 ? (dd32 >>> 14) : (dd32 >>> 13);
+          automatic int dd = (d2 < 0) ? 0 : ((d2 > 31) ? 31 : int'(d2));
+          automatic logic [7:0] ee = f_expv(dd);
+          automatic logic [31:0] cc = cum + {24'd0, ee};
+          cum <= cc;
+          if (cc > r_thr) begin best_n <= sidx; st <= S_FIN; end
+          else if (sidx == 9'd511) begin best_n <= 9'd511; st <= S_FIN; end
+          else begin
+            sidx <= sidx + 9'd1;
+            c_araddr <= PB + {6'b0, sidx} + 15'd1;
+            st <= S_S1;
           end
         end
 
