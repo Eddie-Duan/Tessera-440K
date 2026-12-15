@@ -1,0 +1,117 @@
+[fetch] 81 candidate books ...
+[fetch] done in 0.1s
+[clean]    145 raw= 1.87MB clean= 1.20MB paras=1810 drop=2976  Middlemarch
+[clean]  19942 raw= 0.23MB clean= 0.19MB paras= 613 drop= 256  Candide
+[clean]   1184 raw= 2.79MB clean= 1.35MB paras=3044 drop=11940  The Count of Monte Cristo
+[clean]   2554 raw= 1.20MB clean= 0.68MB paras=1074 drop=2910  Crime and Punishment
+[clean]  37106 raw= 1.11MB clean= 1.00MB paras=3217 drop=1474  Little Women
+[clean]   5200 raw= 0.14MB clean= 0.10MB paras=  79 drop=  21  Metamorphosis
+[clean]   2641 raw= 0.42MB clean= 0.18MB paras= 464 drop=1705  A Room with a View
+[clean]     43 raw= 0.16MB clean= 0.11MB paras= 123 drop= 239  The Strange Case of Dr. Jekyll and Mr. Hyde
+[clean]    135 raw= 3.37MB clean= 2.57MB paras=5751 drop=8242  Les Miserables
+[clean]   6593 raw= 2.03MB clean= 1.55MB paras=2838 drop=1106  The History of Tom Jones, a Foundling
+[clean]  16389 raw= 0.48MB clean= 0.33MB paras= 646 drop= 921  The Enchanted April
+[clean]  67979 raw= 0.43MB clean= 0.21MB paras= 461 drop=1114  The Blue Castle
+[clean]    394 raw= 0.42MB clean= 0.31MB paras= 376 drop= 355  Cranford
+[clean]  28054 raw= 2.04MB clean= 1.08MB paras=1499 drop=4460  The Brothers Karamazov
+[clean]   1259 raw= 1.47MB clean= 0.57MB paras=1930 drop=8172  Twenty Years After
+[clean]   2160 raw= 0.89MB clean= 0.82MB paras= 596 drop= 280  The Expedition of Humphry Clinker
+[clean]   4085 raw= 1.12MB clean= 0.97MB paras= 577 drop= 224  The Adventures of Roderick Random
+[clean]   6761 raw= 0.99MB clean= 0.93MB paras=1027 drop= 168  The Adventures of Ferdinand Count Fathom
+[clean]     23 raw= 0.25MB clean= 0.21MB paras= 174 drop=  55  Narrative of the Life of Frederick Douglass
+[clean]  57333 raw= 5.35MB clean= 4.94MB paras=13923 drop=6306  The Witch and Other Stories (Chekhov)
+[clean]  36034 raw= 0.68MB clean= 0.62MB paras=1075 drop= 667  White Nights, and Other Stories
+[clean]    105 raw= 0.50MB clean= 0.40MB paras= 663 drop= 377  Persuasion
+[clean]    244 raw= 0.27MB clean= 0.16MB paras= 257 drop= 559  A Study in Scarlet
+[clean]   2852 raw= 0.39MB clean= 0.24MB paras= 434 drop=1062  The Hound of the Baskervilles
+[clean]   8492 raw= 0.44MB clean= 0.25MB paras= 552 drop=1422  The King in Yellow
+[clean]   2814 raw= 0.41MB clean= 0.27MB paras= 559 drop=1133  Dubliners
+[clean]   1023 raw= 2.04MB clean= 1.15MB paras=2398 drop=4913  Bleak House
+[clean]    766 raw= 2.03MB clean= 1.26MB paras=2794 drop=4398  David Copperfield
+[clean]    215 raw= 0.20MB clean= 0.16MB paras= 246 drop=  97  The Call of the Wild
+[clean]    996 raw= 2.39MB clean= 1.81MB paras=2131 drop=2734  Don Quixote
+[clean]  25344 raw= 0.53MB clean= 0.41MB paras= 408 drop= 544  The Scarlet Letter
+[clean]   1399 raw= 2.07MB clean= 1.21MB paras=2516 drop=5172  Anna Karenina
+[clean]    730 raw= 0.96MB clean= 0.52MB paras=1267 drop=2625  Oliver Twist
+[clean]    967 raw= 1.95MB clean= 1.11MB paras=2292 drop=5106  Nicholas Nickleby
+[clean]    121 raw= 0.47MB clean= 0.34MB paras= 418 drop= 645  Northanger Abbey
+[clean]    141 raw= 0.93MB clean= 0.75MB paras=1059 drop= 787  Mansfield Park
+[clean]    969 raw= 1.00MB clean= 0.58MB paras= 906 drop=2298  The Tenant of Wildfell Hall
+[clean]   9182 raw= 1.15MB clean= 0.78MB paras=1430 drop=2138  Villette
+[clean]   4276 raw= 1.05MB clean= 0.57MB paras= 889 drop=2336  North and South
+[clean]   6688 raw= 1.21MB clean= 0.69MB paras= 998 drop=2213  The Mill on the Floss
+[clean]    599 raw= 1.77MB clean= 1.69MB paras=2982 drop= 528  Vanity Fair
+[clean]    583 raw= 1.42MB clean= 0.98MB paras=1960 drop=2234  The Woman in White
+[clean]    155 raw= 1.14MB clean= 0.73MB paras=1560 drop=2138  The Moonstone
+[clean]    110 raw= 0.90MB clean= 0.60MB paras=1316 drop=2011  Tess of the d'Urbervilles
+[clean]    107 raw= 0.83MB clean= 0.45MB paras=1006 drop=2477  Far from the Madding Crowd
+[clean]    143 raw= 0.70MB clean= 0.39MB paras= 849 drop=1592  The Mayor of Casterbridge
+[clean]    284 raw= 0.78MB clean= 0.50MB paras= 813 drop=1093  The House of Mirth
+[clean]    233 raw= 0.94MB clean= 0.59MB paras=1526 drop=3376  Sister Carrie
+[clean]   1074 raw= 0.62MB clean= 0.42MB paras= 887 drop=1320  The Sea-Wolf
+[clean]    910 raw= 0.43MB clean= 0.36MB paras= 683 drop= 417  White Fang
+[clean]     77 raw= 0.65MB clean= 0.49MB paras= 491 drop= 487  The House of the Seven Gables
+[clean]    209 raw= 0.26MB clean= 0.14MB paras= 110 drop= 705  The Turn of the Screw
+[clean]    940 raw= 0.89MB clean= 0.65MB paras=1067 drop=1150  The Last of the Mohicans
+[clean]     86 raw= 0.68MB clean= 0.57MB paras= 923 drop=1079  A Connecticut Yankee in King Arthur's Court
+[clean]     82 raw= 1.17MB clean= 0.65MB paras=1036 drop=2102  Ivanhoe
+[clean]   5230 raw= 0.31MB clean= 0.16MB paras= 315 drop= 830  The Invisible Man
+[clean]   1013 raw= 0.41MB clean= 0.29MB paras= 538 drop= 893  The First Men in the Moon
+[clean]    139 raw= 0.45MB clean= 0.41MB paras= 822 drop= 415  The Lost World
+[clean]   2097 raw= 0.26MB clean= 0.15MB paras= 260 drop= 529  The Sign of the Four
+[clean]   2166 raw= 0.48MB clean= 0.33MB paras= 685 drop= 888  King Solomon's Mines
+[clean]     95 raw= 0.32MB clean= 0.18MB paras= 382 drop=1361  The Prisoner of Zenda
+[clean]     60 raw= 0.53MB clean= 0.32MB paras= 894 drop=1193  The Scarlet Pimpernel
+[clean]   1257 raw= 1.39MB clean= 0.65MB paras=2107 drop=6084  The Three Musketeers
+[clean]     62 raw= 0.40MB clean= 0.34MB paras= 856 drop= 238  A Princess of Mars
+[clean]    236 raw= 0.30MB clean= 0.18MB paras= 368 drop= 587  The Jungle Book
+[clean]    289 raw= 0.36MB clean= 0.19MB paras= 365 drop= 569  The Wind in the Willows
+[clean]    271 raw= 0.33MB clean= 0.24MB paras= 510 drop= 472  Black Beauty
+[clean]    778 raw= 0.32MB clean= 0.27MB paras= 978 drop= 437  Five Children and It
+[clean]    175 raw= 0.50MB clean= 0.43MB paras=1395 drop= 976  The Phantom of the Opera
+[clean]  51060 raw= 0.43MB clean= 0.40MB paras= 339 drop=  41  The Narrative of Arthur Gordon Pym of Nantucket
+[clean]    580 raw= 1.86MB clean= 0.97MB paras=2082 drop=6031  The Pickwick Papers
+[clean]    963 raw= 1.97MB clean= 1.27MB paras=2538 drop=4157  Little Dorrit
+[clean]    601 raw= 0.83MB clean= 0.69MB paras=1057 drop= 794  The Monk
+[clean]   2084 raw= 0.92MB clean= 0.77MB paras=1127 drop= 475  The Way of All Flesh
+[clean]   1709 raw= 1.10MB clean= 0.60MB paras=1479 drop=4016  New Grub Street
+[clean]   2413 raw= 0.69MB clean= 0.51MB paras=1326 drop=1494  Madame Bovary
+[clean]  44747 raw= 1.12MB clean= 1.04MB paras=2969 drop= 658  The Red and the Black
+[clean]   1081 raw= 0.86MB clean= 0.63MB paras= 686 drop=1378  Dead Souls
+[clean]    541 raw= 0.61MB clean= 0.55MB paras=1596 drop= 515  The Age of Innocence
+[clean]   2226 raw= 0.63MB clean= 0.26MB paras= 571 drop=2024  Kim
+[clean]   1695 raw= 0.36MB clean= 0.21MB paras= 431 drop= 848  The Man Who Was Thursday
+[holdout] [43, 215, 394, 16389, 19942] clean_total=1,099,957 B
+[select] train_new_books=66 new_clean=46,158,578 B extras=[580] dropped=[]
+[write] train=67,559,820 B  eval_old=100,000 B  eval_new=1,000,133 B
+[PASS] train: non-ASCII bytes == 0 count=0
+[PASS] train: every byte in {0x20-0x7E, 0x0A, 0x02} alphabet=90
+[PASS] train: no \r (0x0D) 
+[PASS] eval_old: non-ASCII bytes == 0 count=0
+[PASS] eval_old: every byte in {0x20-0x7E, 0x0A, 0x02} alphabet=69
+[PASS] eval_old: no \r (0x0D) 
+[PASS] eval_new: non-ASCII bytes == 0 count=0
+[PASS] eval_new: every byte in {0x20-0x7E, 0x0A, 0x02} alphabet=84
+[PASS] eval_new: no \r (0x0D) 
+[PASS] eval_old == corpus_en.txt[-100000:] (byte-exact) md5=22e644043d1dd8e6e29286e7b19d8d5c
+[PASS] train starts with corpus_en.txt[:-100000] (byte-exact) prefix=21,401,242 B
+[PASS] train == old_prefix + new_train_blob (no old tail, no holdout bytes) new_train=46,158,578 B
+[PASS] eval_new truncated only at document boundary ends_with_EOS=True truncated=True
+[PASS] old tail 100k feature substrings (3x512B) absent from train hits=[]
+[PASS] old tail 100k is NOT a suffix of train train[-100k:] md5=265cb845f95f vs eval_old md5=22e644043d1d
+[PASS] holdout 43 (The Strange Case of Dr. Jekyll and Mr. H): 8x300B body feature substrings absent from train hits=[]
+[PASS] holdout 215 (The Call of the Wild): 8x300B body feature substrings absent from train hits=[]
+[PASS] holdout 394 (Cranford): 8x300B body feature substrings absent from train hits=[]
+[PASS] holdout 16389 (The Enchanted April): 8x300B body feature substrings absent from train hits=[]
+[PASS] holdout 19942 (Candide): 8x300B body feature substrings absent from train hits=[]
+[PASS] all holdout feature substrings absent from train 
+[PASS] all holdout feature substrings absent from old corpus_en.txt 
+[PASS] eval_new feature substrings absent from eval_old hits=[]
+[PASS] eval_new feature substrings absent from train hits=[]
+[PASS] train ends with EOS 
+[PASS] eval_new ends with EOS 
+[PASS] eval_new bytes >= 1,000,000 1,000,133
+[PASS] train bytes in [60MB, 90MB] 67.56 MB
+[PASS] new (non-holdout) cleaned bytes >= 40MB 46.16 MB
+[done] 30.4s  checks=29 fail=0
+[done] summary -> C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\corpus_v2\summary.md

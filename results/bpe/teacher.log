@@ -1,0 +1,78 @@
+[dev] cuda:0 NVIDIA GeForce RTX 5070 Laptop GPU (torch 2.11.0+cu128, TF32=off)
+[data] BPE tokens: train+val = 29,226,298 tok (val=435,060 tok, V=512, EOS id=0)
+[teacher] d=384 L=6 H=12 F=1024 �ʱ�=512 ����=10,818,048��ѧ�� 393,728 �� 27.5����
+  step   100  loss 6.1177  lr 6.0e-05     9.4s (10.6 it/s)
+  step   200  loss 5.7085  lr 1.2e-04    17.6s (11.4 it/s)
+  step   300  loss 5.2335  lr 1.8e-04    25.7s (11.7 it/s)
+  step   400  loss 4.6224  lr 2.4e-04    34.0s (11.8 it/s)
+  step   500  loss 4.2303  lr 3.0e-04    43.8s (11.4 it/s)
+  [val @ 500] loss 4.0730  acc 14.85%  ��� 4.0730  <- best����ס��
+  step   600  loss 3.9354  lr 2.9e-04    53.8s (11.2 it/s)
+  step   700  loss 3.6944  lr 2.9e-04    65.4s (10.7 it/s)
+  step   800  loss 3.5210  lr 2.9e-04    74.9s (10.7 it/s)
+  step   900  loss 3.4057  lr 2.9e-04    82.9s (10.9 it/s)
+  step  1000  loss 3.3223  lr 2.8e-04    91.1s (11.0 it/s)
+  [val @ 1000] loss 3.3025  acc 25.00%  ��� 3.3025  <- best����ס��
+  step  1100  loss 3.2615  lr 2.8e-04    99.4s (11.1 it/s)
+  step  1200  loss 3.2054  lr 2.7e-04   107.6s (11.2 it/s)
+  step  1300  loss 3.1546  lr 2.7e-04   113.6s (11.4 it/s)
+  step  1400  loss 3.1269  lr 2.7e-04   118.1s (11.9 it/s)
+  step  1500  loss 3.0985  lr 2.6e-04   122.5s (12.2 it/s)
+  [val @ 1500] loss 3.0983  acc 27.82%  ��� 3.0983  <- best����ס��
+  step  1600  loss 3.0579  lr 2.6e-04   127.1s (12.6 it/s)
+  step  1700  loss 3.0332  lr 2.5e-04   131.5s (12.9 it/s)
+  step  1800  loss 3.0143  lr 2.4e-04   135.8s (13.3 it/s)
+  step  1900  loss 2.9860  lr 2.4e-04   140.2s (13.6 it/s)
+  step  2000  loss 2.9707  lr 2.3e-04   144.6s (13.8 it/s)
+  [val @ 2000] loss 2.9934  acc 29.52%  ��� 2.9934  <- best����ס��
+  step  2100  loss 2.9563  lr 2.3e-04   149.1s (14.1 it/s)
+  step  2200  loss 2.9376  lr 2.2e-04   153.5s (14.3 it/s)
+  step  2300  loss 2.9333  lr 2.1e-04   157.8s (14.6 it/s)
+  step  2400  loss 2.9134  lr 2.1e-04   162.2s (14.8 it/s)
+  step  2500  loss 2.8922  lr 2.0e-04   166.6s (15.0 it/s)
+  [val @ 2500] loss 2.9385  acc 30.39%  ��� 2.9385  <- best����ס��
+  step  2600  loss 2.8859  lr 1.9e-04   171.1s (15.2 it/s)
+  step  2700  loss 2.8723  lr 1.9e-04   175.5s (15.4 it/s)
+  step  2800  loss 2.8635  lr 1.8e-04   179.8s (15.6 it/s)
+  step  2900  loss 2.8464  lr 1.7e-04   184.2s (15.7 it/s)
+  step  3000  loss 2.8334  lr 1.7e-04   188.5s (15.9 it/s)
+  [val @ 3000] loss 2.8832  acc 31.22%  ��� 2.8832  <- best����ס��
+  step  3100  loss 2.8293  lr 1.6e-04   193.1s (16.1 it/s)
+  step  3200  loss 2.8175  lr 1.5e-04   197.4s (16.2 it/s)
+  step  3300  loss 2.8019  lr 1.4e-04   201.8s (16.3 it/s)
+  step  3400  loss 2.8037  lr 1.4e-04   206.2s (16.5 it/s)
+  step  3500  loss 2.7925  lr 1.3e-04   210.6s (16.6 it/s)
+  [val @ 3500] loss 2.8425  acc 31.74%  ��� 2.8425  <- best����ס��
+  step  3600  loss 2.7880  lr 1.2e-04   215.1s (16.7 it/s)
+  step  3700  loss 2.7772  lr 1.2e-04   219.5s (16.9 it/s)
+  step  3800  loss 2.7787  lr 1.1e-04   223.9s (17.0 it/s)
+  step  3900  loss 2.7609  lr 1.0e-04   228.3s (17.1 it/s)
+  step  4000  loss 2.7617  lr 9.8e-05   232.7s (17.2 it/s)
+  [val @ 4000] loss 2.8142  acc 32.40%  ��� 2.8142  <- best����ס��
+  step  4100  loss 2.7496  lr 9.2e-05   237.3s (17.3 it/s)
+  step  4200  loss 2.7594  lr 8.6e-05   241.8s (17.4 it/s)
+  step  4300  loss 2.7417  lr 8.0e-05   246.1s (17.5 it/s)
+  step  4400  loss 2.7337  lr 7.5e-05   250.5s (17.6 it/s)
+  step  4500  loss 2.7392  lr 7.0e-05   255.1s (17.6 it/s)
+  [val @ 4500] loss 2.7906  acc 32.73%  ��� 2.7906  <- best����ס��
+  step  4600  loss 2.7261  lr 6.5e-05   259.6s (17.7 it/s)
+  step  4700  loss 2.7275  lr 6.0e-05   264.1s (17.8 it/s)
+  step  4800  loss 2.7167  lr 5.6e-05   268.6s (17.9 it/s)
+  step  4900  loss 2.7093  lr 5.2e-05   273.1s (17.9 it/s)
+  step  5000  loss 2.7109  lr 4.8e-05   277.5s (18.0 it/s)
+  [val @ 5000] loss 2.7740  acc 33.31%  ��� 2.7740  <- best����ס��
+  step  5100  loss 2.6967  lr 4.5e-05   282.1s (18.1 it/s)
+  step  5200  loss 2.7100  lr 4.2e-05   286.6s (18.1 it/s)
+  step  5300  loss 2.6958  lr 3.9e-05   291.2s (18.2 it/s)
+  step  5400  loss 2.6910  lr 3.7e-05   295.6s (18.3 it/s)
+  step  5500  loss 2.7029  lr 3.5e-05   300.0s (18.3 it/s)
+  [val @ 5500] loss 2.7614  acc 33.55%  ��� 2.7614  <- best����ס��
+  step  5600  loss 2.6885  lr 3.3e-05   304.7s (18.4 it/s)
+  step  5700  loss 2.6833  lr 3.2e-05   309.1s (18.4 it/s)
+  step  5800  loss 2.6816  lr 3.1e-05   313.5s (18.5 it/s)
+  step  5900  loss 2.6771  lr 3.0e-05   317.9s (18.6 it/s)
+  step  6000  loss 2.6901  lr 3.0e-05   322.4s (18.6 it/s)
+  [val @ 6000] loss 2.7520  acc 33.75%  ��� 2.7520  <- best����ס��
+[teacher] ���գ�best Ȩ�أ�seq64: loss 2.7520 acc 33.75%  |  6000 �� / 323s / 10,818,048 ����
+[save] tools\tessera\bpe\teacher_bpe.npz
+[exp] teacher meta -> tools\tessera\bpe\teacher_bpe.meta.json

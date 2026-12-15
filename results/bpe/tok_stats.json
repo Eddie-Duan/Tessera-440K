@@ -1,0 +1,207 @@
+{
+ "old": {
+  "n_tokens": 42919,
+  "bytes": 100000,
+  "avgB": 2.33,
+  "frac_base(<90)": 0.2777,
+  "frac_<256": 0.7867,
+  "frac_>=256": 0.2133,
+  "bytes_from_base_frac": 0.1192,
+  "subset256_avgB": 1.9028,
+  "subset256_n_tokens": 52554,
+  "subset256_maxid": 255
+ },
+ "new": {
+  "n_tokens": 428894,
+  "bytes": 1000133,
+  "avgB": 2.3319,
+  "frac_base(<90)": 0.2777,
+  "frac_<256": 0.7842,
+  "frac_>=256": 0.2158,
+  "bytes_from_base_frac": 0.1191,
+  "subset256_avgB": 1.9051,
+  "subset256_n_tokens": 524988,
+  "subset256_maxid": 255
+ },
+ "sample_encode": {
+  "prompt_best_of_times": [
+   39,
+   93,
+   162,
+   121,
+   62,
+   409,
+   149,
+   287,
+   355,
+   170,
+   162,
+   121
+  ]
+ },
+ "eos_id": 0,
+ "base": 90,
+ "merges": 422,
+ "top20_most_common_merges": [
+  {
+   "id": 90,
+   "bytes": "e ",
+   "pair": [
+    65,
+    2
+   ]
+  },
+  {
+   "id": 91,
+   "bytes": "th",
+   "pair": [
+    80,
+    68
+   ]
+  },
+  {
+   "id": 92,
+   "bytes": "d ",
+   "pair": [
+    64,
+    2
+   ]
+  },
+  {
+   "id": 93,
+   "bytes": "t ",
+   "pair": [
+    80,
+    2
+   ]
+  },
+  {
+   "id": 94,
+   "bytes": "s ",
+   "pair": [
+    79,
+    2
+   ]
+  },
+  {
+   "id": 95,
+   "bytes": "in",
+   "pair": [
+    69,
+    74
+   ]
+  },
+  {
+   "id": 96,
+   "bytes": "er",
+   "pair": [
+    65,
+    78
+   ]
+  },
+  {
+   "id": 97,
+   "bytes": "an",
+   "pair": [
+    61,
+    74
+   ]
+  },
+  {
+   "id": 98,
+   "bytes": ", ",
+   "pair": [
+    13,
+    2
+   ]
+  },
+  {
+   "id": 99,
+   "bytes": " th",
+   "pair": [
+    2,
+    91
+   ]
+  },
+  {
+   "id": 100,
+   "bytes": "on",
+   "pair": [
+    75,
+    74
+   ]
+  },
+  {
+   "id": 101,
+   "bytes": "en",
+   "pair": [
+    65,
+    74
+   ]
+  },
+  {
+   "id": 102,
+   "bytes": "ou",
+   "pair": [
+    75,
+    81
+   ]
+  },
+  {
+   "id": 103,
+   "bytes": "y ",
+   "pair": [
+    85,
+    2
+   ]
+  },
+  {
+   "id": 104,
+   "bytes": "to",
+   "pair": [
+    80,
+    75
+   ]
+  },
+  {
+   "id": 105,
+   "bytes": "or",
+   "pair": [
+    75,
+    78
+   ]
+  },
+  {
+   "id": 106,
+   "bytes": "of",
+   "pair": [
+    75,
+    66
+   ]
+  },
+  {
+   "id": 107,
+   "bytes": "and ",
+   "pair": [
+    97,
+    92
+   ]
+  },
+  {
+   "id": 108,
+   "bytes": "ed ",
+   "pair": [
+    65,
+    92
+   ]
+  },
+  {
+   "id": 109,
+   "bytes": "ar",
+   "pair": [
+    61,
+    78
+   ]
+  }
+ ]
+}

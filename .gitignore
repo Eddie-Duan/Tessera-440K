@@ -36,6 +36,27 @@ results/*
 !results/synth_ps/
 !results/synth/
 !results/synth_core/
+# 12/15 改进轮：模板评测 / 筛选 / BPE / 语料 / 固件 报告与日志（大权重/语料见下）
+!results/eval_v2/
+!results/exp/
+!results/bpe/
+!results/fw/
+!results/corpus_v2/
+!results/eval_v2/*.log
+!results/exp/*.log
+!results/bpe/*.log
+!results/fw/*.log
+!results/corpus_v2/*.log
+
+# ---- 12/15 改进轮新增：大体积语料/评测/权重产物（脚本与报告保留）----
+tools/tessera/data/raw_v2/
+tools/tessera/data/corpus_v2_train.txt
+tools/tessera/data/eval_*.bin
+tools/tessera/bpe/*.npy
+tools/tessera/bpe/*.npz
+tools/tessera/bpe/_smoke*/
+tools/tessera/exp/*.npz
+!tools/tessera/exp/best_S3_30k.npz
 
 # ---- 大文件（权重文本本体保留，备份不要）----
 *.backup.*

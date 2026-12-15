@@ -1,0 +1,47 @@
+{
+ "prompts": [
+  "It was the best of times, it was the ",
+  "The door opened and ",
+  "In the beginning "
+ ],
+ "bpe": [
+  {
+   "gen": "please of such bready and sticed himself came of so\nstill stained to a sttained to amment, the p",
+   "gen_bytes": 96,
+   "tokens": 48,
+   "raw_bytes": "706c65617365206f6620737563682062726561647920616e64207374696365642068696d73656c662063616d65206f6620736f0a7374696c6c20737461696e656420746f20612073747461696e656420746f20616d6d656e742c207468652070"
+  },
+  {
+   "gen": "and the please of so\nthe heard and some pecectings of such came of stain, but the pasting the side and some p",
+   "gen_bytes": 109,
+   "tokens": 48,
+   "raw_bytes": "616e642074686520706c65617365206f6620736f0a74686520686561726420616e6420736f6d6520706563656374696e6773206f6620737563682063616d65206f6620737461696e2c20627574207468652070617374696e6720746865207369646520616e6420736f6d652070"
+  },
+  {
+   "gen": "and some mottings of such corner, the heard and some motting the side and some mootty and side and ",
+   "gen_bytes": 99,
+   "tokens": 48,
+   "raw_bytes": "616e6420736f6d65206d6f7474696e6773206f66207375636820636f726e65722c2074686520686561726420616e6420736f6d65206d6f7474696e6720746865207369646520616e6420736f6d65206d6f6f74747920616e64207369646520616e6420"
+  }
+ ],
+ "byte": [
+  {
+   "ctx": 128,
+   "prompt": "It was the best of times, it was the ",
+   "gen": "seemether the say the say the see the seemetion ",
+   "gen_bytes": 48
+  },
+  {
+   "ctx": 128,
+   "prompt": "The door opened and ",
+   "gen": "the seemeth the seemether the seemeth the say th",
+   "gen_bytes": 48
+  },
+  {
+   "ctx": 128,
+   "prompt": "In the beginning ",
+   "gen": "the seemered the seemether the say the see the s",
+   "gen_bytes": 48
+  }
+ ]
+}

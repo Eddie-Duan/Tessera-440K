@@ -1,0 +1,17 @@
+[build] corpus tools\tessera\data\corpus_v2_train.txt: 67,559,820 B  eos=136,121
+[build] alphabet 90 bytes: [2, 10, 32, 33, 34, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 61, 63, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 93, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125]
+[build] merge sample: 46 windows x 262144 = 12,058,624 B
+[bpe] merge 50/422: (104,2)->139 count=28,725  tokens=8,014,690  bytes/token=1.505
+[bpe] merge 100/422: (81,93)->189 count=13,630  tokens=7,043,758  bytes/token=1.712
+[bpe] merge 150/422: (64,69)->239 count=9,335  tokens=6,482,704  bytes/token=1.860
+[bpe] merge 200/422: (65,152)->289 count=6,331  tokens=6,105,110  bytes/token=1.975
+[bpe] merge 250/422: (209,128)->339 count=4,852  tokens=5,829,179  bytes/token=2.069
+[bpe] merge 300/422: (102,94)->389 count=3,980  tokens=5,607,467  bytes/token=2.150
+[bpe] merge 350/422: (3,2)->439 count=3,345  tokens=5,426,171  bytes/token=2.222
+[bpe] merge 400/422: (67,72)->489 count=2,909  tokens=5,270,244  bytes/token=2.288
+[bpe] merge 422/422: (264,2)->511 count=2,757  tokens=5,207,744  bytes/token=2.316
+[build] BPE train 76.7s  vocab=512
+[build] encode train split 66,559,820B -> 28,791,238 tok (2.312 B/tok) + val 1,000,000B -> 435,060 tok (2.299 B/tok)  117.1s
+[build] eval_old 100,000B -> 42,919 tok (2.330 B/tok)  roundtrip=True  0.1s
+[build] eval_new 1,000,133B -> 428,894 tok (2.332 B/tok)  roundtrip=True  1.3s
+[build] done 196.0s -> tools\tessera\bpe

@@ -1,0 +1,28 @@
+{
+ "role": "teacher",
+ "out": "tools\\tessera\\bpe\\teacher_bpe.npz",
+ "params": 10818048,
+ "cfg": {
+  "d": 384,
+  "layers": 6,
+  "heads": 12,
+  "ffn": 1024,
+  "vocab": 512,
+  "seq": 128,
+  "batch": 32,
+  "lr": 0.0003,
+  "warmup": 500
+ },
+ "data": "",
+ "data_bytes": 29226298,
+ "steps": 6000,
+ "seconds": 322.9,
+ "val_loss_seq64": 2.752,
+ "val_acc_seq64": 0.3375,
+ "val_loss_seq128": 2.7076,
+ "val_acc_seq128": 0.3464,
+ "seconds_wall": 327.9,
+ "tokens_per_step": 4096,
+ "tokdir": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\bpe",
+ "kind": "bpe"
+}

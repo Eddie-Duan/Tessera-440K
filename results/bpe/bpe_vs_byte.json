@@ -1,0 +1,315 @@
+{
+ "protocol": "eval-v2: full non-overlapping windows; x=tok[i:i+seq], y=tok[i+1:i+seq+1], i=0,seq,...; per-token z=lg-mean(lg); sigma=mean z.std(-1) on first 32 windows; CE_cal=mean F.cross_entropy(z/sigma,y); acc=mean(argmax==y); EOS counted; bpb=CE_cal/(ln2*avg_bytes_per_token); avg_bytes_per_token=target_bytes/n_tokens (BPE: sum len(token_bytes[y])/n_tok; byte: 1). Own-sigma is primary; cross-sigma is robustness.",
+ "comparability": "Cross-tokenizer rows use each model's OWN sigma (same fixed-temp protocol). Robustness passes: BPE evaluated under byte v16's sigma and byte v16 under BPE's sigma (old/new seq128 rows). Same model family/protocol as results/eval_v2/leaderboard.md; byte rows reproduce the leaderboard exactly.",
+ "threshold_delta_bpb": 0.05,
+ "rows": [
+  {
+   "label": "byte_v16",
+   "eval": "new",
+   "seq": 64,
+   "ce_cal": 2.46813,
+   "bpb_cal": 3.56075,
+   "avg_bytes_per_token": 1.0,
+   "n_tokens": 1000128,
+   "n_windows": 15627,
+   "temp_own": 34721.4023,
+   "acc_pct": 44.289,
+   "note": "byte baseline: tools/tessera/trained_distill.npz (v16, deploy hard=True), eval_bpe.py same protocol; if the same (eval,seq) was measured by the eval agent it is identical."
+  },
+  {
+   "label": "byte_v16",
+   "eval": "new",
+   "seq": 128,
+   "ce_cal": 2.50587,
+   "bpb_cal": 3.61521,
+   "avg_bytes_per_token": 1.0,
+   "n_tokens": 1000064,
+   "n_windows": 7813,
+   "temp_own": 34709.9219,
+   "acc_pct": 43.264,
+   "note": "byte baseline: tools/tessera/trained_distill.npz (v16, deploy hard=True), eval_bpe.py same protocol; if the same (eval,seq) was measured by the eval agent it is identical."
+  },
+  {
+   "label": "byte_v16",
+   "eval": "old",
+   "seq": 64,
+   "ce_cal": 2.51049,
+   "bpb_cal": 3.62187,
+   "avg_bytes_per_token": 1.0,
+   "n_tokens": 99968,
+   "n_windows": 1562,
+   "temp_own": 35171.5156,
+   "acc_pct": 43.859,
+   "note": "byte baseline: tools/tessera/trained_distill.npz (v16, deploy hard=True), eval_bpe.py same protocol; if the same (eval,seq) was measured by the eval agent it is identical."
+  },
+  {
+   "label": "byte_v16",
+   "eval": "old",
+   "seq": 128,
+   "ce_cal": 2.54312,
+   "bpb_cal": 3.66894,
+   "avg_bytes_per_token": 1.0,
+   "n_tokens": 99968,
+   "n_windows": 781,
+   "temp_own": 35044.3828,
+   "acc_pct": 42.784,
+   "note": "byte baseline: tools/tessera/trained_distill.npz (v16, deploy hard=True), eval_bpe.py same protocol; if the same (eval,seq) was measured by the eval agent it is identical."
+  },
+  {
+   "label": "bpe_student",
+   "eval": "old",
+   "seq": 128,
+   "ce_cal": 4.63194,
+   "bpb_cal": 2.86797,
+   "avg_bytes_per_token": 2.330037,
+   "n_tokens": 42880,
+   "n_windows": 335,
+   "temp_own": 39270.8867,
+   "acc_pct": 12.215,
+   "target_bytes": 99912,
+   "note": "BPE student: tools/tessera/bpe/trained_bpe.npz (best ckpt, val loss 4.2864 @ step 10500); byte ref seq=128; avg_bytes_per_token = target_bytes/n_tokens = 99912/42880; same as tokenizer.",
+   "bpb_under_byte_sigma": 2.79909,
+   "ce_under_byte_sigma": 4.5207,
+   "byte_ref_bpb_under_bpe_sigma": 3.99104,
+   "byte_ref_ce_under_bpe_sigma": 2.76638
+  },
+  {
+   "label": "bpe_student",
+   "eval": "old",
+   "seq": 28,
+   "ce_cal": 4.65114,
+   "bpb_cal": 2.87987,
+   "avg_bytes_per_token": 2.330031,
+   "n_tokens": 42896,
+   "n_windows": 1532,
+   "temp_own": 39012.6641,
+   "acc_pct": 11.931,
+   "target_bytes": 99949,
+   "note": "BPE student: tools/tessera/bpe/trained_bpe.npz (best ckpt, val loss 4.2864 @ step 10500); byte ref seq=64; avg_bytes_per_token = target_bytes/n_tokens = 99949/42896; same as tokenizer."
+  },
+  {
+   "label": "bpe_student",
+   "eval": "old",
+   "seq": 56,
+   "ce_cal": 4.6374,
+   "bpb_cal": 2.87136,
+   "avg_bytes_per_token": 2.330031,
+   "n_tokens": 42896,
+   "n_windows": 766,
+   "temp_own": 39192.8555,
+   "acc_pct": 12.174,
+   "target_bytes": 99949,
+   "note": "BPE student: tools/tessera/bpe/trained_bpe.npz (best ckpt, val loss 4.2864 @ step 10500); byte ref seq=128; avg_bytes_per_token = target_bytes/n_tokens = 99949/42896; same as tokenizer."
+  },
+  {
+   "label": "bpe_student",
+   "eval": "old",
+   "seq": 64,
+   "ce_cal": 4.63854,
+   "bpb_cal": 2.87205,
+   "avg_bytes_per_token": 2.330037,
+   "n_tokens": 42880,
+   "n_windows": 670,
+   "temp_own": 39284.5625,
+   "acc_pct": 12.204,
+   "target_bytes": 99912,
+   "note": "BPE student: tools/tessera/bpe/trained_bpe.npz (best ckpt, val loss 4.2864 @ step 10500); byte ref seq=128; avg_bytes_per_token = target_bytes/n_tokens = 99912/42880; same as tokenizer."
+  },
+  {
+   "label": "bpe_student",
+   "eval": "new",
+   "seq": 128,
+   "ce_cal": 4.51701,
+   "bpb_cal": 2.79464,
+   "avg_bytes_per_token": 2.331847,
+   "n_tokens": 428800,
+   "n_windows": 3350,
+   "temp_own": 39174.1094,
+   "acc_pct": 14.409,
+   "target_bytes": 999896,
+   "note": "BPE student: tools/tessera/bpe/trained_bpe.npz (best ckpt, val loss 4.2864 @ step 10500); byte ref seq=128; avg_bytes_per_token = target_bytes/n_tokens = 999896/428800; same as tokenizer.",
+   "bpb_under_byte_sigma": 2.71349,
+   "ce_under_byte_sigma": 4.38586,
+   "byte_ref_bpb_under_bpe_sigma": 3.95998,
+   "byte_ref_ce_under_bpe_sigma": 2.74485
+  },
+  {
+   "label": "bpe_student",
+   "eval": "new",
+   "seq": 28,
+   "ce_cal": 4.53227,
+   "bpb_cal": 2.80405,
+   "avg_bytes_per_token": 2.331874,
+   "n_tokens": 428876,
+   "n_windows": 15317,
+   "temp_own": 38610.082,
+   "acc_pct": 13.992,
+   "target_bytes": 1000085,
+   "note": "BPE student: tools/tessera/bpe/trained_bpe.npz (best ckpt, val loss 4.2864 @ step 10500); byte ref seq=64; avg_bytes_per_token = target_bytes/n_tokens = 1000085/428876; same as tokenizer."
+  },
+  {
+   "label": "bpe_student",
+   "eval": "new",
+   "seq": 56,
+   "ce_cal": 4.51877,
+   "bpb_cal": 2.79571,
+   "avg_bytes_per_token": 2.331864,
+   "n_tokens": 428848,
+   "n_windows": 7658,
+   "temp_own": 38869.5742,
+   "acc_pct": 14.287,
+   "target_bytes": 1000015,
+   "note": "BPE student: tools/tessera/bpe/trained_bpe.npz (best ckpt, val loss 4.2864 @ step 10500); byte ref seq=128; avg_bytes_per_token = target_bytes/n_tokens = 1000015/428848; same as tokenizer."
+  },
+  {
+   "label": "bpe_student",
+   "eval": "new",
+   "seq": 64,
+   "ce_cal": 4.51864,
+   "bpb_cal": 2.79562,
+   "avg_bytes_per_token": 2.33187,
+   "n_tokens": 428864,
+   "n_windows": 6701,
+   "temp_own": 38961.1914,
+   "acc_pct": 14.315,
+   "target_bytes": 1000055,
+   "note": "BPE student: tools/tessera/bpe/trained_bpe.npz (best ckpt, val loss 4.2864 @ step 10500); byte ref seq=128; avg_bytes_per_token = target_bytes/n_tokens = 1000055/428864; same as tokenizer."
+  }
+ ],
+ "deltas": [
+  {
+   "eval": "old",
+   "bpe_seq": 128,
+   "byte_seq": 128,
+   "bpb_byte": 3.66894,
+   "bpb_bpe": 2.86797,
+   "delta_bpb": 0.80097,
+   "relative_pct": 21.831,
+   "verdict": "integration_worthwhile",
+   "matched_byte_context": false,
+   "note": "cross-tokenizer comparison uses each model's own sigma under the same protocol; x_byte_sigma is a robustness check only"
+  },
+  {
+   "eval": "old",
+   "bpe_seq": 28,
+   "byte_seq": 64,
+   "bpb_byte": 3.62187,
+   "bpb_bpe": 2.87987,
+   "delta_bpb": 0.742,
+   "relative_pct": 20.487,
+   "verdict": "integration_worthwhile",
+   "matched_byte_context": true,
+   "note": "cross-tokenizer comparison uses each model's own sigma under the same protocol; x_byte_sigma is a robustness check only"
+  },
+  {
+   "eval": "old",
+   "bpe_seq": 56,
+   "byte_seq": 128,
+   "bpb_byte": 3.66894,
+   "bpb_bpe": 2.87136,
+   "delta_bpb": 0.79758,
+   "relative_pct": 21.739,
+   "verdict": "integration_worthwhile",
+   "matched_byte_context": true,
+   "note": "cross-tokenizer comparison uses each model's own sigma under the same protocol; x_byte_sigma is a robustness check only"
+  },
+  {
+   "eval": "old",
+   "bpe_seq": 64,
+   "byte_seq": 128,
+   "bpb_byte": 3.66894,
+   "bpb_bpe": 2.87205,
+   "delta_bpb": 0.79689,
+   "relative_pct": 21.72,
+   "verdict": "integration_worthwhile",
+   "matched_byte_context": true,
+   "note": "cross-tokenizer comparison uses each model's own sigma under the same protocol; x_byte_sigma is a robustness check only"
+  },
+  {
+   "eval": "new",
+   "bpe_seq": 128,
+   "byte_seq": 128,
+   "bpb_byte": 3.61521,
+   "bpb_bpe": 2.79464,
+   "delta_bpb": 0.82057,
+   "relative_pct": 22.698,
+   "verdict": "integration_worthwhile",
+   "matched_byte_context": false,
+   "note": "cross-tokenizer comparison uses each model's own sigma under the same protocol; x_byte_sigma is a robustness check only"
+  },
+  {
+   "eval": "new",
+   "bpe_seq": 28,
+   "byte_seq": 64,
+   "bpb_byte": 3.56075,
+   "bpb_bpe": 2.80405,
+   "delta_bpb": 0.7567,
+   "relative_pct": 21.251,
+   "verdict": "integration_worthwhile",
+   "matched_byte_context": true,
+   "note": "cross-tokenizer comparison uses each model's own sigma under the same protocol; x_byte_sigma is a robustness check only"
+  },
+  {
+   "eval": "new",
+   "bpe_seq": 56,
+   "byte_seq": 128,
+   "bpb_byte": 3.61521,
+   "bpb_bpe": 2.79571,
+   "delta_bpb": 0.8195,
+   "relative_pct": 22.668,
+   "verdict": "integration_worthwhile",
+   "matched_byte_context": true,
+   "note": "cross-tokenizer comparison uses each model's own sigma under the same protocol; x_byte_sigma is a robustness check only"
+  },
+  {
+   "eval": "new",
+   "bpe_seq": 64,
+   "byte_seq": 128,
+   "bpb_byte": 3.61521,
+   "bpb_bpe": 2.79562,
+   "delta_bpb": 0.81959,
+   "relative_pct": 22.671,
+   "verdict": "integration_worthwhile",
+   "matched_byte_context": true,
+   "note": "cross-tokenizer comparison uses each model's own sigma under the same protocol; x_byte_sigma is a robustness check only"
+  }
+ ],
+ "leaderboard_crosscheck": {
+  "old_seq64": {
+   "leaderboard": {
+    "acc": 43.859,
+    "ce": 2.5105,
+    "bpb": 3.6219
+   },
+   "ours": 3.62187,
+   "match": true
+  },
+  "old_seq128": {
+   "leaderboard": {
+    "acc": 42.784,
+    "ce": 2.5431,
+    "bpb": 3.6689
+   },
+   "ours": 3.66894,
+   "match": true
+  },
+  "new_seq64": {
+   "leaderboard": {
+    "acc": 44.289,
+    "ce": 2.4681,
+    "bpb": 3.5608
+   },
+   "ours": 3.56075,
+   "match": true
+  },
+  "new_seq128": {
+   "leaderboard": {
+    "acc": 43.264,
+    "ce": 2.5059,
+    "bpb": 3.6152
+   },
+   "ours": 3.61521,
+   "match": true
+  }
+ }
+}

@@ -1,0 +1,85 @@
+[eval-v2] 2026-12-15 18:34:17  device=cuda  n_boot=1000  seed=1234  batch=128  hard=True  wqmax=7
+[eval-v2] cwd=C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K  out=C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\eval_v2
+[eval-v2] ckpt (3): exp/best_S3_30k, trained_distill, exp/S3
+[eval-v2] cmp (2): exp/best_S3_30k−trained_distill; exp/best_S3_30k−exp/S3
+[eval] eval_old_100k: 100,000 B  sha256:16=8be97b618c91b921  source=file  identical_to_corpus_tail=True
+[eval] eval_new_1m: 1,000,133 B  sha256:16=ea5ee5f1b92098a6  source=file
+[dev] cuda:0 NVIDIA GeForce RTX 5070 Laptop GPU (torch 2.11.0+cu128, TF32=off)
+[load] exp/best_S3_30k          <- C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\tools\tessera\exp\best_S3_30k.npz  (0.59s)
+[load] trained_distill          <- C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\tools\tessera\trained_distill.npz  (0.15s)
+[load] exp/S3                   <- C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\tools\tessera\exp\S3.npz  (0.14s)
+
+[old24] 复算（部署口径 hard=True，corpus_en.txt 尾 100,000 B；24×32 随机窗 seed 1234，49,152 token）
+[old24] exp/best_S3_30k          seq 64 acc 42.27%  loss 2.5607  σ=34421.1  (1.92s)
+[old24] exp/best_S3_30k          seq128 acc 42.27%  loss 2.5526  σ=34432.1  (0.76s)
+[old24] trained_distill          seq 64 复算缓存命中: acc 44.06%  loss 2.5061  σ=35043.8
+[old24] trained_distill          seq128 复算缓存命中: acc 42.74%  loss 2.5456  σ=35041.5
+[old24] exp/S3                   seq 64 复算缓存命中: acc 42.61%  loss 2.5635  σ=34479.7
+[old24] exp/S3                   seq128 复算缓存命中: acc 42.73%  loss 2.5532  σ=34444.1
+
+=== eval_old_100k | seq=64 | n_win=1,562 | tokens=99,968 | bytes=100,000 sha16=8be97b618c91b921 ---
+[temp] σ_own: exp/best_S3_30k=34505.1  trained_distill=35171.5  exp/S3=34584.9
+[temp] σ_uni = 35171.5  <- trained_distill (v16 生产)
+[eval] exp/best_S3_30k          acc 42.314% [41.975, 42.631]  CE_cal 2.5641  bpb_cal 3.6993  CE_uni 2.5997  (0.3s)
+[eval] trained_distill          acc 43.859% [43.552, 44.196]  CE_cal 2.5105  bpb_cal 3.6219  CE_uni 2.5105  (0.3s)
+[eval] exp/S3                   acc 42.496% [42.185, 42.841]  CE_cal 2.5658  bpb_cal 3.7016  CE_uni 2.5969  (0.3s)
+
+#  ckpt                       acc% [95% CI]              CE_cal [CI]             bpb_cal [CI]              CE_uni [CI]             bpb_uni [CI]   σ_own    s
+-  ---------------  -----------------------  -----------------------  -----------------------  -----------------------  -----------------------  -------  ---
+1  trained_distill  43.859 [43.552, 44.196]  2.5105 [2.5028, 2.5180]  3.6219 [3.6107, 3.6327]  2.5105 [2.5028, 2.5180]  3.6219 [3.6107, 3.6327]  35171.5  0.3
+2  exp/S3           42.496 [42.185, 42.841]  2.5658 [2.5578, 2.5731]  3.7016 [3.6902, 3.7122]  2.5969 [2.5890, 2.6041]  3.7465 [3.7352, 3.7569]  34584.9  0.3
+3  exp/best_S3_30k  42.314 [41.975, 42.631]  2.5641 [2.5564, 2.5710]  3.6993 [3.6881, 3.7092]  2.5997 [2.5921, 2.6064]  3.7505 [3.7396, 3.7603]  34505.1  0.3
+  (* = 非可部署 ckpt，仅参考不排名；acc 主排名；CE_uni/bpb_uni 用统一 σ_uni；CE_cal = own-σ 参考)
+[cmp] exp/best_S3_30k − trained_distill:  Δacc -1.545 pt [-1.760, -1.339]  P(Δacc>0)=0.000 | ΔCE_uni +0.0892 [+0.0862, +0.0922] P(CE↓)=0.000 | Δbpb_uni +0.1286 [+0.1243, +0.1329]
+[cmp] exp/best_S3_30k − exp/S3:  Δacc -0.182 pt [-0.409, +0.013]  P(Δacc>0)=0.040 | ΔCE_uni +0.0028 [+0.0001, +0.0053] P(CE↓)=0.019 | Δbpb_uni +0.0040 [+0.0002, +0.0077]
+
+=== eval_old_100k | seq=128 | n_win=781 | tokens=99,968 | bytes=100,000 sha16=8be97b618c91b921 ---
+[temp] σ_own: exp/best_S3_30k=34451.8  trained_distill=35044.4  exp/S3=34476.2
+[temp] σ_uni = 35044.4  <- trained_distill (v16 生产)
+[eval] exp/best_S3_30k          acc 42.395% [42.060, 42.759]  CE_cal 2.5531  bpb_cal 3.6833  CE_uni 2.5847  (0.2s)
+[eval] trained_distill          acc 42.784% [42.469, 43.130]  CE_cal 2.5431  bpb_cal 3.6689  CE_uni 2.5431  (0.2s)
+[eval] exp/S3                   acc 42.749% [42.426, 43.080]  CE_cal 2.5506  bpb_cal 3.6798  CE_uni 2.5808  (0.2s)
+
+#  ckpt                       acc% [95% CI]              CE_cal [CI]             bpb_cal [CI]              CE_uni [CI]             bpb_uni [CI]   σ_own    s
+-  ---------------  -----------------------  -----------------------  -----------------------  -----------------------  -----------------------  -------  ---
+1  trained_distill  42.784 [42.469, 43.130]  2.5431 [2.5348, 2.5508]  3.6689 [3.6570, 3.6800]  2.5431 [2.5348, 2.5508]  3.6689 [3.6570, 3.6800]  35044.4  0.2
+2  exp/S3           42.749 [42.426, 43.080]  2.5506 [2.5427, 2.5580]  3.6798 [3.6684, 3.6904]  2.5808 [2.5730, 2.5881]  3.7233 [3.7121, 3.7339]  34476.2  0.2
+3  exp/best_S3_30k  42.395 [42.060, 42.759]  2.5531 [2.5451, 2.5611]  3.6833 [3.6718, 3.6949]  2.5847 [2.5768, 2.5926]  3.7290 [3.7176, 3.7404]  34451.8  0.2
+  (* = 非可部署 ckpt，仅参考不排名；acc 主排名；CE_uni/bpb_uni 用统一 σ_uni；CE_cal = own-σ 参考)
+[cmp] exp/best_S3_30k − trained_distill:  Δacc -0.389 pt [-0.622, -0.144]  P(Δacc>0)=0.000 | ΔCE_uni +0.0416 [+0.0380, +0.0452] P(CE↓)=0.000 | Δbpb_uni +0.0600 [+0.0549, +0.0653]
+[cmp] exp/best_S3_30k − exp/S3:  Δacc -0.354 pt [-0.553, -0.166]  P(Δacc>0)=0.000 | ΔCE_uni +0.0039 [+0.0016, +0.0065] P(CE↓)=0.000 | Δbpb_uni +0.0057 [+0.0022, +0.0094]
+
+=== eval_new_1m | seq=64 | n_win=15,627 | tokens=1,000,128 | bytes=1,000,133 sha16=ea5ee5f1b92098a6 ---
+[temp] σ_own: exp/best_S3_30k=34240.9  trained_distill=34721.4  exp/S3=34099.5
+[temp] σ_uni = 34721.4  <- trained_distill (v16 生产)
+[eval] exp/best_S3_30k          acc 42.439% [42.338, 42.545]  CE_cal 2.5330  bpb_cal 3.6544  CE_uni 2.5588  (2.2s)
+[eval] trained_distill          acc 44.289% [44.184, 44.400]  CE_cal 2.4681  bpb_cal 3.5608  CE_uni 2.4681  (2.4s)
+[eval] exp/S3                   acc 42.427% [42.317, 42.529]  CE_cal 2.5285  bpb_cal 3.6479  CE_uni 2.5617  (2.1s)
+
+#  ckpt                       acc% [95% CI]              CE_cal [CI]             bpb_cal [CI]              CE_uni [CI]             bpb_uni [CI]   σ_own    s
+-  ---------------  -----------------------  -----------------------  -----------------------  -----------------------  -----------------------  -------  ---
+1  trained_distill  44.289 [44.184, 44.400]  2.4681 [2.4658, 2.4705]  3.5608 [3.5573, 3.5642]  2.4681 [2.4658, 2.4705]  3.5608 [3.5573, 3.5642]  34721.4  2.4
+2  exp/best_S3_30k  42.439 [42.338, 42.545]  2.5330 [2.5308, 2.5353]  3.6544 [3.6512, 3.6577]  2.5588 [2.5566, 2.5611]  3.6916 [3.6884, 3.6948]  34240.9  2.2
+3  exp/S3           42.427 [42.317, 42.529]  2.5285 [2.5262, 2.5308]  3.6479 [3.6445, 3.6512]  2.5617 [2.5594, 2.5640]  3.6958 [3.6924, 3.6991]  34099.5  2.1
+  (* = 非可部署 ckpt，仅参考不排名；acc 主排名；CE_uni/bpb_uni 用统一 σ_uni；CE_cal = own-σ 参考)
+[cmp] exp/best_S3_30k − trained_distill:  Δacc -1.851 pt [-1.921, -1.783]  P(Δacc>0)=0.000 | ΔCE_uni +0.0907 [+0.0897, +0.0916] P(CE↓)=0.000 | Δbpb_uni +0.1308 [+0.1294, +0.1321]
+[cmp] exp/best_S3_30k − exp/S3:  Δacc +0.012 pt [-0.052, +0.080]  P(Δacc>0)=0.622 | ΔCE_uni -0.0029 [-0.0037, -0.0022] P(CE↓)=1.000 | Δbpb_uni -0.0042 [-0.0053, -0.0031]
+
+=== eval_new_1m | seq=128 | n_win=7,813 | tokens=1,000,064 | bytes=1,000,133 sha16=ea5ee5f1b92098a6 ---
+[temp] σ_own: exp/best_S3_30k=34247.3  trained_distill=34709.9  exp/S3=34089.7
+[temp] σ_uni = 34709.9  <- trained_distill (v16 生产)
+[eval] exp/best_S3_30k          acc 42.701% [42.596, 42.808]  CE_cal 2.5236  bpb_cal 3.6408  CE_uni 2.5485  (2.3s)
+[eval] trained_distill          acc 43.264% [43.158, 43.370]  CE_cal 2.5059  bpb_cal 3.6152  CE_uni 2.5059  (2.3s)
+[eval] exp/S3                   acc 42.717% [42.613, 42.833]  CE_cal 2.5182  bpb_cal 3.6330  CE_uni 2.5514  (2.2s)
+
+#  ckpt                       acc% [95% CI]              CE_cal [CI]             bpb_cal [CI]              CE_uni [CI]             bpb_uni [CI]   σ_own    s
+-  ---------------  -----------------------  -----------------------  -----------------------  -----------------------  -----------------------  -------  ---
+1  trained_distill  43.264 [43.158, 43.370]  2.5059 [2.5034, 2.5084]  3.6152 [3.6116, 3.6189]  2.5059 [2.5034, 2.5084]  3.6152 [3.6116, 3.6189]  34709.9  2.3
+2  exp/S3           42.717 [42.613, 42.833]  2.5182 [2.5157, 2.5207]  3.6330 [3.6294, 3.6366]  2.5514 [2.5490, 2.5539]  3.6809 [3.6774, 3.6845]  34089.7  2.2
+3  exp/best_S3_30k  42.701 [42.596, 42.808]  2.5236 [2.5212, 2.5261]  3.6408 [3.6373, 3.6445]  2.5485 [2.5461, 2.5510]  3.6767 [3.6733, 3.6803]  34247.3  2.3
+  (* = 非可部署 ckpt，仅参考不排名；acc 主排名；CE_uni/bpb_uni 用统一 σ_uni；CE_cal = own-σ 参考)
+[cmp] exp/best_S3_30k − trained_distill:  Δacc -0.562 pt [-0.635, -0.488]  P(Δacc>0)=0.000 | ΔCE_uni +0.0426 [+0.0415, +0.0437] P(CE↓)=0.000 | Δbpb_uni +0.0615 [+0.0598, +0.0631]
+[cmp] exp/best_S3_30k − exp/S3:  Δacc -0.016 pt [-0.082, +0.048]  P(Δacc>0)=0.336 | ΔCE_uni -0.0029 [-0.0036, -0.0021] P(CE↓)=1.000 | Δbpb_uni -0.0042 [-0.0052, -0.0031]
+
+[eval-v2] JSON -> C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\eval_v2\results.json  (entries 40, comparisons 36)
+[eval-v2] leaderboard -> C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\eval_v2\leaderboard.md

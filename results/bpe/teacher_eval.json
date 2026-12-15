@@ -1,0 +1,151 @@
+{
+ "protocol": "natural-temperature raw CE (teacher softmax, no sigma calibration); full non-overlapping windows, seq=128; byte bpb=CE/ln2; BPE bpb=CE/(ln2*target_bytes/n_tokens); EOS counted",
+ "teacher_byte": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\teacher.npz",
+ "teacher_bpe": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\bpe\\teacher_bpe.npz",
+ "evals": {
+  "old": {
+   "byte_seq64": {
+    "seq": 64,
+    "n_windows": 1562,
+    "n_tokens": 99968,
+    "target_bytes": 99968,
+    "avg_bytes_per_token": 1.0,
+    "acc_pct": 55.291,
+    "ce_nats_per_token": 1.4981,
+    "bpb": 2.1614,
+    "seconds": 1.2
+   },
+   "bpe_seq64": {
+    "seq": 64,
+    "n_windows": 670,
+    "n_tokens": 42880,
+    "target_bytes": 99912,
+    "avg_bytes_per_token": 2.330037,
+    "acc_pct": 25.212,
+    "ce_nats_per_token": 3.3771,
+    "bpb": 2.091,
+    "seconds": 0.2
+   },
+   "delta_bpb_byte_minus_bpe_seq64": 0.0704,
+   "byte_seq128": {
+    "seq": 128,
+    "n_windows": 781,
+    "n_tokens": 99968,
+    "target_bytes": 99968,
+    "avg_bytes_per_token": 1.0,
+    "acc_pct": 47.802,
+    "ce_nats_per_token": 1.8814,
+    "bpb": 2.7142,
+    "seconds": 0.3
+   },
+   "bpe_seq128": {
+    "seq": 128,
+    "n_windows": 335,
+    "n_tokens": 42880,
+    "target_bytes": 99912,
+    "avg_bytes_per_token": 2.330037,
+    "acc_pct": 25.854,
+    "ce_nats_per_token": 3.3491,
+    "bpb": 2.0737,
+    "seconds": 0.1
+   },
+   "delta_bpb_byte_minus_bpe_seq128": 0.6405
+  },
+  "new": {
+   "byte_seq64": {
+    "seq": 64,
+    "n_windows": 15627,
+    "n_tokens": 1000128,
+    "target_bytes": 1000128,
+    "avg_bytes_per_token": 1.0,
+    "acc_pct": 58.636,
+    "ce_nats_per_token": 1.3512,
+    "bpb": 1.9494,
+    "seconds": 3.4
+   },
+   "bpe_seq64": {
+    "seq": 64,
+    "n_windows": 6701,
+    "n_tokens": 428864,
+    "target_bytes": 1000055,
+    "avg_bytes_per_token": 2.33187,
+    "acc_pct": 31.966,
+    "ce_nats_per_token": 2.8779,
+    "bpb": 1.7805,
+    "seconds": 1.5
+   },
+   "delta_bpb_byte_minus_bpe_seq64": 0.1689,
+   "byte_seq128": {
+    "seq": 128,
+    "n_windows": 7813,
+    "n_tokens": 1000064,
+    "target_bytes": 1000064,
+    "avg_bytes_per_token": 1.0,
+    "acc_pct": 50.798,
+    "ce_nats_per_token": 1.7594,
+    "bpb": 2.5383,
+    "seconds": 3.7
+   },
+   "bpe_seq128": {
+    "seq": 128,
+    "n_windows": 3350,
+    "n_tokens": 428800,
+    "target_bytes": 999896,
+    "avg_bytes_per_token": 2.331847,
+    "acc_pct": 32.715,
+    "ce_nats_per_token": 2.8395,
+    "bpb": 1.7568,
+    "seconds": 1.6
+   },
+   "delta_bpb_byte_minus_bpe_seq128": 0.7815
+  }
+ },
+ "gen": {
+  "bpe": [
+   {
+    "prompt": "It was the best of times, it was the ",
+    "gen_bytes": 957,
+    "tokens": 400,
+    "avg_bytes_per_token": 2.393,
+    "gen": "most sense of that\nsort of five minutes in such an interest in consequence of manner\nand sensations of fear or interesting and interesting interests,\nand the most interesting of those who were still ready to be supposed\nthat the most interesting of those who were not superior to be made\ninto another, but to be really increased by a fine case of fear, and\nthat the most part of those who were still continued to a state of\nthe most sensible sensations of fear, as the most interesting\nmatters of fear is the most interesting and superior of those who\n      are not the most superior to be made by some sort of labour, or of it, and\n      such less than the same superiority of labour, or of any particular\n      circumstances of labour, or increase of labour, or increase of the\n      same superiority of labour, or of any particular cases, or increase of\n      such labour, or less than any particular cases of labour, or in\n      consumption, or less sup"
+   },
+   {
+    "prompt": "The door opened and ",
+    "gen_bytes": 845,
+    "tokens": 400,
+    "avg_bytes_per_token": 2.112,
+    "gen": "the most surprised and surrounded by a\nsmall piece of paper, which was still found in a corner of the scene,\nand the most small portion of the scene of the scene of a fine\nscene of paper, the most small price of five minutes were still\nstill, the most small portion of the same sort of philosophy and\nsilver, the most small price of philosophy and silver, the most\nsmall price of bread, the most small portmanteau of the scene,\nand the most small price of philosophy and the most small piece\nof bread, the most small portentous small powers of blood, and\nthe most small price of philosophy and silver, the most small price of\nthe barbarous scene of the scene of philosophy and the moonlight\nof his head, the most interesting of his soul, the most unexpected small\nsilver, the most interesting of his soul, the most interesting of the\nsame servic"
+   },
+   {
+    "prompt": "In the beginning ",
+    "gen_bytes": 663,
+    "tokens": 279,
+    "avg_bytes_per_token": 2.376,
+    "gen": "of my soul I had been\nsupposed that I had been interested in my own consciousness and his\nsisters house, and I was still fully silent, but I could not help\nsomething to be surprised at the moment when I had been interesting to\nspeak to my own friendship for the sake of my own friendship of\nthe matter, I shall not be sure to be sure that I am not to be made\nto be supposed that I am not to be sure to be supposed that I am not a\nmatter, but that I am not a friend, but that I am not a friend, but I\nam not to be sure that I am not to be sure to be supposed to have the\nsame sort of revenge. I do not know what to be made to be mistaken\nto act for the sake of it."
+   }
+  ],
+  "byte": [
+   {
+    "prompt": "It was the best of times, it was the ",
+    "gen_bytes": 250,
+    "tokens": 250,
+    "avg_bytes_per_token": 1.0,
+    "gen": "same thing that he was a sort of strange\nand the same that he was that wat wot wardiny thwhe was allesinchsoune thathawasstenreamathlenatingeaniminorpinarrheinnasstoonenrnouthlooneshelevn andereshintheanideed the the thinted their oforteses, theses a"
+   },
+   {
+    "prompt": "The door opened and ",
+    "gen_bytes": 250,
+    "tokens": 250,
+    "avg_bytes_per_token": 1.0,
+    "gen": "the street of the stars and the stars of the state of the state of the\nstreethe wene stapst the themothe stathten the stanchwenthannthiprlennthe standmof the standdof the stacheseeintthinnul anenetheae awayeates and\ntheamood ofouse athe of werinthout"
+   },
+   {
+    "prompt": "In the beginning ",
+    "gen_bytes": 250,
+    "tokens": 250,
+    "avg_bytes_per_token": 1.0,
+    "gen": "of the subject that the same thing was the same\nthing that was the same thing the thehthe seastes ofof the sunllinathat the staternats was the sambasthing thathheaneve worinotin the\n stame oformsoenne three seamarmble andenuseamponopes owhthe same th"
+   }
+  ]
+ }
+}

@@ -171,7 +171,7 @@ module tb_sample;
       if (k == 1) cyc_s = perf_cycle;
     end
 
-    // 1) 贪心 == v16 golden（无采样逻辑干扰）
+    // 1) 贪心 == golden zzzzzzzz[0..7]（v16 生产权重：'e',' ','a','n','d',' ','t','h'）
     chk("greedy tokens == golden zzzzzzzz[0..7]",
         greedy[0] == 101 && greedy[1] == 32 && greedy[2] == 97 && greedy[3] == 110 &&
         greedy[4] == 100 && greedy[5] == 32 && greedy[6] == 116 && greedy[7] == 104);

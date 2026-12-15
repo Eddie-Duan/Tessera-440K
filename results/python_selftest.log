@@ -1,5 +1,5 @@
 Tessera-440K · Python 整数参考模型自检
-生成时间 2026-12-10 22:42:29
+生成时间 2026-12-15 18:42:15
 CONTRACT: V=512 D=128 L=2 H=8 HD=16 KVH=2 F=320 TMAX=128；参数量 393,728
 
 SH 标定（8 趟前向，标定 prompt=b'tessera!'）：
@@ -38,5 +38,5 @@ SH 标定（8 趟前向，标定 prompt=b'tessera!'）：
 
 输出：mem/w.mem 229,888 行、mem/params.json、rtl/params.svh、results/vectors/golden.json
 8 步 argmax = [32, 32, 32, 32, 32, 32, 32, 32]
-耗时：quantize 0.08s，export 0.18s，vectors 0.03s，自检 0.17s，合计 0.45s
+耗时：quantize 0.24s，export 0.45s，vectors 0.09s，自检 0.78s，合计 1.55s
 结论：全部通过

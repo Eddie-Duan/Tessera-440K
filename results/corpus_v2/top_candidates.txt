@@ -1,0 +1,108 @@
+  1342 | 100 EBooks yesterday #  1 | Pride and Prejudice by Jane Austen (10639) | 
+    11 | 100 EBooks yesterday #  2 | Alice's Adventures in Wonderland by Lewis Carroll (7301) | 
+    84 | 100 EBooks yesterday #  3 | Frankenstein; or, The modern Prometheus by Mary Wollstonecraft Shelley (6564) | 
+  2701 | 100 EBooks yesterday #  4 | Moby Dick; Or, The Whale by Herman Melville (6390) | 
+ 19942 | 100 EBooks yesterday #  5 | Candide by Voltaire (5518) | 
+ 18637 | 100 EBooks yesterday #  6 | The Constitution of the United States of America: Analysis and Interpretation (4680) | 
+  1661 | 100 EBooks yesterday #  7 | The Adventures of Sherlock Holmes by Arthur Conan Doyle (4508) | 
+   100 | 100 EBooks yesterday #  8 | The Complete Works of William Shakespeare by William Shakespeare (4349) | 
+    46 | 100 EBooks yesterday #  9 | A Christmas Carol in Prose; Being a Ghost Story of Christmas by Charles Dickens (3954) | 
+   345 | 100 EBooks yesterday # 10 | Dracula by Bram Stoker (3436) | 
+    98 | 100 EBooks yesterday # 11 | A Tale of Two Cities by Charles Dickens (3227) | 
+   145 | 100 EBooks yesterday # 12 | Middlemarch by George Eliot (3097) | 
+  2600 | 100 EBooks yesterday # 13 | War and Peace by graf Leo Tolstoy (2945) | 
+  1260 | 100 EBooks yesterday # 14 | Jane Eyre: An Autobiography by Charlotte Brontë (2868) | 
+   174 | 100 EBooks yesterday # 15 | The Picture of Dorian Gray by Oscar Wilde (2843) | 
+  1513 | 100 EBooks yesterday # 16 | Romeo and Juliet by William Shakespeare (2691) | 
+   205 | 100 EBooks yesterday # 17 | Walden, and On The Duty Of Civil Disobedience by Henry David Thoreau (2689) | 
+ 64317 | 100 EBooks yesterday # 18 | The Great Gatsby by F. Scott  Fitzgerald (2619) | 
+  1400 | 100 EBooks yesterday # 19 | Great Expectations by Charles Dickens (2601) | 
+  1184 | 100 EBooks yesterday # 20 | The Count of Monte Cristo by Alexandre Dumas and Auguste Maquet (2543) | 
+ 34122 | 100 EBooks yesterday # 21 | Roman Society from Nero to Marcus Aurelius by Samuel Dill (2437) | 
+  2554 | 100 EBooks yesterday # 22 | Crime and Punishment by Fyodor Dostoyevsky (2352) | 
+  2680 | 100 EBooks yesterday # 23 | Meditations by Emperor of Rome Marcus Aurelius (2341) | 
+ 37106 | 100 EBooks yesterday # 24 | Little Women; Or, Meg, Jo, Beth, and Amy by Louisa May Alcott (2295) | 
+  1232 | 100 EBooks yesterday # 25 | The Prince by Niccolò Machiavelli (2226) | 
+  5200 | 100 EBooks yesterday # 26 | Metamorphosis by Franz Kafka (2209) | 
+  2641 | 100 EBooks yesterday # 27 | A Room with a View by E. M.  Forster (2185) | 
+    74 | 100 EBooks yesterday # 28 | The Adventures of Tom Sawyer, Complete by Mark Twain (2030) | 
+  1952 | 100 EBooks yesterday # 29 | The Yellow Wallpaper by Charlotte Perkins Gilman (2013) | 
+    43 | 100 EBooks yesterday # 30 | The strange case of Dr. Jekyll and Mr. Hyde by Robert Louis Stevenson (2005) | 
+   135 | 100 EBooks yesterday # 31 | Les Misérables by Victor Hugo (1998) | 
+  6593 | 100 EBooks yesterday # 32 | History of Tom Jones, a Foundling by Henry Fielding (1963) | 
+ 16389 | 100 EBooks yesterday # 33 | The Enchanted April by Elizabeth Von Arnim (1901) | 
+ 67979 | 100 EBooks yesterday # 34 | The Blue Castle: a novel by L. M.  Montgomery (1898) | 
+    35 | 100 EBooks yesterday # 35 | The Time Machine by H. G.  Wells (1896) | 
+   394 | 100 EBooks yesterday # 36 | Cranford by Elizabeth Cleghorn Gaskell (1861) | 
+  4300 | 100 EBooks yesterday # 37 | Ulysses by James Joyce (1845) | 
+  3207 | 100 EBooks yesterday # 38 | Leviathan by Thomas Hobbes (1833) | 
+ 28054 | 100 EBooks yesterday # 39 | The Brothers Karamazov by Fyodor Dostoyevsky (1816) | 
+    76 | 100 EBooks yesterday # 40 | Adventures of Huckleberry Finn by Mark Twain (1815) | 
+  1259 | 100 EBooks yesterday # 41 | Twenty years after by Alexandre Dumas and Auguste Maquet (1809) | 
+   768 | 100 EBooks yesterday # 42 | Wuthering Heights by Emily Brontë (1808) | 
+   120 | 100 EBooks yesterday # 43 | Treasure Island by Robert Louis Stevenson (1793) | 
+    55 | 100 EBooks yesterday # 44 | The Wonderful Wizard of Oz by L. Frank  Baum (1757) | 
+  2160 | 100 EBooks yesterday # 45 | The Expedition of Humphry Clinker by T.  Smollett (1731) | 
+  1080 | 100 EBooks yesterday # 46 | A Modest Proposal by Jonathan Swift (1700) | 
+  4085 | 100 EBooks yesterday # 47 | The Adventures of Roderick Random by T.  Smollett (1694) | 
+    45 | 100 EBooks yesterday # 48 | Anne of Green Gables by L. M.  Montgomery (1688) | 
+    10 | 100 EBooks yesterday # 49 | The King James Version of the Bible (1687) | 
+  6761 | 100 EBooks yesterday # 50 | The Adventures of Ferdinand Count Fathom — Complete by T.  Smollett (1679) | 
+  5197 | 100 EBooks yesterday # 51 | My Life — Volume 1 by Richard Wagner (1644) | 
+  1727 | 100 EBooks yesterday # 52 | The Odyssey by Homer (1619) | 
+   158 | 100 EBooks yesterday # 53 | Emma by Jane Austen (1560) | 
+   514 | 100 EBooks yesterday # 54 | Little Women by Louisa May Alcott (1555) | 
+  3300 | 100 EBooks yesterday # 55 | An Inquiry into the Nature and Causes of the Wealth of Nations by Adam Smith (1547) | 
+  1497 | 100 EBooks yesterday # 56 | The Republic by Plato (1500) | 
+  2591 | 100 EBooks yesterday # 57 | Grimms' Fairy Tales by Jacob Grimm and Wilhelm Grimm (1439) | 
+ 54488 | 100 EBooks yesterday # 58 | The Secret Doctrine, Vol. 2 of 4 by H. P.  Blavatsky (1432) | 
+ 44884 | 100 EBooks yesterday # 59 | The Geography of Strabo, Volume 1 (of 3) by Strabo (1388) | 
+    23 | 100 EBooks yesterday # 60 | Narrative of the Life of Frederick Douglass, an American Slave by Frederick Douglass (1381) | 
+   844 | 100 EBooks yesterday # 61 | The Importance of Being Earnest: A Trivial Comedy for Serious People by Oscar Wilde (1372) | 
+  1998 | 100 EBooks yesterday # 62 | Thus Spake Zarathustra: A Book for All and None by Friedrich Wilhelm Nietzsche (1361) | 
+    36 | 100 EBooks yesterday # 63 | The war of the worlds by H. G.  Wells (1338) | 
+  3296 | 100 EBooks yesterday # 64 | The Confessions of St. Augustine by Saint of Hippo Augustine (1334) | 
+  7256 | 100 EBooks yesterday # 65 | The Gift of the Magi by O. Henry (1327) | 
+ 57333 | 100 EBooks yesterday # 66 | Project Gutenberg Compilation of Short Stories by Chekhov by Anton Pavlovich Chekhov (1294) | 
+  1228 | 100 EBooks yesterday # 67 | On the Origin of Species By Means of Natural Selection by Charles Darwin (1268) | 
+   132 | 100 EBooks yesterday # 68 | The Art of War by active 6th century B.C. Sunzi (1267) | 
+ 25344 | 100 EBooks yesterday # 69 | The Scarlet Letter by Nathaniel Hawthorne (1267) | 
+  2542 | 100 EBooks yesterday # 70 | A Doll's House : a play by Henrik Ibsen (1266) | 
+  1399 | 100 EBooks yesterday # 71 | Anna Karenina by graf Leo Tolstoy (1261) | 
+  7370 | 100 EBooks yesterday # 72 | Second Treatise of Government by John Locke (1237) | 
+   996 | 100 EBooks yesterday # 73 | Don Quixote by Miguel de Cervantes Saavedra (1235) | 
+ 69300 | 100 EBooks yesterday # 74 | Korea and her neighbors : by Isabella L.  Bird (1216) | 
+ 20203 | 100 EBooks yesterday # 75 | Autobiography of Benjamin Franklin by Benjamin Franklin (1214) | 
+    16 | 100 EBooks yesterday # 76 | Peter Pan : by J. M.  Barrie (1193) | 
+   161 | 100 EBooks yesterday # 77 | Sense and Sensibility by Jane Austen (1184) | 
+ 34901 | 100 EBooks yesterday # 78 | On Liberty by John Stuart Mill (1134) | 
+ 33283 | 100 EBooks yesterday # 79 | Calculus Made Easy by Silvanus P.  Thompson (1122) | 
+ 36034 | 100 EBooks yesterday # 80 | White nights, and other stories by Fyodor Dostoyevsky (1116) | 
+   105 | 100 EBooks yesterday # 81 | Persuasion by Jane Austen (1116) | 
+   244 | 100 EBooks yesterday # 82 | A Study in Scarlet by Arthur Conan Doyle (1097) | 
+  2852 | 100 EBooks yesterday # 83 | The Hound of the Baskervilles by Arthur Conan Doyle (1094) | 
+   219 | 100 EBooks yesterday # 84 | Heart of Darkness by Joseph Conrad (1085) | 
+ 41360 | 100 EBooks yesterday # 85 | The Elementary Forms of the Religious Life by Émile Durkheim (1080) | 
+  8492 | 100 EBooks yesterday # 86 | The King in Yellow by Robert W.  Chambers (1053) | 
+  4363 | 100 EBooks yesterday # 87 | Beyond Good and Evil by Friedrich Wilhelm Nietzsche (1052) | 
+  2981 | 100 EBooks yesterday # 88 | The Memoirs of Jacques Casanova de Seingalt, 1725-1798. Complete by Giacomo Casanova (1030) | 
+  3600 | 100 EBooks yesterday # 89 | Essays of Michel de Montaigne — Complete by Michel de Montaigne (1025) | 
+ 47001 | 100 EBooks yesterday # 90 | De Officiis by Marcus Tullius Cicero (1018) | 
+  2814 | 100 EBooks yesterday # 91 | Dubliners by James Joyce (1018) | 
+ 23962 | 100 EBooks yesterday # 92 | 西遊記 by Cheng'en Wu (1016) | 
+  2000 | 100 EBooks yesterday # 93 | Don Quijote by Miguel de Cervantes Saavedra (1005) | 
+  1023 | 100 EBooks yesterday # 94 | Bleak House by Charles Dickens (1004) | 
+ 24264 | 100 EBooks yesterday # 95 | 紅樓夢 by Xueqin Cao (996) | 
+ 26184 | 100 EBooks yesterday # 96 | Simple Sabotage Field Manual by United States. Office of Strategic Services (996) | 
+   766 | 100 EBooks yesterday # 97 | David Copperfield by Charles Dickens (996) | 
+   215 | 100 EBooks yesterday # 98 | The call of the wild by Jack London (995) | 
+  3253 | 100 EBooks yesterday # 99 | The Papers and Writings of Abraham Lincoln, Complete by Abraham Lincoln (975) | 
+   408 | 100 EBooks yesterday #100 | The Souls of Black Folk by W. E. B.  Du Bois (967) | 
+ 44608 | 100 EBooks last 7 days # 49 | The Bābur-nāma in English (Memoirs of Bābur) by Emperor of Hindustan Babur (10520) | 
+ 59131 | 100 EBooks last 7 days # 79 | The Natural History of Pliny, Volume 3 (of 6) by the Elder Pliny (7378) | 
+  2848 | 100 EBooks last 7 days # 87 | Antiquities of the Jews by Flavius Josephus (6994) | 
+ 62704 | 100 EBooks last 7 days # 89 | The Natural History of Pliny, Volume 6 (of 6) by the Elder Pliny (6886) | 
+ 48151 | 100 EBooks last 7 days # 92 | A History of Inventions, Discoveries, and Origins, Volume 1 (of 2) by Johann Beckmann (6754) | 
+ 60230 | 100 EBooks last 7 days # 96 | The Natural History of Pliny, Volume 2 (of 6) by the Elder Pliny (6579) | 
+   113 | 100 EBooks last 7 days # 97 | The Secret Garden by Frances Hodgson Burnett (6478) | 
+  2148 | 100 EBooks last 7 days # 99 | The Works of Edgar Allan Poe — Volume 2 by Edgar Allan Poe (6349) | 

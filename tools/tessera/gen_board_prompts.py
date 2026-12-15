@@ -1,7 +1,8 @@
 """生成板上对拍用的 golden：results/vectors/golden_board_prompts.json
 
-从 mem/ 回读（R.Tessera.from_mem），贪心生成两组 prompt 的 token 序列：
+从 mem/ 回读（R.Tessera.from_mem），贪心生成三组 prompt 的 token 序列：
   - "zzzzzzzz" : prompt 8×'z'(122)，48 tokens（板上 NP=8）
+  - "First:\n\n" : prompt [70,105,114,115,116,58,10,10]，48 tokens（板上 NP=8）
   - "ROMEO:"   : prompt [82,79,77,69,79,58]，48 tokens（板上 NP=6）
 输出格式与 v16 的 golden_board_prompts.json 一致（含 prompt/tokens/text）。
 
@@ -18,6 +19,7 @@ OUT = ROOT / "results" / "vectors" / "golden_board_prompts.json"
 
 PROMPTS = {
     "zzzzzzzz": [122] * 8,
+    "First:\\n\\n": list(b"First:\n\n"),
     "ROMEO:": list(b"ROMEO:"),
 }
 

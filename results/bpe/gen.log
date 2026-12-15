@@ -1,0 +1,38 @@
+[gen bpe] prompt='It was the best of times, it was the '
+  'please of such bready and sticed himself came of so\nstill stained to a sttained to amment, the patic corned in\nthe heard and still corned in\nthe pasting the side and still came of such corned in\nthe heard and still came still corned in\nside and still'
+  (250 B / 127 tok, 1.97 B/tok)
+[gen byte ctx=64] prompt='It was the best of times, it was the '
+  'seemether the say the say the see the see the see the see the see the see the see the see the see the see the see the see the see the see the see the see the see the see the see the see the see the see the see the see the see the see the see the see '
+[gen byte ctx=128] prompt='It was the best of times, it was the '
+  'seemether the say the say the see the seemetion of the seemether the say the seell the the the the senee the the   art sten the tro t  the s the the strecen stred the the the stee the to t  the s the s the trore ceee s the s   at t the s oreee the th'
+[gen bpe] prompt='The door opened and '
+  'and the please of so\nthe heard and some pecectings of such came of stain, but the pasting the side and some please of such came of his heard and some motting the side and some please of such came of his heard and some motty of so\nsome motty of such c'
+  (250 B / 116 tok, 2.16 B/tok)
+[gen byte ctx=64] prompt='The door opened and '
+  'the seemeth the seemether the seemeth the say the say the see the see the say the see the said the see the see the say the see the see the say the see the see the see the see the see the see the see the see the see the see the see the see the see the'
+[gen byte ctx=128] prompt='The door opened and '
+  'the seemeth the seemether the seemeth the say the say the see the see the say the seemerrest of the she son the the ste the sten the thalled the the streding t t  the s the s  t  the s   the s the s  t the the sut the t the ste the s t  the   the s  '
+[gen bpe] prompt='In the beginning '
+  'and some mottings of such corner, the heard and some motting the side and some mootty and side and still came of such corner, the heard and still corner, the heard and still corn, the pasttings of so\nstill corn, the pasting the side and still came of'
+  (250 B / 126 tok, 1.98 B/tok)
+[gen byte ctx=64] prompt='In the beginning '
+  'the seemered the seemether the say the see the see the see the see the see the see the see the see the see the see the see the see the see the see the see the see the see the see the see the see the see the see the see the see the see the see the see'
+[gen byte ctx=128] prompt='In the beginning '
+  'the seemered the seemether the say the see the say the see the seemethere the say the seemether the she see s the the tree the s  the s the s  the tore the s   the s the the strecen stres the the ss the s the s the to t  s stress   t   t   the s   th'
+[gen] -> results\bpe\gen.json
+[gen bpe] prompt='It was the best of times, it was the '
+  'please of such bready and sticed himself came of so\nstill stained to a sttained to amment, the p'
+  (96 B / 48 tok, 2.00 B/tok)
+[gen byte ctx=128] prompt='It was the best of times, it was the '
+  'seemether the say the say the see the seemetion '
+[gen bpe] prompt='The door opened and '
+  'and the please of so\nthe heard and some pecectings of such came of stain, but the pasting the side and some p'
+  (109 B / 48 tok, 2.27 B/tok)
+[gen byte ctx=128] prompt='The door opened and '
+  'the seemeth the seemether the seemeth the say th'
+[gen bpe] prompt='In the beginning '
+  'and some mottings of such corner, the heard and some motting the side and some mootty and side and '
+  (99 B / 48 tok, 2.06 B/tok)
+[gen byte ctx=128] prompt='In the beginning '
+  'the seemered the seemether the say the see the s'
+[gen] -> results\bpe\gen_ngen48.json

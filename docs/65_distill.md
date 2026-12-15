@@ -335,3 +335,24 @@ Shakespeare 口径 1/154 B vs 新语料 1/483 B）上不如旧模型。**要跟�
 
 > 铁律：`trained.npz`（历史）、`mem/`（v3 部署形态）都不要覆盖；本次产物是
 > `trained_distill.npz` / `teacher.npz` / `trained_from_mem.npz`（证据）。
+
+## 7. 改进轮（12/15 晚）：seq128 + 语料 v2 筛选、BPE、新评测尺
+
+- **评测尺**：`tools/tessera/eval_v2.py` 全量 4 格（old100k/new1m × seq64/seq128，hard=True，
+  bootstrap 95% CI，配对差 CI）。v16 = 43.859 / 42.784 / 44.289 / 43.264；旧 44.06 与新 old64
+  43.859 差 −0.20 pt（不显著）。榜 `results/eval_v2/leaderboard.md`。
+- **筛选 S0–S3（8k 步）**：S3（seq128×b32 + corpus_v2_train）最好（42.496/42.749/42.427/42.717）；
+  语料 v2 显著好（+0.43~+0.50）、seq128 在 old128/new128 好（+1.74/+1.44）。
+- **30k 满跑 `best_S3_30k`：v17 = 否**。四格全面低于 v16：Δacc = −1.545 / −0.389 / −1.851 /
+  −0.562（CI 均不含 0），CE_uni +0.042~+0.091；且 best_30k 相比 S3@8k 无提升（new +0.012/−0.016）
+  → 配方已到平台，问题在配置（seq128+corpus_v2 不如 v16 的 seq64+corpus_en）。根因：`teacher.npz`
+  真实 seq128 仅 **47.80%**（`teacher.meta` 的 seq128 读数实为 seq64；`train_distill.py:295`
+  `min(seq,128)`），seq128 蒸馏上限被教师压住。S0-30k 对照未启动。
+- **BPE（V=512，`tools/tessera/bpe/`、`results/bpe/report.md`）**：bpb 2.79–2.88 vs 字节 3.56–3.67，
+  Δbpb +0.74~+0.82，8/8 对照；但 Δbpb 是「BPE+corpus_v2(67.6MB,3.1×)」合并效应（teacher 同上下文
+  净效应仅 +0.07~+0.17）；**"不改 RTL"不成立**：计算通路零改动，但 8-bit 传输外壳（PROMPT/FIFO/
+  TOKEN 读回/预填、PL LCD 文本）+ 固件 BPE 编解码要改（~1–1.5 人日 + 上板回归）→ 值得集成，本轮未做。
+- **部署闸门（教训）**：18:34 误把 `best_S3_30k` 当生产权重写入 `trained*.npz`/`mem/`，18:41 复评
+  结果出来立即回退 v16（未建 v19 bit、未烧板）。**训练完成 ≠ 可部署**，上线前必须过评测闸门；
+  回退 `mem/`/`params.svh` 用 `results/mem_v16_backup/`，**不要 `git checkout -- mem/`**（HEAD 是
+  12-11 的 v7 旧 mem）。时间线/配方/证据见 `docs/90_experiment_report.md` §9、`results/exp/train_log.md` §5。

@@ -1,0 +1,106 @@
+{
+ "eval": "old",
+ "eval_file": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\data\\eval_old_100k.bin",
+ "eval_bytes": 100000,
+ "seq": 128,
+ "protocol": "eval-v2: full non-overlapping windows, own-sigma from first 32 windows, z=lg-mean, CE(z/sigma,y), EOS counted",
+ "bpe_tokenizer": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\bpe\\tokenizer.json",
+ "bpe_tokens": 42919,
+ "byte_baseline": {
+  "seq128": {
+   "seq": 128,
+   "n_windows": 781,
+   "n_tokens": 99968,
+   "target_bytes": 99968,
+   "avg_bytes_per_token": 1.0,
+   "sigma_own": 35044.3828,
+   "sigma_raw": 35044.3828,
+   "acc": 0.42784,
+   "acc_ci": [
+    0.4246,
+    0.4311
+   ],
+   "acc_pct": 42.784,
+   "acc_ci_pct": [
+    42.46,
+    43.11
+   ],
+   "seconds": 2.15,
+   "own": {
+    "ce_cal": 2.54312,
+    "ce_cal_ci": [
+     2.5355,
+     2.5509
+    ],
+    "bpb_cal": 3.66894,
+    "bpb_cal_ci": [
+     3.658,
+     3.6802
+    ],
+    "sigma": 35044.3828
+   }
+  }
+ },
+ "bpe": {
+  "seq": 128,
+  "n_windows": 335,
+  "n_tokens": 42880,
+  "target_bytes": 99912,
+  "avg_bytes_per_token": 2.330037,
+  "sigma_own": 31435.2266,
+  "sigma_raw": 31435.2266,
+  "acc": 0.00417,
+  "acc_ci": [
+   0.0032,
+   0.0053
+  ],
+  "acc_pct": 0.417,
+  "acc_ci_pct": [
+   0.32,
+   0.53
+  ],
+  "seconds": 0.65,
+  "own": {
+   "ce_cal": 6.88437,
+   "ce_cal_ci": [
+    6.8735,
+    6.8956
+   ],
+   "bpb_cal": 4.26261,
+   "bpb_cal_ci": [
+    4.2376,
+    4.2873
+   ],
+   "sigma": 31435.2266
+  },
+  "x_byte_sigma": {
+   "ce_cal": 6.88437,
+   "ce_cal_ci": [
+    6.8735,
+    6.8956
+   ],
+   "bpb_cal": 4.26261,
+   "bpb_cal_ci": [
+    4.2376,
+    4.2873
+   ],
+   "sigma": 31435.2266
+  }
+ },
+ "byte_under_bpe_sigma": {
+  "sigma": 31435.2266,
+  "ce_cal": 2.54312,
+  "bpb_cal": 3.66894
+ },
+ "delta_own": {
+  "bpb_bpe_minus_byte": 0.59367,
+  "bpb_byte_over_bpe": -0.59367,
+  "relative_improvement_pct": -16.181,
+  "threshold_delta_bpb": 0.05,
+  "verdict_vs_threshold": "not_worthwhile",
+  "note": "cross-tokenizer comparison uses each model's own sigma under the same protocol; x_byte_sigma is a robustness check only"
+ },
+ "delta_byte_sigma": {
+  "bpb_diff": 0.59367
+ }
+}

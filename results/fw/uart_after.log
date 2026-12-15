@@ -1,0 +1,315 @@
+### [0] serial open, issue dow+con @ 17:24:12.035
+### xsdb: DOW rc=0 
+### xsdb: === FIRMWARE RUNNING, state=Running ===
+### [1] dow+con done @ 17:24:16.235, idle read to t+34s
+[1] uart init ok
+
+========================================
+ Tessera-440K  (PL: 2 layer INT4 transformer)
+ AXI-Lite base 0x43C00000
+========================================
+[2] axi probe ok, STATUS=0x00000002
+
+prompt (<= 32 chars, Enter to run):
+> 
+[tick] 10 s alive
+> 
+[tick] 20 s alive
+> 
+[tick] 30 s alive
+> 
+### [2] send: empty Enter (default prompt) @ 17:24:46.109
+It was the best of times, it was
+[3] enter pressed, n=32
+[4] start, CTRL=0x00000005 mode=sample T=1
+[tok] 1 ' ' (32)
+[tok] 2 'a' (97)
+[tok] 3 'n' (110)
+[tok] 4 'd' (100)
+[tok] 5 ' ' (32)
+[tok] 6 't' (116)
+[tok] 7 'h' (104)
+[tok] 8 'e' (101)
+[tok] 9 ' ' (32)
+[tok] 10 's' (115)
+[tok] 11 't' (116)
+[tok] 12 'a' (97)
+[tok] 13 't' (116)
+[tok] 14 'e' (101)
+[tok] 15 ' ' (32)
+[tok] 16 'o' (111)
+[tok] 17 'f' (102)
+[tok] 18 ' ' (32)
+[tok] 19 't' (116)
+[tok] 20 'h' (104)
+[tok] 21 'e' (101)
+[tok] 22 ' ' (32)
+[tok] 23 's' (115)
+[tok] 24 'e' (101)
+[tok] 25 'a' (97)
+[tok] 26 'r' (114)
+[tok] 27 ' ' (32)
+[tok] 28 't' (116)
+[tok] 29 'h' (104)
+[tok] 30 'e' (101)
+[tok] 31 ' ' (32)
+[tok] 32 'l' (108)
+[tok] 33 'i' (105)
+[tok] 34 'g' (103)
+[tok] 35 'h' (104)
+[tok] 36 't' (116)
+[tok] 37 ' ' (32)
+[tok] 38 'a' (97)
+[tok] 39 'n' (110)
+[tok] 40 'd' (100)
+[tok] 41 ' ' (32)
+[tok] 42 't' (116)
+[tok] 43 'h' (104)
+[tok] 44 'e' (101)
+[tok] 45 ' ' (32)
+[tok] 46 's' (115)
+[tok] 47 'e' (101)
+[tok] 48 'e' (101)
+[5] done, cycles=18024425 (360.488 ms @50MHz)
+[perf] TTFT=113.809ms TPOT=5.248ms decode=190.5 tok/s e2e=133.1 tok/s (48 tok, 360.495ms)
+[out]  and the state of the sear the light and the see
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 chars, Enter to run):
+> 
+### [3] send: ROME0: + Enter (1st) @ 17:24:51.725
+ROME0:
+[3] enter pressed, n=6
+[4] start, CTRL=0x00000005 mode=sample T=1
+[tok] 1 ' ' (32)
+[tok] 2 'A' (65)
+[tok] 3 'n' (110)
+[tok] 4 'd' (100)
+[tok] 5 ' ' (32)
+[tok] 6 's' (115)
+[tok] 7 'o' (111)
+[tok] 8 ' ' (32)
+[tok] 9 'e' (101)
+[tok] 10 'v' (118)
+[tok] 11 'e' (101)
+[tok] 12 'r' (114)
+[tok] 13 'y' (121)
+[tok] 14 ' ' (32)
+[tok] 15 't' (116)
+[tok] 16 'h' (104)
+[tok] 17 'e' (101)
+[tok] 18 ' ' (32)
+[tok] 19 's' (115)
+[tok] 20 'a' (97)
+[tok] 21 'y' (121)
+[tok] 22 ' ' (32)
+[tok] 23 's' (115)
+[tok] 24 'o' (111)
+[tok] 25 ' ' (32)
+[tok] 26 't' (116)
+[tok] 27 'h' (104)
+[tok] 28 'e' (101)
+[tok] 29 ' ' (32)
+[tok] 30 's' (115)
+[tok] 31 'e' (101)
+[tok] 32 'e' (101)
+[tok] 33 'm' (109)
+[tok] 34 'e' (101)
+[tok] 35 'r' (114)
+[tok] 36 'e' (101)
+[tok] 37 'd' (100)
+[tok] 38 ' ' (32)
+[tok] 39 'i' (105)
+[tok] 40 'n' (110)
+[tok] 41 ' ' (32)
+[tok] 42 't' (116)
+[tok] 43 'h' (104)
+[tok] 44 'e' (101)
+[tok] 45 ' ' (32)
+[tok] 46 's' (115)
+[tok] 47 'e' (101)
+[tok] 48 'e' (101)
+[5] done, cycles=13250569 (265.011 ms @50MHz)
+[perf] TTFT=22.389ms TPOT=5.162ms decode=193.7 tok/s e2e=181.1 tok/s (48 tok, 265.018ms)
+[out]  And so every the say so the seemered in the see
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 chars, Enter to run):
+> 
+### [4] send: ROME0: + Enter (2nd, determinism) @ 17:24:56.793
+ROME0:
+[3] enter pressed, n=6
+[4] start, CTRL=0x00000005 mode=sample T=1
+[tok] 1 ' ' (32)
+[tok] 2 'A' (65)
+[tok] 3 'n' (110)
+[tok] 4 'd' (100)
+[tok] 5 ' ' (32)
+[tok] 6 's' (115)
+[tok] 7 'o' (111)
+[tok] 8 ' ' (32)
+[tok] 9 'e' (101)
+[tok] 10 'v' (118)
+[tok] 11 'e' (101)
+[tok] 12 'r' (114)
+[tok] 13 'y' (121)
+[tok] 14 ' ' (32)
+[tok] 15 't' (116)
+[tok] 16 'h' (104)
+[tok] 17 'e' (101)
+[tok] 18 ' ' (32)
+[tok] 19 's' (115)
+[tok] 20 'a' (97)
+[tok] 21 'y' (121)
+[tok] 22 ' ' (32)
+[tok] 23 's' (115)
+[tok] 24 'o' (111)
+[tok] 25 ' ' (32)
+[tok] 26 't' (116)
+[tok] 27 'h' (104)
+[tok] 28 'e' (101)
+[tok] 29 ' ' (32)
+[tok] 30 's' (115)
+[tok] 31 'e' (101)
+[tok] 32 'e' (101)
+[tok] 33 'm' (109)
+[tok] 34 'e' (101)
+[tok] 35 'r' (114)
+[tok] 36 'e' (101)
+[tok] 37 'd' (100)
+[tok] 38 ' ' (32)
+[tok] 39 'i' (105)
+[tok] 40 'n' (110)
+[tok] 41 ' ' (32)
+[tok] 42 't' (116)
+[tok] 43 'h' (104)
+[tok] 44 'e' (101)
+[tok] 45 ' ' (32)
+[tok] 46 's' (115)
+[tok] 47 'e' (101)
+[tok] 48 'e' (101)
+[5] done, cycles=13250569 (265.011 ms @50MHz)
+[perf] TTFT=22.388ms TPOT=5.162ms decode=193.7 tok/s e2e=181.1 tok/s (48 tok, 265.018ms)
+[out]  And so every the say so the seemered in the see
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 chars, Enter to run):
+> 
+### [5] send: ROME0X + BS + ':' + Enter (backspace) @ 17:25:01.875
+ROME0X :
+[3] enter pressed, n=6
+[4] start, CTRL=0x00000005 mode=sample T=1
+[tok] 1 ' ' (32)
+[tok] 2 'A' (65)
+[tok] 3 'n' (110)
+[tok] 4 'd' (100)
+[tok] 5 ' ' (32)
+[tok] 6 's' (115)
+[tok] 7 'o' (111)
+[tok] 8 ' ' (32)
+[tok] 9 'e' (101)
+[tok] 10 'v' (118)
+[tok] 11 'e' (101)
+[tok] 12 'r' (114)
+[tok] 13 'y' (121)
+[tok] 14 ' ' (32)
+[tok] 15 't' (116)
+[tok] 16 'h' (104)
+[tok] 17 'e' (101)
+[tok] 18 ' ' (32)
+[tok] 19 's' (115)
+[tok] 20 'a' (97)
+[tok] 21 'y' (121)
+[tok] 22 ' ' (32)
+[tok] 23 's' (115)
+[tok] 24 'o' (111)
+[tok] 25 ' ' (32)
+[tok] 26 't' (116)
+[tok] 27 'h' (104)
+[tok] 28 'e' (101)
+[tok] 29 ' ' (32)
+[tok] 30 's' (115)
+[tok] 31 'e' (101)
+[tok] 32 'e' (101)
+[tok] 33 'm' (109)
+[tok] 34 'e' (101)
+[tok] 35 'r' (114)
+[tok] 36 'e' (101)
+[tok] 37 'd' (100)
+[tok] 38 ' ' (32)
+[tok] 39 'i' (105)
+[tok] 40 'n' (110)
+[tok] 41 ' ' (32)
+[tok] 42 't' (116)
+[tok] 43 'h' (104)
+[tok] 44 'e' (101)
+[tok] 45 ' ' (32)
+[tok] 46 's' (115)
+[tok] 47 'e' (101)
+[tok] 48 'e' (101)
+[5] done, cycles=13250569 (265.011 ms @50MHz)
+[perf] TTFT=22.388ms TPOT=5.162ms decode=193.7 tok/s e2e=181.1 tok/s (48 tok, 265.018ms)
+[out]  And so every the say so the seemered in the see
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 chars, Enter to run):
+> 
+### [6] send: ROME0: + CRLF (LF must be swallowed) @ 17:25:07.180
+ROME0:
+[3] enter pressed, n=6
+[4] start, CTRL=0x00000005 mode=sample T=1
+[tok] 1 ' ' (32)
+[tok] 2 'A' (65)
+[tok] 3 'n' (110)
+[tok] 4 'd' (100)
+[tok] 5 ' ' (32)
+[tok] 6 's' (115)
+[tok] 7 'o' (111)
+[tok] 8 ' ' (32)
+[tok] 9 'e' (101)
+[tok] 10 'v' (118)
+[tok] 11 'e' (101)
+[tok] 12 'r' (114)
+[tok] 13 'y' (121)
+[tok] 14 ' ' (32)
+[tok] 15 't' (116)
+[tok] 16 'h' (104)
+[tok] 17 'e' (101)
+[tok] 18 ' ' (32)
+[tok] 19 's' (115)
+[tok] 20 'a' (97)
+[tok] 21 'y' (121)
+[tok] 22 ' ' (32)
+[tok] 23 's' (115)
+[tok] 24 'o' (111)
+[tok] 25 ' ' (32)
+[tok] 26 't' (116)
+[tok] 27 'h' (104)
+[tok] 28 'e' (101)
+[tok] 29 ' ' (32)
+[tok] 30 's' (115)
+[tok] 31 'e' (101)
+[tok] 32 'e' (101)
+[tok] 33 'm' (109)
+[tok] 34 'e' (101)
+[tok] 35 'r' (114)
+[tok] 36 'e' (101)
+[tok] 37 'd' (100)
+[tok] 38 ' ' (32)
+[tok] 39 'i' (105)
+[tok] 40 'n' (110)
+[tok] 41 ' ' (32)
+[tok] 42 't' (116)
+[tok] 43 'h' (104)
+[tok] 44 'e' (101)
+[tok] 45 ' ' (32)
+[tok] 46 's' (115)
+[tok] 47 'e' (101)
+[tok] 48 'e' (101)
+[5] done, cycles=13250569 (265.011 ms @50MHz)
+[perf] TTFT=22.389ms TPOT=5.162ms decode=193.7 tok/s e2e=181.1 tok/s (48 tok, 265.018ms)
+[out]  And so every the say so the seemered in the see
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 chars, Enter to run):
+> 

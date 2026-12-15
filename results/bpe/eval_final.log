@@ -1,0 +1,46 @@
+[dev] cuda:0 NVIDIA GeForce RTX 5070 Laptop GPU (torch 2.11.0+cu128, TF32=off)
+[byte v16] seq= 64  acc=43.86%  CE_cal=2.5105  bpb=3.6219  sigma=35171.5  n_win=1562
+[byte v16] seq=128  acc=42.78%  CE_cal=2.5431  bpb=3.6689  sigma=35044.4  n_win=781
+[BPE]      seq=128  acc=12.21%  CE_cal=4.6319  bpb=2.8680  avgB/tok=2.330  sigma=39270.9  n_win=335  target_bytes=99,912
+[BPE cross-sigma = byte sigma 35044.4] CE_cal=4.5207  bpb=2.7991
+[byte v16 seq128 under BPE sigma 39270.9] CE_cal=2.7664  bpb=3.9910
+[delta] own-sigma: byte 3.6689 -> BPE 2.8680  ��bpb=+0.8010  (+21.83%)  verdict=integration_worthwhile
+[save] results\bpe\eval_old_seq128.json
+[dev] cuda:0 NVIDIA GeForce RTX 5070 Laptop GPU (torch 2.11.0+cu128, TF32=off)
+[byte v16] seq=128  acc=42.78%  CE_cal=2.5431  bpb=3.6689  sigma=35044.4  n_win=781
+[BPE]      seq= 64  acc=12.20%  CE_cal=4.6385  bpb=2.8721  avgB/tok=2.330  sigma=39284.6  n_win=670  target_bytes=99,912
+[delta] own-sigma: byte 3.6689 -> BPE 2.8721  ��bpb=+0.7969  (+21.72%)  verdict=integration_worthwhile
+[save] results\bpe\eval_old_seq64.json
+[dev] cuda:0 NVIDIA GeForce RTX 5070 Laptop GPU (torch 2.11.0+cu128, TF32=off)
+[byte v16] seq=128  acc=42.78%  CE_cal=2.5431  bpb=3.6689  sigma=35044.4  n_win=781
+[BPE]      seq= 56  acc=12.17%  CE_cal=4.6374  bpb=2.8714  avgB/tok=2.330  sigma=39192.9  n_win=766  target_bytes=99,949
+[delta] own-sigma: byte 3.6689 -> BPE 2.8714  ��bpb=+0.7976  (+21.74%)  verdict=integration_worthwhile
+[save] results\bpe\eval_old_seq56.json
+[dev] cuda:0 NVIDIA GeForce RTX 5070 Laptop GPU (torch 2.11.0+cu128, TF32=off)
+[byte v16] seq= 64  acc=43.86%  CE_cal=2.5105  bpb=3.6219  sigma=35171.5  n_win=1562
+[BPE]      seq= 28  acc=11.93%  CE_cal=4.6511  bpb=2.8799  avgB/tok=2.330  sigma=39012.7  n_win=1532  target_bytes=99,949
+[delta] own-sigma: byte 3.6219 -> BPE 2.8799  ��bpb=+0.7420  (+20.49%)  verdict=integration_worthwhile
+[save] results\bpe\eval_old_seq28.json
+[dev] cuda:0 NVIDIA GeForce RTX 5070 Laptop GPU (torch 2.11.0+cu128, TF32=off)
+[byte v16] seq= 64  acc=44.29%  CE_cal=2.4681  bpb=3.5608  sigma=34721.4  n_win=15627
+[byte v16] seq=128  acc=43.26%  CE_cal=2.5059  bpb=3.6152  sigma=34709.9  n_win=7813
+[BPE]      seq=128  acc=14.41%  CE_cal=4.5170  bpb=2.7946  avgB/tok=2.332  sigma=39174.1  n_win=3350  target_bytes=999,896
+[BPE cross-sigma = byte sigma 34709.9] CE_cal=4.3859  bpb=2.7135
+[byte v16 seq128 under BPE sigma 39174.1] CE_cal=2.7449  bpb=3.9600
+[delta] own-sigma: byte 3.6152 -> BPE 2.7946  ��bpb=+0.8206  (+22.70%)  verdict=integration_worthwhile
+[save] results\bpe\eval_new_seq128.json
+[dev] cuda:0 NVIDIA GeForce RTX 5070 Laptop GPU (torch 2.11.0+cu128, TF32=off)
+[byte v16] seq=128  acc=43.26%  CE_cal=2.5059  bpb=3.6152  sigma=34709.9  n_win=7813
+[BPE]      seq= 64  acc=14.31%  CE_cal=4.5186  bpb=2.7956  avgB/tok=2.332  sigma=38961.2  n_win=6701  target_bytes=1,000,055
+[delta] own-sigma: byte 3.6152 -> BPE 2.7956  ��bpb=+0.8196  (+22.67%)  verdict=integration_worthwhile
+[save] results\bpe\eval_new_seq64.json
+[dev] cuda:0 NVIDIA GeForce RTX 5070 Laptop GPU (torch 2.11.0+cu128, TF32=off)
+[byte v16] seq=128  acc=43.26%  CE_cal=2.5059  bpb=3.6152  sigma=34709.9  n_win=7813
+[BPE]      seq= 56  acc=14.29%  CE_cal=4.5188  bpb=2.7957  avgB/tok=2.332  sigma=38869.6  n_win=7658  target_bytes=1,000,015
+[delta] own-sigma: byte 3.6152 -> BPE 2.7957  ��bpb=+0.8195  (+22.67%)  verdict=integration_worthwhile
+[save] results\bpe\eval_new_seq56.json
+[dev] cuda:0 NVIDIA GeForce RTX 5070 Laptop GPU (torch 2.11.0+cu128, TF32=off)
+[byte v16] seq= 64  acc=44.29%  CE_cal=2.4681  bpb=3.5608  sigma=34721.4  n_win=15627
+[BPE]      seq= 28  acc=13.99%  CE_cal=4.5323  bpb=2.8041  avgB/tok=2.332  sigma=38610.1  n_win=15317  target_bytes=1,000,085
+[delta] own-sigma: byte 3.5608 -> BPE 2.8041  ��bpb=+0.7567  (+21.25%)  verdict=integration_worthwhile
+[save] results\bpe\eval_new_seq28.json

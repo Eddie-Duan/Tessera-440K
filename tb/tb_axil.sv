@@ -18,7 +18,7 @@
 //    5. CTRL.start → STATUS.busy 拉高 → STATUS.done 拉高（轮询）
 //    6. CYCLES 低/高字段 == sched.perf_cycle
 //    7. TOKEN 弹出：先空（bit8=1），跑完读出一个 token == tb_model 对拍过的首 token
-//       （prompt "First:\n\n" / NP=8 → token 0x54 'T'），再读一次回到空（bit8=1）
+//       （prompt "First:\n\n" / NP=8 → token 0x20 空格，v19 S3_30k 权重下不变），再读一次回到空（bit8=1）
 //    8. CTRL.soft_reset 清 done / NP 回默认值 / prompt 指针回 0
 //    9. 背靠背 posted 写（上板 bug 复现）：AWVALID/WVALID 不撤、不等 B 地连写
 //       NP=6 + 清指针 + "ROMEO:" 六个字节（与 sw/tess_main.c 的 Xil_Out32 时序一致），
@@ -503,8 +503,8 @@ module tb_axil;
         (dut.u_core.u_lcd.char_mem[106] == 8'h4F) && (dut.u_core.u_lcd.char_mem[107] == 8'h3A));
 
     // ---- 10b. E2E：真·背靠背写进去的 prompt 必须被模型完整吃到 -----------------
-    // 'ROMEO:' / NP=6 的金标准首 token = 10 ('\n')（Python 参考模型 + tb_model
-    // 同一份权重）。若 PL 只看到最后一个字节 ':'，首 token 就不是 10 -> 这里 FAIL。
+    // 'ROMEO:' / NP=6 的金标准首 token = 32 (空格)（Python 参考模型 + tb_model
+    // 同一份权重；v16/v19 权重下均为 32）。若 PL 只看到最后一个字节 ':'，首 token 就不是 32 -> 这里 FAIL。
     axw(32'h000, 32'h0000_0001);             // CTRL.start
     guard = 0;
     do begin

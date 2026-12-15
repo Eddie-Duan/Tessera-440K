@@ -22,12 +22,18 @@ Zynq-7020 上的一个 44 万参数 Transformer 推理加速器：**用真实硬
 | 最新修复 | **`f_sat8` 负向饱和在综合后失效**（上一版板上"稀疏维符号翻转"的真凶：仿真 −127 饱和 → 板上回绕成 +68/+118/…）；`f_sat8` 改位级饱和，commit `fd6d87c` |
 | **采样（v18）** | ✅ `prj/tessera_ps/tessera_ps_v18.bit`：贪心 48/48 = v16 金标；`CTRL[2]=1` 时 T=1/T=2 采样可读（`"e the se…"` / `"e the re…"`）、固定种子同 prompt 逐字节可复现、与 xsim `tb_sample` 逐位一致；温度标定 shift=11/12（原 13/14 必乱码，模型 logit std≈35k） |
 | **教师 v2 / 学生 v2（12/15）** | 教师 27.5M 参数 / 8 层 → 57.9%；学生 fresh 同配方 30k 步 24-batch **43.88% / 42.55%**（旧 44.06 / 42.74），loss 更低（2.51→2.43）→ **未超基线，生产保留 v16 的 44.06% 权重**；详见 `docs/65_distill.md` §2.1 / §3.5 |
+| **新评测尺 eval_v2（12/15 晚）** | 全量 4 格（old100k / new1m × seq64 / seq128，hard=True，bootstrap 95% CI）+ 配对差 CI：v16 = **43.859 / 42.784 / 44.289 / 43.264**（bpb_cal 3.6219 / 3.6689 / 3.5608 / 3.6152）；旧 44.06 与 old64 43.859 差 −0.20 pt（不显著）→ 旧数字没虚高。`tools/tessera/eval_v2.py`、`results/eval_v2/leaderboard.md` |
+| **改进轮 v17 候选（12/15 晚）** | 8k 筛选 S0–S3 + 语料 v2（67.6 MB）：S3（seq128×b32+v2）最好；但 30k 满跑 `best_S3_30k` **四格全部低于 v16**（−0.39~−1.85 pt，CI 不含 0）→ **v17=否、v16 继续生产**；根因 teacher.npz 真 seq128 仅 47.8%。完整账 `docs/90_experiment_report.md` §9、`results/exp/train_log.md`、`results/eval_v2/leaderboard.md` |
+| **部署事故与回退** | 18:34 误把 `best_S3_30k` 写入生产 `trained*.npz`/`mem/`；18:41 复评结果出来后立即回退 v16（权重/`mem/`/`params.svh`/meta/golden 全部复原，`mem/` 与 `results/mem_v16_backup` 逐文件 sha 0 差异；**未建 v19 bit、未烧板**）；陷阱：`git checkout -- mem/` 会翻出 12-11 的 v7 旧 mem，只能用 `results/mem_v16_backup/` |
+| **BPE 词表实验（12/15 晚）** | V=512 BPE，同参数 student：bpb 2.79–2.88 vs 字节 3.56–3.67（Δbpb +0.74~+0.82，8/8 对照）；但需改 9-bit 传输外壳（PROMPT/FIFO/TOKEN/LCD）+ 固件编解码（估 1–1.5 人日）→ **值得集成、本轮未集成**；`tools/tessera/bpe/`、`results/bpe/report.md` |
+| **固件演示（12/15 晚）** | 删逐字节回显、日志纯 ASCII、`[tick]` 限开机 30 s、`[out]` 文本行、默认 prompt 32 B 散文、默认采样 T=1；修丢尾 token 竞态（48→47）→ 连续 4 次 48 token 逐位一致；新 ELF 已在板（`results/fw/report.md`） |
 
 **复现**：
 1. 仿真：`pwsh -File scripts/sim.ps1` → ALL PASS
 2. 出 bit：`vivado -mode batch -source scripts/bd.tcl` → `prj/tessera_ps/tessera_ps.runs/impl_1/system_wrapper.bit`（已存档 `prj/tessera_ps/tessera_ps_v16.bit`）
 3. 上板：JTAG 下 `tessera_ps_v16.bit` → `results/_v16_tokens.tcl`（`zzzzzzzz` / `First:\n\n` 边跑边抽 FIFO）/ `results/_v16_tokens_romeo.tcl`（`ROMEO:`）→ 对 `results/vectors/golden_board_prompts.json`；采样版 `tessera_ps_v18.bit` → `results/_v18_board_all.tcl`（贪心 + T=1/T=2 + 确定性，真值见 `results/hw_v18_all.log`）
-4. 调试全程：`results/_board_vs_sim.md`；问题总表与根因：`docs/90_experiment_report.md`
+4. 调试全程：`results/_board_vs_sim.md`；问题总表与根因：`docs/90_experiment_report.md`（改进轮/回退见 §9）
+5. 改进轮产物：`results/eval_v2/leaderboard.md`（评测榜）、`results/exp/train_log.md`（训练筛选+回退配方）、`results/bpe/report.md`、`results/fw/report.md`、`results/corpus_v2/summary.md`
 
 ---
 

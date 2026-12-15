@@ -1,0 +1,110 @@
+{
+ "eval": "old",
+ "eval_file": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\data\\eval_old_100k.bin",
+ "eval_bytes": 100000,
+ "seq": 128,
+ "protocol": "eval-v2: full non-overlapping windows, own-sigma from first 32 windows, z=lg-mean, CE(z/sigma,y), EOS counted",
+ "bpe_tokenizer": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\bpe\\tokenizer.json",
+ "bpe_tokens": 42919,
+ "byte_baseline": {
+  "seq128": {
+   "seq": 128,
+   "n_windows": 781,
+   "n_tokens": 99968,
+   "target_bytes": 99968,
+   "avg_bytes_per_token": 1.0,
+   "sigma_own": 35044.3828,
+   "sigma_raw": 35044.3828,
+   "acc": 0.42784,
+   "acc_ci": [
+    0.4246,
+    0.4311
+   ],
+   "acc_pct": 42.784,
+   "acc_ci_pct": [
+    42.46,
+    43.11
+   ],
+   "seconds": 2.57,
+   "own": {
+    "ce_cal": 2.54312,
+    "ce_cal_ci": [
+     2.5355,
+     2.5509
+    ],
+    "bpb_cal": 3.66894,
+    "bpb_cal_ci": [
+     3.658,
+     3.6802
+    ],
+    "sigma": 35044.3828
+   }
+  }
+ },
+ "ref_seq": 128,
+ "bpe": {
+  "seq": 128,
+  "n_windows": 335,
+  "n_tokens": 42880,
+  "target_bytes": 99912,
+  "avg_bytes_per_token": 2.330037,
+  "sigma_own": 39062.4375,
+  "sigma_raw": 39062.4375,
+  "acc": 0.11635,
+  "acc_ci": [
+   0.1132,
+   0.1194
+  ],
+  "acc_pct": 11.635,
+  "acc_ci_pct": [
+   11.32,
+   11.94
+  ],
+  "seconds": 0.38,
+  "own": {
+   "ce_cal": 4.66609,
+   "ce_cal_ci": [
+    4.6549,
+    4.6764
+   ],
+   "bpb_cal": 2.88911,
+   "bpb_cal_ci": [
+    2.8708,
+    2.9067
+   ],
+   "sigma": 39062.4375
+  },
+  "x_byte_sigma": {
+   "ce_cal": 4.56241,
+   "ce_cal_ci": [
+    4.5501,
+    4.5738
+   ],
+   "bpb_cal": 2.82492,
+   "bpb_cal_ci": [
+    2.8069,
+    2.8424
+   ],
+   "sigma": 35044.3828
+  }
+ },
+ "byte_under_bpe_sigma": {
+  "ref_seq": 128,
+  "sigma": 39062.4375,
+  "ce_cal": 2.75541,
+  "bpb_cal": 3.97522
+ },
+ "delta_own": {
+  "bpe_seq": 128,
+  "byte_ref_seq": 128,
+  "bpb_bpe_minus_byte": -0.77983,
+  "bpb_byte_over_bpe": 0.77983,
+  "relative_improvement_pct": 21.255,
+  "threshold_delta_bpb": 0.05,
+  "verdict_vs_threshold": "integration_worthwhile",
+  "note": "cross-tokenizer comparison uses each model's own sigma under the same protocol; x_byte_sigma is a robustness check only"
+ },
+ "delta_byte_sigma": {
+  "bpb_diff": -0.84402
+ }
+}

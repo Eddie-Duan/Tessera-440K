@@ -332,7 +332,7 @@ int8 的 q/k 均值约 65~75，16 维点积典型幅值 2.1×10⁴。`sat8((Q·K
 | 1 | 板上 decode 输出与仿真不同（`f_sat8` 负向饱和失效，WO 输出回绕） | **已解决**（v16）：`f_sat8` 改位级饱和；golden 48/48 | 加回归：tb 增加负端饱和用例 + 上板抓取 res_yb 对照（已含） |
 | 2 | BOOT.BIN 含旧 bit | 未处理 | 需用户授权写 SD |
 | 3 | `hard=True` QAT 反传 NaN | 已知缺陷 | 放弃该路径，或重写 STE |
-| 4 | 模型准确率 44.06%（目标 45%） | 差 0.94 点；教师 v2 → 43.88%（−0.18）；**量化/容量诊断（12/15）：int8 权重 +1.3 点、float 无增益 → 瓶颈是 44 万参数 student 容量**（`65_distill.md` §3.6） | **ROM 不增块内的容量加宽**（FFN 320→400，+15.6% 参数，仍在 64 块内）/ 更长训练 / 蒸馏超参；d=160/L=2 等更大 student 会超 32,768 字档位 → 128 块装不下；不再堆教师或单堆精度 |
+| 4 | 模型准确率 44.06%（目标 45%；新全量口径 v16 = old64 43.86 / new64 44.29，见 §9.1） | 差 0.94 点；教师 v2 → 43.88%（−0.18）；**量化/容量诊断（12/15）：int8 权重 +1.3 点、float 无增益 → 瓶颈是 44 万参数 student 容量**（`65_distill.md` §3.6） | **ROM 不增块内的容量加宽**（FFN 320→400，+15.6% 参数，仍在 64 块内）/ 更长训练 / 蒸馏超参；d=160/L=2 等更大 student 会超 32,768 字档位 → 128 块装不下；不再堆教师或单堆精度；seq128/语料 v2 配方 30k 满跑低 0.4–1.9 点，已否（§9.2） |
 | 5 | LCD 全屏刷新 | PS 侧已放弃 | PL 侧渲染已可用 |
 | 6 | 权重精度提升 | **已诊断**（`65` §3.6）：int8 权重重训 +1.3 点，但 OOC 实测权重 ROM 64→128 块、总 BRAM ≈149.5/140 **装不下**（不是 85→170；其余逻辑 21.5 块固定）；per-group 需改 RTL 乘法器 | 若要做先解决 int8 存储（72 位字宽 9 字节/字理论 ~86 块，探针未跑通）或腾 ~10 块 BRAM，或只做 per-group（+2 BRAM）；本轮未改 RTL |
 | 7 | 采样模式（CTRL[2]/CTRL[3]）上板 | **已解决**（v18）：`shift` 13/14→11/12 标定；贪心逐位不变、采样可读且与 xsim 逐位一致、固定种子可复现 | 温度映射可按需再标定（`results/overnight_log.md` §2） |
@@ -392,5 +392,107 @@ int8 的 q/k 均值约 65~75，16 维点积典型幅值 2.1×10⁴。`sat8((Q·K
 5. **假设要靠数据证伪，不靠直觉推进**（读错寄存器的假警报、被证伪的 BRAM 写模式假设）
 
 > 最终状态：训练 → 量化 → 逐位对拍 → 综合 → 上板 → 串口/LCD 输出，全链路打通；
-> decode 的"token 连发"是最后一个未解问题，已有明确的判别实验。
+> decode 的"token 连发"随 v16 的 `f_sat8` 修复已消除（T=1 两次逐 token 相同、无重复循环）。
+> 12/15 晚改进轮见 §9（评测尺 / 训练筛选 / 30k 负结果 / 误替换回退 / BPE）：**生产权重仍为 v16，v17=否**。
 
+---
+
+## 9. 改进轮（12/15 14:50–18:45）：评测尺、训练筛选、30k 负结果与一次回退
+
+目标：把"44.06% 离 45% 差一点"变成可靠数字，并验证几条能提准确率/效率的路线：
+新评测尺、语料扩容（67.6 MB）、seq128 蒸馏、BPE 词表、固件演示整理。**最终结论：v17 不部署，
+v16 继续生产；BPE 值得集成但须改 9-bit 传输外壳，本轮未动 RTL。**
+
+### 9.1 先把"尺子"换对：eval_v2（`tools/tessera/eval_v2.py`）
+
+- 旧 44.06% 只在 24-batch 重叠窗（49,152 token、seq64）上；新尺：**部署口径 hard=True**，
+  全量 `eval_old_100k.bin`（旧语料留出尾 100k）与 `eval_new_1m.bin`（5 本未见新书，1M）各 ×
+  seq64/seq128，报 **acc / CE(nats) / bpb + bootstrap（按窗口重采样 1000 次）95% CI**，支持
+  两 ckpt 的**配对差 CI**。榜单 `results/eval_v2/leaderboard.md`（主榜 40 项 / 配对 36 项）。
+- v16 生产基线（acc% [95% CI]）：old64 **43.859** [43.552,44.196]、old128 **42.784**
+  [42.469,43.130]、new64 **44.289** [44.184,44.400]、new128 **43.264** [43.158,43.370]；
+  bpb_cal 分别为 3.6219 / 3.6689 / 3.5608 / 3.6152。
+- 旧口径 44.06 vs 新全量 old64 43.859 = −0.20 pt（≈0.9σ，CI 重叠，**不显著**）→ 旧数字没虚高；
+  44.06(seq64) 与 43.264(seq128) 不可比（seq 不同）。新书集略易（old64→new64 +0.43）。
+
+### 9.2 训练筛选 S0–S3 与 30k 满跑：**v17 = 否**
+
+统一 recipe（teacher.npz v1、T=1.0、α=0.5、lr 3e-4、warmup 500、recal 250、seed 20261210、
+4096 token/步，8k 步筛选）：
+
+| run | 配置 | 时间 | old64 | old128 | new64 | new128 |
+|---|---|---|---|---|---|---|
+| S0 | seq64×b64, corpus_en | 426.9 s | 42.473 | 41.345 | 42.430 | 41.330 |
+| S1 | seq128×b32, corpus_en | 542.1 s | 42.067 | 42.245 | 41.937 | 42.214 |
+| S2 | seq64×b64, corpus_v2_train | 551.2 s | 42.413 | 41.009 | 42.520 | 41.282 |
+| **S3** | seq128×b32, corpus_v2_train | 474.8 s | **42.496** | **42.749** | 42.427 | **42.717** |
+| best_S3_30k | S3 配方 30k 步（1729 s，best-val @27500） | — | 42.314 | 42.395 | 42.439 | 42.701 |
+| **v16（生产）** | seq64×b64, corpus_en, 30k | — | **43.859** | **42.784** | **44.289** | **43.264** |
+
+- 8k 内：语料 v2 显著好（S1→S3 +0.43~+0.50）、seq128 在 old128/new128 好（S2→S3 +1.740/+1.435），
+  S3 最优 → 跑 30k。
+- **30k 满跑全面低于 v16**（Δacc = best−v16，95% CI 均不含 0）：
+  old64 **−1.545** [−1.760,−1.339]、old128 **−0.389** [−0.622,−0.144]、
+  new64 **−1.851** [−1.921,−1.783]、new128 **−0.562** [−0.635,−0.488]；CE_uni +0.042~+0.091。
+- **30k 相比 S3@8k 无提升**（new +0.012/−0.016、old −0.18/−0.35）：配方已在 8k 到平台，
+  问题在配置本身（seq128+corpus_v2 整体不如 v16 的 seq64+corpus_en），不是步数。
+  根因：`teacher.npz` 真实 seq128 仅 **47.80%**（`teacher.meta` 的 seq128 读数实为 seq64；
+  `train_distill.py:295` `min(seq,128)`），seq128 蒸馏被教师压住；再跑 S0-30k 大概率复现 v16。
+- 结论：**不替换生产，v17=否**；S0-30k 对照未启动。日志 `results/exp/*.log`、表 `results/exp/train_log.md`。
+
+### 9.3 生产权重误替换与回退（12/15 18:34–18:42）
+
+- 18:34:00 S3_30k 落盘（sha `785e8cbc…`）；部署侧（我）见训练日志尾 JSON 即执行了"上线"：
+  权重写入 `trained.npz`/`trained_distill.npz`、`run_all` + `make_hexmem` 重生 `mem/`、
+  `tb_sample` golden 更新、全 9 个 tb **ALL PASS**（tb_axil 83/83）。**未建 v19 bit、未烧板**
+  （板上一直是 v18 bit + v16 权重）。
+- **18:41 复核评测结果出来：全面变差**（§9.2）→ **立即回退**，18:41:24–18:42:17 按下面配方复原，
+  18:45 重跑 `sim.ps1` → 9 tb ALL PASS。教训：**训练"完成"≠"可部署"，权重上线前必须过
+  评测闸门（acc/bpb+CI），不能只看内部 val；日志尾的 meta 不是部署许可。**
+- **回退配方（实测；已写入 `results/exp/train_log.md` §5 与 leaderboard C.5）**：
+  1. `Copy-Item tools\tessera\trained_v16.npz tools\tessera\trained.npz -Force`（`trained_distill.npz` 同样）→ sha16 `C4A36F807AEB169D`；
+  2. `Copy-Item results\mem_v16_backup\mem\* mem\ -Recurse -Force` → `mem/emb.mem` `E331F5B452E6D7B8`、`mem/w.mem` `B1AF8D241107E1C4`；
+  3. `Copy-Item results\mem_v16_backup\params.svh rtl\params.svh -Force` → `1F1AC44578AC544D`；
+  4. `git checkout -- tools/tessera/distill_meta.json` → `6BCA6DC6BBAA579B`；
+  5. `gen_board_prompts.py` 重生 golden → `d57eb619d36164f9`（与 HEAD v16 golden 逐 token 相同）；`run_all.py`、`make_hexmem.py`。
+- **陷阱**：`git checkout -- mem/` 或 `git checkout -- rtl/params.svh` 会把 **12-11 的 v7 旧版**翻上来
+  （HEAD 的 `mem/emb.mem` 是 197,079 B 旧格式，v16 是 262,615 B）→ 板上必错；`mem/` 与
+  `params.svh` 只能用 `results/mem_v16_backup/`。回退后 `mem/` 与备份逐文件 sha **0 差异**。
+
+### 9.4 BPE 词表实验（V=512；`tools/tessera/bpe/`、`results/bpe/report.md`）
+
+- 自写 BPE（257 字节+EOS 基座 + 255 merge，`tokenizer.json`），同参数 student（best-val @10500，
+  30k 中 OOM 于 20k）与 teacher；与字节 v16 同协议（hard=True，全量窗口）。
+  **bpb_cal 2.79–2.88 vs 字节 3.56–3.67 → Δbpb +0.74~+0.82（−20.5%~−22.7%），8/8 对照过阈值**；
+  跨 σ、跨语料（新书集增益更大 +0.82）稳健；greedy 生成从 `the see the see…` 退化变成
+  "英文词 + 局部碎片"。
+- 归因限定：Δbpb 是「BPE 词表 + corpus_v2（67.6 MB，3.1× 数据）」的合并效应，teacher 同上下文
+  自然温度对照净效应仅 +0.07~+0.17 bpb（`report.md` §3.5/§4）；纯 tokenization 归因需
+  byte-on-corpus_v2 对照（未做）。
+- **"不改 RTL"不成立**：计算通路（V=512、9-bit token、emb 9-bit 索引）零改动、权重形状不变；
+  但**传输外壳仍是 8-bit**：PROMPT/FIFO/TOKEN 读回/预填路径（`tess_axil.sv`、`sched.sv`）与 PL 侧
+  LCD 文本输出（`tess_top.sv`）要改，固件要加 BPE 编/解码（prompt 里 7 个词表外 ASCII 需转义）。
+  集成清单 `report.md` §5，估 ~1–1.5 人日 + 上板回归。**本轮未集成**（需用户拍板：改外壳换 bpb）。
+
+### 9.5 固件与串口演示整理（`results/fw/report.md`）
+
+- 删逐字节 `got byte` 回显；`[perf]`/`[eos]`/`[tok]`/`[tick]` 改纯 ASCII；`[tick]` 仅开机 30 s 内
+  每 10 s 一行；新增 `[out]` 文本行；默认 prompt 改 32 B 散文句（`It was the best of times, it was`）；
+  默认模式改采样 T=1（贪心在 v16 权重下会塌缩）。
+- **顺手修了丢尾 token 的固件竞态**：原实现偶发 48 token 只收到 47（末 token 留在 FIFO 被下一轮
+  预排空丢掉）→ 改为"看到 `STATUS.done` 后再排空一次 FIFO"，同 prompt 连续 4 次 48 token 逐位一致。
+- 实测（COM11，115200-8N1）：`It was the best of times, it was` → `[out]  and the state of the sear the light and the see`（48 token）。
+- 采样温度标定 `results/exp/temp_calib.py`：v16 下 `shift` 11/12 的 logit std / top1 / 熵已记录
+  （§5 row 7 的 11/12 标定）；18:35 的 best 版标定随回退作废。
+
+### 9.6 当前状态与遗留
+
+- **生产**：v16 权重（`c4a36f80`）+ v18 bit（`prj/tessera_ps/tessera_ps_v18.bit`）+ 新 ELF（板在线，
+  COM11）；`mem/emb.mem` `e331f5b4`、`rtl/params.svh` `1f1ac445`、golden `d57eb619`；`sim.ps1` 9 tb
+  ALL PASS；`run_all` / `python_selftest` 通过。
+- **未做 / 待决策**：① BPE 集成（改 9-bit 外壳）——需授权，估 1–1.5 人日；② 更强 seq128 teacher
+  再冲 v17（当前 teacher seq128 仅 47.8% 是瓶颈，需 GPU 时间）；③ 容量加宽（FFN 320→400）与
+  int8 权重存储未动（`65_distill.md` §3.6）。
+- 18:34–18:41 best 时代的仿真/板测产物（`_run_all_v19.out` 等）已在 v16 上重跑（18:45，ALL PASS）；
+  leaderboard 的 v16 行是替换前 18:34:17–18:34:37 真实 v16 计算，无需重评（`results.json` 记
+  `ckpt_sha16=c4a36f80…`）。

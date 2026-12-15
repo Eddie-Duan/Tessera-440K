@@ -1,0 +1,88 @@
+{
+ "eval": "old",
+ "eval_file": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\data\\eval_old_100k.bin",
+ "eval_bytes": 100000,
+ "seq": 56,
+ "protocol": "eval-v2: full non-overlapping windows, own-sigma from first 32 windows, z=lg-mean, CE(z/sigma,y), EOS counted",
+ "bpe_tokenizer": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\bpe\\tokenizer.json",
+ "bpe_tokens": 42919,
+ "byte_baseline": {
+  "seq128": {
+   "seq": 128,
+   "n_windows": 781,
+   "n_tokens": 99968,
+   "target_bytes": 99968,
+   "avg_bytes_per_token": 1.0,
+   "sigma_own": 35044.3828,
+   "sigma_raw": 35044.3828,
+   "acc": 0.42784,
+   "acc_ci": [
+    0.4246,
+    0.4311
+   ],
+   "acc_pct": 42.784,
+   "acc_ci_pct": [
+    42.46,
+    43.11
+   ],
+   "seconds": 2.43,
+   "own": {
+    "ce_cal": 2.54312,
+    "ce_cal_ci": [
+     2.5355,
+     2.5509
+    ],
+    "bpb_cal": 3.66894,
+    "bpb_cal_ci": [
+     3.658,
+     3.6802
+    ],
+    "sigma": 35044.3828
+   }
+  }
+ },
+ "ref_seq": 128,
+ "bpe": {
+  "seq": 56,
+  "n_windows": 766,
+  "n_tokens": 42896,
+  "target_bytes": 99949,
+  "avg_bytes_per_token": 2.330031,
+  "sigma_own": 39192.8555,
+  "sigma_raw": 39192.8555,
+  "acc": 0.12174,
+  "acc_ci": [
+   0.1186,
+   0.1248
+  ],
+  "acc_pct": 12.174,
+  "acc_ci_pct": [
+   11.86,
+   12.48
+  ],
+  "seconds": 0.91,
+  "own": {
+   "ce_cal": 4.6374,
+   "ce_cal_ci": [
+    4.6275,
+    4.6473
+   ],
+   "bpb_cal": 2.87136,
+   "bpb_cal_ci": [
+    2.8559,
+    2.887
+   ],
+   "sigma": 39192.8555
+  }
+ },
+ "delta_own": {
+  "bpe_seq": 56,
+  "byte_ref_seq": 128,
+  "bpb_bpe_minus_byte": -0.79758,
+  "bpb_byte_over_bpe": 0.79758,
+  "relative_improvement_pct": 21.739,
+  "threshold_delta_bpb": 0.05,
+  "verdict_vs_threshold": "integration_worthwhile",
+  "note": "cross-tokenizer comparison uses each model's own sigma under the same protocol; x_byte_sigma is a robustness check only"
+ }
+}
