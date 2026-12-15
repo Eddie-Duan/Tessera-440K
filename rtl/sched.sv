@@ -987,11 +987,16 @@ module sched (
         // 复用 softmax 的 exp LUT：e = EXP_LUT[clamp((mb-logit)>>(T2?1:0),0,31)]
         // （EXP_LUT[d]=round(128*exp(-d/4))，T=2 等价于 exp(-d/8) 的粗粒度温度）。
         // 先求 Z=Σe，再取 r=(lfsr[23:12]*Z)>>12 ∈ [0,Z)，扫 logit 累计到 >r 的 token。
+        // 温度标定（v18）：exp(-d/4) 且 d=(mb-logit)>>shift → 有效 scale=4*2^shift。
+        // 模型 logit std≈35000（训练固定温度口径 lscale≈34250），直接 shift=13
+        // （scale≈32768≈1×T）时分布极平（top1≈0.17，10% 质量落在未训练的 256..511
+        // token 上）→ 采样=乱码。实测 shift=11（≈0.23×T）可读且不循环，shift=12
+        // （≈0.47×T）更发散但仍可读；shift=13 起发散成乱码。故 T=1→shift 11，T=2→shift 12。
         S_Z0: begin c_araddr <= PB + {6'b0, sidx}; st <= S_Z1; end
         S_Z1: st <= S_Z2;
         S_Z2: begin
           automatic logic signed [31:0] dd32 = mb - $signed(ardata);
-          automatic logic signed [31:0] d2   = sample_t2 ? (dd32 >>> 14) : (dd32 >>> 13);
+          automatic logic signed [31:0] d2   = sample_t2 ? (dd32 >>> 12) : (dd32 >>> 11);
           automatic int dd = (d2 < 0) ? 0 : ((d2 > 31) ? 31 : int'(d2));
           automatic logic [7:0] ee = f_expv(dd);
           z_sum <= z_sum + {24'd0, ee};
@@ -1013,7 +1018,7 @@ module sched (
         S_S1: st <= S_S2;
         S_S2: begin
           automatic logic signed [31:0] dd32 = mb - $signed(ardata);
-          automatic logic signed [31:0] d2   = sample_t2 ? (dd32 >>> 14) : (dd32 >>> 13);
+          automatic logic signed [31:0] d2   = sample_t2 ? (dd32 >>> 12) : (dd32 >>> 11);
           automatic int dd = (d2 < 0) ? 0 : ((d2 > 31) ? 31 : int'(d2));
           automatic logic [7:0] ee = f_expv(dd);
           automatic logic [31:0] cc = cum + {24'd0, ee};
@@ -1052,5 +1057,4 @@ module sched (
     end
   end
 endmodule
-
 
