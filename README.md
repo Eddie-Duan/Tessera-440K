@@ -9,6 +9,26 @@ Zynq-7020 上的一个 44 万参数 Transformer 推理加速器：**用真实硬
 
 ---
 
+## 0. 当前状态（2026-12-15）
+
+| 项 | 状态 |
+|---|---|
+| **板上逐 token 对拍** | ✅ **通过**（v16，`prj/tessera_ps/tessera_ps_v16.bit`；tag **`board-v16-fixed`**） |
+| `zzzzzzzz` | 48 token = Python golden **48/48**（首 token **101**；`"e and the say the seemether the seemered the see"`） |
+| `ROMEO:` | 48 token = Python golden **48/48**（`" I she seemether the see the seemether the say t"`） |
+| `First:\n\n` | 48×32（golden 前 8 步 32×8） |
+| **仿真** | `pwsh -File scripts/sim.ps1` → **ALL PASS**（9 个 tb：tb_gemm_row 144/144、tb_norm 71/71、tb_axil 83/83、tb_model E2E 8 步 × 512 logits …） |
+| 时序/资源 | 实现后 WNS **+2.084 ns**（50 MHz 满足）；Slice LUT 24.28%（12,918） |
+| 最新修复 | **`f_sat8` 负向饱和在综合后失效**（上一版板上"稀疏维符号翻转"的真凶：仿真 −127 饱和 → 板上回绕成 +68/+118/…）；`f_sat8` 改位级饱和，commit `fd6d87c` |
+
+**复现**：
+1. 仿真：`pwsh -File scripts/sim.ps1` → ALL PASS
+2. 出 bit：`vivado -mode batch -source scripts/bd.tcl` → `prj/tessera_ps/tessera_ps.runs/impl_1/system_wrapper.bit`（已存档 `prj/tessera_ps/tessera_ps_v16.bit`）
+3. 上板：JTAG 下 `tessera_ps_v16.bit` → `results/_v16_tokens.tcl`（`zzzzzzzz` / `First:\n\n` 边跑边抽 FIFO）/ `results/_v16_tokens_romeo.tcl`（`ROMEO:`）→ 对 `results/vectors/golden_board_prompts.json`
+4. 调试全程：`results/_board_vs_sim.md`；问题总表与根因：`docs/90_experiment_report.md`
+
+---
+
 ## 1. 模型
 
 | 项 | 值 |
@@ -105,3 +125,4 @@ D:\Xilinx\Vivado\2020.2\bin\vivado.bat -mode batch -source scripts\build.tcl
    这是随机权重模型的产物，真实训练过的权重不会这样。
 4. **没有 PS**：不做 DMA/中断，输入靠 `mem/prompt.mem` 与 UART，输出靠 LCD 与 UART。
 5. **BRAM 占用**：权重 384 KB + 激活 144 KB + LUT 4 KB ≈ 87%，已接近 7020 上限；加 ILA 需减 TMAX。
+
