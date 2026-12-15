@@ -1,55 +1,69 @@
-# Tessera-440K 通宵日志（板 vs 仿真 调试）
+# Tessera-440K 夜间推进日志（2026-12-15 12:20–17:00）
 
-时间线：2026-12-14 22:00 → 2026-12-15 早晨。goal：板上 `zzzzzzzz` 首 token=101 且与 Python golden 一致。
+> 背景：v16 板-仿分叉修复完成（`f_sat8` 位级饱和，tag `board-v16-fixed`，板上 48 token 与 golden 逐位一致）后，
+> lead 授权全自主推进三件事：① 学生质量（教师 v2 + 大语料 + 蒸馏 → 能否超过基线 44.06%）；
+> ② 采样 RTL（CTRL[2]/CTRL[3]）上板验证；③ 落文档 / 提交 / 推 main。
+> 所有数字均为本机实测，日志在 `results/` 下同名文件。
 
-## 当前最佳结论（2026-12-15 00:05）
+## 1. 时间线（实测）
 
-**根因（板上行为）= `gemm_row` 的 `wrbyte <= f_sat8(f_rsh(acc*MUL, 7+SH))` 在负向溢出时没有饱和、直接截成 8 位；正向溢出正常饱和到 +127。**
+| 时间 | 事件 | 结果 / 产物 |
+|---|---|---|
+| 12:21–12:41 | 教师 v2 训练（`train_distill.py teacher`，d=512 / 8 层 / 16 头 / FFN 1536 / 27,533,312 参数，seq128 batch48） | 8000 步 / 1224 s；val seq64 loss 1.4503 acc **57.01%**，seq128 loss 1.4089 acc **57.89%**。→ `tools/tessera/teacher_v2.npz`（110 MB，已提交）；`teacher.meta.json` = v2，v1 备份 `teacher.meta.v1.json`；旧 `teacher.npz` 未动 |
+| 12:45–12:52 | 蒸馏超参 sweep（2000 步/alpha，seq128 batch48，teacher_v2） | α=0.3 → 24.81%；**α=0.5 → 40.36%（最优）**；α=0.7 → 24.62%（0.3/0.7 后期崩，0.5 稳）→ 取 α=0.5。日志 `results/distill_sweep_v2.log` |
+| 12:52–13:19 | run A：70k 步、seq128、batch48、α=0.5、teacher_v2 → `trained_v2.npz` | step ~13100 CUDA OOM 中断（RTX 5070 Laptop 8 GB；正常占用 ~1.27 GB，当时有其它进程）；**best（8-batch 口径 loss 2.3304 @ 8.5k）已保存** |
+| 13:20–13:59 | resume 60k（`--init trained_v2.npz` → `trained_v2b.npz`） | 轨迹 41.6–42.9%（8-batch）徘徊；res 23000 起掉到 35.8% / 34.8% / 36.3%（loss 2.55–2.59）→ **13:59:59 手动终止**（best 2.3359 @ res13500 保留） |
+| 13:49–14:50 | fresh 对照 run（旧配方 + 教师 v2：seq64、batch64、30k 步、α=0.5、warmup 500、recal 250）→ `trained_v2c.npz` | 早期与旧 v1 齐平（@3500 41.82% vs 旧 41.54%）；**最终结果见 §4** |
+| 13:32 | v17 bit（v16 权重 + 未标定采样 RTL） | 上板贪心 48/48 金标 ✓；**采样 T=1 乱码**（见 §2） |
+| 13:47:34–13:58:30 | v18 bit（v16 权重 + 标定后采样 RTL） | 0 error / 0 critical warning；post-impl WNS **1.721 ns**；$readmem check PASSED；bit md5 `20491335F795A5C748F43B6702545F09`，4,045,674 B → `prj/tessera_ps/tessera_ps_v18.bit` |
+| 13:59:21 | v18 上板对拍（`results/hw_v18_all.log`） | 见 §3 |
 
-证据（全部来自 v13/v15 的板上 tap + 仿真对照）：
-1. 板上 vs 仿真不同的输出维 **恰好** = 仿真里 WO（L0_WO, trow=192）在 prefill token0 发生**负向饱和**的维：
-   `19, 40, 55, 69, 74, 83, 91, 96, 108, 110, 127`（11 维）。
-   仿真 pre-sat 值：`−188, −138, −147, −138, −134, −139, −190, −140, −131, −134, −146`；
-   板上值 = `pre + 256` = `68, 118, 109, 118, 122, 117, 66, 116, 125, 122, 110` ✓ **11/11 逐字节吻合**。
-2. 仿真里 **正向饱和**的维（12, 21, 22, 23, 25, 30, 37, 47, 50, 75, 90, 98, 102, 126）在板上 = `127`（与饱和后的仿真一致）✓
-   ⇒ 正向饱和正常，只有负向钳位失效。
-3. 用"只在 WO 行表（trow==192）把 wrbyte 改成截 8 位"的仿真重跑：其 res_yb 与板上 **11 维逐字节一致**，
-   其它维与未改仿真一致 ✓（两次独立仿真交叉验证）。
-4. 代码核对：`f_sat8`（tess_pkg.svh:23-27）仿真语义正确；`f_rsh` 正确；`acc` 32 位；`f_addres` 有 sat8；
-   `gemm_row.sv:193` 有 f_sat8。最小模块综合（`sat8test`）里带/不带负钳位网表不同（186 vs 143 LUT）
-   ⇒ 综合器本身没有把最小样例的钳位吃掉，问题只在**大设计**里出现（机理待查，可能是综合/DSP 边界优化）。
+## 2. 采样温度标定（v17 乱码的根因与修复）
 
-## 已排除
+* **现象（v17）**：板上采样输出非语料乱码（168/181/234… 大量 ≥256 的 token），与仿真逐位一致 → 不是硬件 bug。
+* **根因**：模型 logit 去均值后 std ≈ **35000**（训练按固定 std 归一化），RTL 用 `d=(max-logit)>>shift` + `EXP_LUT=round(128*exp(-d/4))`，等效 scale=4·2^shift。原 `shift=13` → scale=32768 ≈ T=1 → top1 仅 0.17、熵 4.37、**10.5% 概率质量落在 256..511（未训练 token）** → 采样必乱码。
+* **修复**：`rtl/sched.sv` 的 `S_Z2` / `S_S2` 中 `d2` 右移从 `13/14` 改为 **`11`（T=1）/ `12`（T=2）**（等效 scale 8192/16384 ≈ 0.23×/0.47× 温度，产物温度更锐、可读不循环），注释写明标定依据；提交 `47533cf`。**贪心路径 `b3b` 未变，逐位不变**（仿真与板上均验证）。
+* **验证**：`tb_sample` PASS（T=1 前 8 = `101 32 116 104 101 32 115 101` "e the se"、T=2 = `101 32 116 104 101 32 114 101` "e the re"，7 项检查）；全量 `sim.ps1` **ALL PASS**。
+* **采样接口**：CTRL[2]=1 开采样、CTRL[3]=1 更散（T=2）；CTRL=1 贪心。TOKEN 0x10 bit8 空标志 + 低 8 位 token（≥256 的 token 只读得到低 8 位，开放环评测看可读文本即可）。固定种子（LFSR）+ 首 token 前 XOR prompt → 相同 prompt 重复调用逐字节相同（确定性）。
 
-- 采样时机（`ardata`/`wrdata` 都是寄存输出；等式 `res=sat8(X+rsh(res_yb,2))` 在仿真/板上均 56/64 吻合，不吻的 8 维正是"每轮第一个捕获字"的陈旧值）
-- `ksh`（=5 两边同）；`X_old`（=emb 行，逐字节对）；`AV` 输出 head0 dims0..15 一致；`res_yb` 数据本身经 `f_addres` 等式验证。
-- 8 位回绕 "acc 算错"：板上值 = 仿真 pre-sat 值低 8 位（不是独立错值）。
-- per-row 表行/MUL/SH 分布无异常；`sh` 端口未用；`mul.mem`/`sh.mem`/`w.mem` 在 repo/临时树/构建区三处一致。
+## 3. v18 上板实测（`results/hw_v18_all.log`）
 
-## 观察到的 tap 陷阱（后续注意）
+* **贪心（CTRL=1）**：`zzzzzzzz` / `First:\n\n` / `ROMEO:` 三组 48 token 与 v16 金标**逐位一致**（cycles 55417 / 55417 / 19881，与 v16 相同）。
+* **采样 T=1（CTRL=5）**：
+  * `zzzzzzzz` → `"e the searing the man that she me in the tto and "`（可读；重复运行逐字节相同）
+  * `ROMEO:` → `" And the storestice of the for the comming the s"`（可读）
+  * `First:\n\n` → `"Which the who the in the to the said in the been"`（可读）
+* **采样 T=2（CTRL=13）**：`zzzzzzzz` → `"e the recounter hat no the poose all the tall "`（更散，词形仍可辨）。
+* **与仿真逐位一致**：T=1 前 8 token = `101 32 116 104 101 32 115 101`、T=2 前 8 = `101 32 116 104 101 32 114 101`，与 `tb_sample` xsim 输出完全相同 → 采样 RTL 与仿真一致，板上差异只来自温度映射（已修复）。
 
-- 每个 tap 的**第一个捕获样本**是陈旧值（`ardata`/`wrdata` 首字不可靠）：v14 的 X_old 首字（dims 64..71）与 v15 的 res_yb 首字（dims 0..7）都因此不可信。
-- `ev_av` 组合 wire 在 xsim 里读 0（六项全 1 却 ev_av=0），条件寄存一拍后也未能复现 → 与 `av_wr` 有关的怪异现象未解；后续抓 AV 全 128 维需另找写法。
+## 4. 最终评测（24-batch fair：留出 100,000 B、24×32 token、seed 1234、**默认线程**，与历史 44.06% 同口径）
 
-## 下一步
+`results/eval_pair.py` → `results/eval_v2_final.log`（部署口径 hard=True，GPU）：
 
-1. 把 `f_sat8` 改成**位级实现**（不依赖有符号比较），或把 `gemm_row` 的饱和显式化；sim ALL PASS → 出 v16 → 上板看 res_yb 是否全部与仿真一致（饱和到 −127）。
-2. 若 v16 修好：验证 `zzzzzzzz` 首 token=101 与整体 golden、`ROMEO:` 与 golden；更新 `_board_vs_sim.md`/`docs/90_experiment_report.md` §5；tag `board-v16-fixed`。
-3. 若 v16 未修好：抓 `gemm_row` 的 `acc` 与 `f_rsh` 输出（pre-sat）确认是饱和逻辑还是乘加路径；查综合网表中该处 LUT 是否含负钳位。
+| 权重 | seq64 loss / acc | seq128 loss / acc |
+|---|---|---|
+| 旧学生 `trained_distill.npz` | 2.5061 / **44.06%** | 2.5456 / **42.74%** |
+| `trained_v2c.npz`（fresh、教师 v2、30k 步） | **2.4312** / 43.88% | **2.4654** / 42.55% |
+| `trained_v2.npz`（runA best @8.5k） | 2.4753 / 41.67% | 2.4698 / 41.83% |
+| `trained_v2b.npz`（resume best @13.5k） | 2.5223 / 41.51% | 2.5107 / 41.72% |
+| `trained_from_mem.npz`（历史基线） | 3.3310 / 40.55% | 3.3356 / 39.34% |
 
-## 附：v13/v15 数据文件索引
+## 5. 结论与建议
 
-- 板上 dump：`results/hw_tap5_v13.log`（R1 残差+copy64）、`results/hw_tap7_v15.log`（res_yb）
-- 对照脚本：`%TEMP%\eq3.py`、`eq6.py`、`sat3.py`
-- 仿真：`%TEMP%\dbg48`（v15 tap + zzzzzzzz/prompt、NGEN=48）
+1. **更强教师没有带来准确率提升（负结果，如实记录）**：教师 10.8M/55.54% → 27.5M/57.01%，学生 fresh 同配方 30k 步
+   从 44.06% → 43.88%（seq64，−0.18 点）、42.74% → 42.55%（seq128，−0.19 点）≈ 平手；
+   **但 loss 明显下降**（2.51→2.43、2.55→2.47）→ 学生"置信度/分布拟合"更好、argmax 命中率没变。
+   判断：瓶颈更像 **44 万参数 student 的容量**、而不是教师质量（教师已 57.9%，学生上限 ~44%）。
+2. **生产权重保留 v16 的 44.06% 权重**（`trained_distill.npz`，`mem/` 不动）；`trained_v2c.npz` 只作备选/记录
+   （loss 更低 → 可作后续采样/温度实验的基础）。
+3. **采样 v18 交付**：贪心 48/48 = v16 金标、T=1/T=2 可读且与 xsim `tb_sample` 逐位一致、固定种子同 prompt
+   逐字节可复现；温度标定 `shift=11/12`（原 13/14 必乱码）；`47533cf` 提交。
+4. runA（OOM 中断）与 resume（退化）两个 checkpoint 明显更差，不推荐；resume 不稳是本次另一个坑（见 §1）。
+5. 任务目标 45% 仍未达到（44.06%），如实汇报；v2 系列说明"堆教师"不是有效方向。
 
----
+## 6. 遗留 / 未做
 
-## 成功（2026-12-15 00:20）
-
-v16（位级 f_sat8）修复成功：
-- `res_yb` 32 槽与仿真逐位一致；ss=87742 ✓
-- `zzzzzzzz` 48/48 = Python golden，首 token 101 ✓
-- `ROMEO:` 48/48 = Python golden ✓
-- `First:\n\n` = 32×48 ✓
-提交：`fd6d87c`（fix）+ 报告/日志提交；tag `board-v16-fixed`。bit：`prj/tessera_ps/tessera_ps_v16.bit`。
+* run A 的 OOM 与 resume 不稳（res 23000 后验证崩）——v2 方案以 fresh v2c 为准；`trained_v2b.npz` 的 best 不推荐。
+* 新权重**不替换** `mem/` 生产权重（v16 保留 44.06%，见 §5）；`mem_v16_backup` 与 git 历史均可回滚。
+* 准确率 45% 目标未达：下一步方向建议加宽 student / 更长训练 / 蒸馏超参（教师不是瓶颈，见 §5）。
+* 历史遗留（见 `docs/90_experiment_report.md` §5）：BOOT.BIN 含旧 bit（需授权写 SD）、`hard=True` QAT 反传 NaN、权重精度 per-group 缩放等。

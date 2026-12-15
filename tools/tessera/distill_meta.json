@@ -1,6 +1,6 @@
 {
  "_note": "蒸馏实验汇总（全部为本机实测；日志见 results/distill_*.log）",
- "generated": "2026-12-10 22:45 +08:00",
+ "generated": "2026-12-10 22:45 +08:00（v2 实验 2026-12-15 追加）",
  "teacher": {
   "file": "tools/tessera/teacher.npz",
   "cfg": {"d": 384, "layers": 6, "heads": 12, "ffn": 1024, "vocab": 512},
@@ -92,6 +92,36 @@
   "工作树 tools/tessera/train.py、quantize.py 曾被恢复成旧版；本次训练统一用 dangling commit 8ed80a3 的 v3 工具（临时目录 + TESSERA_TOOLS），未改工作树",
   "旧语料是 CRLF 的：直接用 1,155,394 B 原始 tinyshakespeare 评测会掉约 11 点（41.24% → 29.68%），因为模型没见过 0x0D"
  ],
+ "v2_experiments_2026_12_15": {
+  "goal": "教师更大（27.5M）能否把学生从 44.06% 往上推；结论：不能（负结果，如实记录）",
+  "teacher_v2": {
+   "file": "tools/tessera/teacher_v2.npz",
+   "cfg": {"d": 512, "layers": 8, "heads": 16, "ffn": 1536, "vocab": 512},
+   "params": 27533312,
+   "params_vs_student": 70,
+   "train": {"seq": 128, "batch": 48, "lr": 0.0006, "steps": 8000, "seconds": 1224},
+   "val": {"seq64": {"loss": 1.4503, "acc": 0.5701}, "seq128": {"loss": 1.4089, "acc": 0.5789}},
+   "note": "旧 teacher.npz（v1, 10.8M, 55.54/55.86）未动；teacher.meta.json 记 v2，teacher.meta.v1.json 备份"
+  },
+  "student_v2": {
+   "trained_v2c": {"file": "tools/tessera/trained_v2c.npz", "desc": "fresh，旧 v1 配方 + 教师 v2，30k 步 / 2038 s",
+                   "eval_deploy_24batch": {"seq64": {"loss": 2.4312, "acc": 0.4388},
+                                            "seq128": {"loss": 2.4654, "acc": 0.4255}}},
+   "trained_v2": {"file": "tools/tessera/trained_v2.npz", "desc": "run A（70k, seq128, batch48, alpha=.5）best @8.5k，step ~13100 CUDA OOM 中断",
+                  "eval_deploy_24batch": {"seq64": {"loss": 2.4753, "acc": 0.4167},
+                                           "seq128": {"loss": 2.4698, "acc": 0.4183}}},
+   "trained_v2b": {"file": "tools/tessera/trained_v2b.npz", "desc": "run A resume 60k 的 best @res13.5k；res23000 后退化到 ~35%，已终止",
+                   "eval_deploy_24batch": {"seq64": {"loss": 2.5223, "acc": 0.4151},
+                                            "seq128": {"loss": 2.5107, "acc": 0.4172}}}
+  },
+  "baseline_distill_24batch": {"seq64": {"loss": 2.5061, "acc": 0.4406},
+                               "seq128": {"loss": 2.5456, "acc": 0.4274}},
+  "sweep": {"alpha_0.3": 0.2481, "alpha_0.5": 0.4036, "alpha_0.7": 0.2462,
+            "protocol": "2000 步/组、seq128 batch48、教师 v2；取 alpha=0.5"},
+  "verdict": "更强教师没有提升 argmax 准确率（44.06→43.88，−0.18 点，≈平手；seq128 42.74→42.55），但 loss 明显下降（2.51→2.43 / 2.55→2.47）：学生分布拟合/置信度更好而命中率不变 → 瓶颈更像 44 万参数 student 容量、不是教师质量。生产权重保留 44.06%（v16），trained_v2c 仅作备选/后续采样实验基础。",
+  "eval_log": "results/eval_v2_final.log",
+  "overnight_log": "results/overnight_log.md"
+ },
  "artifacts": {
   "train_script": "tools/tessera/train_distill.py",
   "docs": "docs/65_distill.md",
@@ -99,6 +129,10 @@
            "results/distill_kd_tune.log", "results/distill_student.log", "results/distill_qat.log",
            "results/distill_eval_corpus.log", "results/distill_eval_shakespeare.log"],
   "control_npz": "tools/tessera/trained_from_mem.npz",
-  "v3_27p89_npz": "tools/tessera/trained_v3.npz"
+  "v3_27p89_npz": "tools/tessera/trained_v3.npz",
+  "teacher_v2_npz": "tools/tessera/teacher_v2.npz",
+  "student_v2_npz": "tools/tessera/trained_v2c.npz",
+  "sampling_bit": "prj/tessera_ps/tessera_ps_v18.bit",
+  "overnight_log": "results/overnight_log.md"
  }
 }

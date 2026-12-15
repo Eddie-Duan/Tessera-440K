@@ -11,12 +11,14 @@
 | tb | 覆盖 | 结果 |
 |---|---|---|
 | `tb_gemm_simple` | int4 半字选择 + per-channel 重量化（MUL=127/SH=1） | `[PASS] 16/16`，168 拍 |
-| `tb_gemm_row` | 3 token × 16 行 × K=32 随机对拍；参考模型独立解包 int4、独立灌 MUL/SH 表 | `[PASS] 48/48`，912 拍 |
-| `tb_norm` | 3 token × 128 维 Pow2-RMSNorm（含 γ 与 bitlen） | `[PASS] 48/48`，336 拍 |
+| `tb_gemm_row` | 3 token × 16 行 × K=32 随机对拍；参考模型独立解包 int4、独立灌 MUL/SH 表 | `[PASS] 144/144`，912 拍 |
+| `tb_norm` | 3 token × 128 维 Pow2-RMSNorm（含 γ 与 bitlen） | `[PASS] 71/71`，336 拍 |
 | `tb_softmax` | 4 行 × 32 元素：max / exp LUT / 2^30/S 除法 / p | `[PASS] 16/16`，272 拍 |
 | `tb_kv` | KV cache 全量（TMAX=128 → 2048 字）+ 256 次随机字节使能 | `[PASS] 2048/2048` |
 | `tb_lcd_text` | 一帧时序 + 字模像素抽样 | `[PASS] 16/16` |
-| `tb_axil` | AXI4-Lite 从机：寄存器/指针/FIFO/软复位 + LCDTXT 全窗口（+0/+1984/+2999/+3072 回卷）+ 窗口外偏移仍应答 + 背靠背写不丢 B | `[PASS] 34/34` |
+| `tb_axil` | AXI4-Lite 从机：寄存器/指针/FIFO/软复位 + LCDTXT 全窗口（+0/+1984/+2999/+3072 回卷）+ 窗口外偏移仍应答 + 背靠背写不丢 B + DBG 槽位/第二窗口/内存窗口 + 逐位 token 对拍 | `[PASS] 83/83` |
+| `tb_model` | 整模型 8 步推理 vs Python 位精确参考（`compare_e2e.py` 对 `golden.json`） | `E2E PASS`（8 步 × 512 logits） |
+| `tb_sample` | 采样模式（`CTRL[2]`/`CTRL[3]`）：贪心 == golden、T=1/T=2 确定且与 Python 参考逐位一致 | `[PASS]`（7 项检查） |
 | `tb_uart` | 自发自收 6 字节 | `[PASS] 5/5` |
 
 ### 1.1 上板实测 bug：LCDTXT 窗口 + 写响应，导致 AXI 挂死

@@ -1,0 +1,124 @@
+
+=== alpha=0.3 ===
+[dev] cuda:0 NVIDIA GeForce RTX 5070 Laptop GPU (torch 2.11.0+cu128, TF32=off)
+[data] data\corpus_en.txt 21,501,242 B  EOS(0x02)=44,513 ���ĵ�  �� ASCII=0  alphabet=88
+[calib] phase=float SH_ADD extra=1
+[loss] ѧ�� logits �� token std=31254.5���̶��¶ȿھ���CE ��ʼ �� 6.24��
+[teacher] logits �� token std=4.769��T=1.0 alpha=0.3
+  step   100  loss 2.4566  lr 6.0e-05     9.9s (10.1 it/s)
+  step   200  loss 1.1135  lr 1.2e-04    18.8s (10.7 it/s)
+  [recal @ 250] SH_ADD extra=2
+  step   300  loss 1.0591  lr 1.7e-04    27.4s (10.9 it/s)
+  step   400  loss 0.9979  lr 2.2e-04    36.0s (11.1 it/s)
+  step   500  loss 0.9642  lr 2.6e-04    44.7s (11.2 it/s)
+  [recal @ 500] SH_ADD extra=3
+  [val @ 500] loss 4.8834 acc 2.11%  ��� 4.8834  <- best����ס��
+  step   600  loss 1.1293  lr 2.4e-04    54.3s (11.1 it/s)
+  step   700  loss 0.9699  lr 2.3e-04    63.1s (11.1 it/s)
+  [recal @ 750] SH_ADD extra=3
+  step   800  loss 0.9843  lr 2.1e-04    71.7s (11.2 it/s)
+  step   900  loss 0.9620  lr 1.9e-04    80.4s (11.2 it/s)
+  step  1000  loss 0.9485  lr 1.7e-04    89.4s (11.2 it/s)
+  [recal @ 1000] SH_ADD extra=3
+  [val @ 1000] loss 2.7827 acc 32.89%  ��� 2.7827  <- best����ס��
+  step  1100  loss 0.9660  lr 1.4e-04    98.3s (11.2 it/s)
+  step  1200  loss 0.9476  lr 1.2e-04   107.0s (11.2 it/s)
+  [recal @ 1250] SH_ADD extra=3
+  step  1300  loss 0.9571  lr 1.0e-04   115.6s (11.2 it/s)
+  step  1400  loss 0.9536  lr 8.6e-05   124.2s (11.3 it/s)
+  step  1500  loss 0.9479  lr 7.0e-05   133.6s (11.2 it/s)
+  [recal @ 1500] SH_ADD extra=3
+  [val @ 1500] loss 2.6933 acc 35.89%  ��� 2.6933  <- best����ס��
+  step  1600  loss 0.9543  lr 5.6e-05   142.5s (11.2 it/s)
+  step  1700  loss 0.9452  lr 4.5e-05   151.1s (11.3 it/s)
+  [recal @ 1750] SH_ADD extra=3
+  step  1800  loss 0.9484  lr 3.7e-05   160.0s (11.3 it/s)
+  step  1900  loss 0.9430  lr 3.2e-05   168.7s (11.3 it/s)
+  step  2000  loss 0.9384  lr 3.0e-05   177.3s (11.3 it/s)
+  [recal @ 2000] SH_ADD extra=3
+  [val @ 2000] loss 2.8071 acc 35.26%  ��� 2.6933
+[distill] best val loss 3.0577  acc 24.81%  ��T=1 �� logits acc 24.81%��  2000 �� / 178s
+[save] sweep_v2_a0.3.npz
+{"role": "student_distill", "out": "sweep_v2_a0.3.npz", "data": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\data\\corpus_en.txt", "data_bytes": 21501242, "steps": 2000, "seconds": 177.6, "seq": 128, "batch": 48, "lr": 0.0003, "warmup": 500, "recal": 250, "T": 1.0, "alpha": 0.3, "teacher": "teacher_v2.npz", "lscale": 31254.5, "tscale": 4.768847, "val_loss": 3.0577, "val_acc": 0.2481, "val_acc_t1": 0.2481, "calib": {"sh": {"SH_WQ_L0": 6, "SH_WK_L0": 6, "SH_WV_L0": 6, "SH_WO_L0": 4, "SH_GATE_L0": 6, "SH_UP_L0": 6, "SH_DOWN_L0": 2, "SH_WQ_L1": 6, "SH_WK_L1": 6, "SH_WV_L1": 6, "SH_WO_L1": 4, "SH_GATE_L1": 6, "SH_UP_L1": 6, "SH_DOWN_L1": 2, "SH_AV_L0": 7, "SH_AV_L1": 7, "SH_ADD_L0": 1, "SH_ADD_L1": 1}, "extra": 1, "passes": 7, "maxabs": {"SH_WQ_L0": 5772, "SH_WK_L0": 5366, "SH_WV_L0": 5548, "SH_AV_L0": 16129, "SH_WO_L0": 3744, "SH_ADD_L0": 127, "SH_GATE_L0": 7313, "SH_UP_L0": 6436, "SH_DOWN_L0": 1814, "SH_WQ_L1": 5661, "SH_WK_L1": 4597, "SH_WV_L1": 5006, "SH_AV_L1": 16129, "SH_WO_L1": 3625, "SH_ADD_L1": 127, "SH_GATE_L1": 7285, "SH_UP_L1": 6375, "SH_DOWN_L1": 2776}}}
+=== alpha=0.5 ===
+[dev] cuda:0 NVIDIA GeForce RTX 5070 Laptop GPU (torch 2.11.0+cu128, TF32=off)
+[data] data\corpus_en.txt 21,501,242 B  EOS(0x02)=44,513 ���ĵ�  �� ASCII=0  alphabet=88
+[calib] phase=float SH_ADD extra=1
+[loss] ѧ�� logits �� token std=31254.5���̶��¶ȿھ���CE ��ʼ �� 6.24��
+[teacher] logits �� token std=4.769��T=1.0 alpha=0.5
+  step   100  loss 3.2944  lr 6.0e-05    10.0s (10.0 it/s)
+  step   200  loss 1.6682  lr 1.2e-04    18.8s (10.6 it/s)
+  [recal @ 250] SH_ADD extra=2
+  step   300  loss 1.5715  lr 1.7e-04    27.8s (10.8 it/s)
+  step   400  loss 1.4810  lr 2.2e-04    36.5s (11.0 it/s)
+  step   500  loss 1.4244  lr 2.6e-04    45.2s (11.1 it/s)
+  [recal @ 500] SH_ADD extra=3
+  [val @ 500] loss 5.0094 acc 2.10%  ��� 5.0094  <- best����ס��
+  step   600  loss 1.6591  lr 2.4e-04    54.1s (11.1 it/s)
+  step   700  loss 1.4332  lr 2.3e-04    62.6s (11.2 it/s)
+  [recal @ 750] SH_ADD extra=2
+  step   800  loss 1.4307  lr 2.1e-04    71.4s (11.2 it/s)
+  step   900  loss 1.4024  lr 1.9e-04    81.4s (11.1 it/s)
+  step  1000  loss 1.3828  lr 1.7e-04    90.1s (11.1 it/s)
+  [recal @ 1000] SH_ADD extra=2
+  [val @ 1000] loss 2.6402 acc 35.24%  ��� 2.6402  <- best����ס��
+  step  1100  loss 1.3898  lr 1.4e-04    98.9s (11.1 it/s)
+  step  1200  loss 1.3735  lr 1.2e-04   107.6s (11.2 it/s)
+  [recal @ 1250] SH_ADD extra=2
+  step  1300  loss 1.3719  lr 1.0e-04   116.2s (11.2 it/s)
+  step  1400  loss 1.3644  lr 8.6e-05   124.6s (11.2 it/s)
+  step  1500  loss 1.3582  lr 7.0e-05   133.1s (11.3 it/s)
+  [recal @ 1500] SH_ADD extra=2
+  [val @ 1500] loss 2.4926 acc 39.72%  ��� 2.4926  <- best����ס��
+  step  1600  loss 1.3625  lr 5.6e-05   141.9s (11.3 it/s)
+  step  1700  loss 1.3557  lr 4.5e-05   150.4s (11.3 it/s)
+  [recal @ 1750] SH_ADD extra=2
+  step  1800  loss 1.3585  lr 3.7e-05   159.1s (11.3 it/s)
+  step  1900  loss 1.3547  lr 3.2e-05   167.8s (11.3 it/s)
+  step  2000  loss 1.3492  lr 3.0e-05   176.1s (11.4 it/s)
+  [recal @ 2000] SH_ADD extra=2
+  [val @ 2000] loss 2.4891 acc 40.60%  ��� 2.4891  <- best����ס��
+[distill] best val loss 2.4950  acc 40.36%  ��T=1 �� logits acc 40.36%��  2000 �� / 176s
+[save] sweep_v2_a0.5.npz
+{"role": "student_distill", "out": "sweep_v2_a0.5.npz", "data": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\data\\corpus_en.txt", "data_bytes": 21501242, "steps": 2000, "seconds": 176.3, "seq": 128, "batch": 48, "lr": 0.0003, "warmup": 500, "recal": 250, "T": 1.0, "alpha": 0.5, "teacher": "teacher_v2.npz", "lscale": 31254.5, "tscale": 4.768847, "val_loss": 2.495, "val_acc": 0.4036, "val_acc_t1": 0.4036, "calib": {"sh": {"SH_WQ_L0": 6, "SH_WK_L0": 6, "SH_WV_L0": 6, "SH_WO_L0": 4, "SH_GATE_L0": 6, "SH_UP_L0": 6, "SH_DOWN_L0": 2, "SH_WQ_L1": 6, "SH_WK_L1": 6, "SH_WV_L1": 6, "SH_WO_L1": 4, "SH_GATE_L1": 6, "SH_UP_L1": 6, "SH_DOWN_L1": 2, "SH_AV_L0": 7, "SH_AV_L1": 7, "SH_ADD_L0": 1, "SH_ADD_L1": 1}, "extra": 1, "passes": 7, "maxabs": {"SH_WQ_L0": 5772, "SH_WK_L0": 5366, "SH_WV_L0": 5548, "SH_AV_L0": 16129, "SH_WO_L0": 3744, "SH_ADD_L0": 127, "SH_GATE_L0": 7313, "SH_UP_L0": 6436, "SH_DOWN_L0": 1814, "SH_WQ_L1": 5661, "SH_WK_L1": 4597, "SH_WV_L1": 5006, "SH_AV_L1": 16129, "SH_WO_L1": 3625, "SH_ADD_L1": 127, "SH_GATE_L1": 7285, "SH_UP_L1": 6375, "SH_DOWN_L1": 2776}}}
+=== alpha=0.7 ===
+[dev] cuda:0 NVIDIA GeForce RTX 5070 Laptop GPU (torch 2.11.0+cu128, TF32=off)
+[data] data\corpus_en.txt 21,501,242 B  EOS(0x02)=44,513 ���ĵ�  �� ASCII=0  alphabet=88
+[calib] phase=float SH_ADD extra=1
+[loss] ѧ�� logits �� token std=31254.5���̶��¶ȿھ���CE ��ʼ �� 6.24��
+[teacher] logits �� token std=4.769��T=1.0 alpha=0.7
+  step   100  loss 4.1101  lr 6.0e-05     9.8s (10.2 it/s)
+  step   200  loss 2.1587  lr 1.2e-04    18.3s (10.9 it/s)
+  [recal @ 250] SH_ADD extra=2
+  step   300  loss 2.0189  lr 1.7e-04    26.9s (11.2 it/s)
+  step   400  loss 1.8884  lr 2.2e-04    35.5s (11.3 it/s)
+  step   500  loss 1.8127  lr 2.6e-04    44.1s (11.3 it/s)
+  [recal @ 500] SH_ADD extra=2
+  [val @ 500] loss 2.8199 acc 26.39%  ��� 2.8199  <- best����ס��
+  step   600  loss 1.8218  lr 2.4e-04    53.0s (11.3 it/s)
+  step   700  loss 1.7580  lr 2.3e-04    61.6s (11.4 it/s)
+  [recal @ 750] SH_ADD extra=2
+  step   800  loss 1.7796  lr 2.1e-04    70.3s (11.4 it/s)
+  step   900  loss 1.7476  lr 1.9e-04    78.7s (11.4 it/s)
+  step  1000  loss 1.7248  lr 1.7e-04    87.4s (11.4 it/s)
+  [recal @ 1000] SH_ADD extra=2
+  [val @ 1000] loss 2.5531 acc 33.89%  ��� 2.5531  <- best����ס��
+  step  1100  loss 1.7496  lr 1.4e-04    96.1s (11.4 it/s)
+  step  1200  loss 1.7207  lr 1.2e-04   104.5s (11.5 it/s)
+  [recal @ 1250] SH_ADD extra=2
+  step  1300  loss 1.7343  lr 1.0e-04   113.1s (11.5 it/s)
+  step  1400  loss 1.7239  lr 8.6e-05   121.6s (11.5 it/s)
+  step  1500  loss 1.7143  lr 7.0e-05   130.3s (11.5 it/s)
+  [recal @ 1500] SH_ADD extra=2
+  [val @ 1500] loss 2.4145 acc 38.37%  ��� 2.4145  <- best����ס��
+  step  1600  loss 1.7412  lr 5.6e-05   139.1s (11.5 it/s)
+  step  1700  loss 1.7221  lr 4.5e-05   147.5s (11.5 it/s)
+  [recal @ 1750] SH_ADD extra=2
+  step  1800  loss 1.7339  lr 3.7e-05   156.1s (11.5 it/s)
+  step  1900  loss 1.7263  lr 3.2e-05   164.6s (11.5 it/s)
+  step  2000  loss 1.7164  lr 3.0e-05   173.2s (11.5 it/s)
+  [recal @ 2000] SH_ADD extra=2
+  [val @ 2000] loss 2.4324 acc 37.23%  ��� 2.4145
+[distill] best val loss 2.8510  acc 24.62%  ��T=1 �� logits acc 24.62%��  2000 �� / 173s
+[save] sweep_v2_a0.7.npz
+{"role": "student_distill", "out": "sweep_v2_a0.7.npz", "data": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\data\\corpus_en.txt", "data_bytes": 21501242, "steps": 2000, "seconds": 173.4, "seq": 128, "batch": 48, "lr": 0.0003, "warmup": 500, "recal": 250, "T": 1.0, "alpha": 0.7, "teacher": "teacher_v2.npz", "lscale": 31254.5, "tscale": 4.768847, "val_loss": 2.851, "val_acc": 0.2462, "val_acc_t1": 0.2462, "calib": {"sh": {"SH_WQ_L0": 6, "SH_WK_L0": 6, "SH_WV_L0": 6, "SH_WO_L0": 4, "SH_GATE_L0": 6, "SH_UP_L0": 6, "SH_DOWN_L0": 2, "SH_WQ_L1": 6, "SH_WK_L1": 6, "SH_WV_L1": 6, "SH_WO_L1": 4, "SH_GATE_L1": 6, "SH_UP_L1": 6, "SH_DOWN_L1": 2, "SH_AV_L0": 7, "SH_AV_L1": 7, "SH_ADD_L0": 1, "SH_ADD_L1": 1}, "extra": 1, "passes": 7, "maxabs": {"SH_WQ_L0": 5772, "SH_WK_L0": 5366, "SH_WV_L0": 5548, "SH_AV_L0": 16129, "SH_WO_L0": 3744, "SH_ADD_L0": 127, "SH_GATE_L0": 7313, "SH_UP_L0": 6436, "SH_DOWN_L0": 1814, "SH_WQ_L1": 5661, "SH_WK_L1": 4597, "SH_WV_L1": 5006, "SH_AV_L1": 16129, "SH_WO_L1": 3625, "SH_ADD_L1": 127, "SH_GATE_L1": 7285, "SH_UP_L1": 6375, "SH_DOWN_L1": 2776}}}

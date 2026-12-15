@@ -20,6 +20,9 @@
 | 部署口径 | 量化后 与 fp32 余弦 **1.0000**、8 步 argmax 一致 **8/8**、自检 **7/7 PASS** |
 | `ROMEO:` 贪心 16 token | **`" I she seemether"`**（基线：`"\nI the shall sel"`；prompt 是剧本风格，新模型训的是散文） |
 | 产物 | `tools/tessera/teacher.npz`、`trained_distill.npz`、`distill_meta.json`、对照组 `trained_from_mem.npz` |
+| 教师 v2（12/15） | d=512 / 8 层 / 16 头 / FFN 1536 / **27,533,312 参数（学生的 70×）**；8000 步 / 1224 s → seq64 loss 1.4503 / **57.01%**，seq128 1.4089 / **57.89%** → `teacher_v2.npz` |
+| 学生 v2（12/15，教师 v2 + 旧配方 fresh 30k 步） | `trained_v2c.npz`：seq64 2.4312 / **43.88%**、seq128 2.4654 / **42.55%**（旧 44.06 / 42.74）→ **准确率没超过基线（−0.18 点），但 loss 更低（2.43 vs 2.51）**；负结果，见 §3.5 |
+| 采样（12/15） | `CTRL[2]`=采样、`CTRL[3]`=T≈2（更散）；标定 `shift=11/12`（原 13/14 必乱码）；T=1 前 8 token = `"e the se"`、T=2 = `"e the re"`，xsim `tb_sample` 与板上**逐位一致**；贪心与 v16 金标逐位不变；bit = `tessera_ps_v18.bit` |
 
 ## 1. 语料（阶段 1）
 
@@ -49,6 +52,15 @@ RoPE、SwiGLU、emb 与 LM head 共享。
 * 6000 步 / **313 s** 达到目标后早停：val loss 1.4952、**val acc 55.54%**（seq64 口径，
   与学生同口径；seq128 口径 55.86%）。比学生的历史最好（41.24%）高 **14.3 点**，
   具备蒸馏价值。
+
+### 2.1 教师 v2（12/15，加大教师）
+
+`train_distill.py teacher` 加宽到 `d=512, 8 层, 16 头, FFN 1536`（**27,533,312 参数**，
+学生的 70×；GQA 不要，RTX 5070 Laptop 8 GB 显存够用），seq 128 / batch 48 / lr 6e-4，
+8000 步 / **1224 s** → val seq64 loss 1.4503 / **57.01%**，seq128 loss 1.4089 / **57.89%**
+（v1 同口径 55.54% / 55.86%，+1.5 / +2.0 点）。→ `teacher_v2.npz`（105 MB 未压缩，
+compressed 仅 102 MB，直接提交原文件）；旧 `teacher.npz` 不动，`teacher.meta.json` 记 v2、
+`teacher.meta.v1.json` 为 v1 备份。**§3.5 的蒸馏用 v2 教师。**
 
 ## 3. 蒸馏学生（阶段 3）
 
@@ -116,6 +128,39 @@ QAT 阶段不带来增益，最终权重仍用 float 阶段的 `trained_distill.
 
 → 这就是本文件的对照组，也证明 41.24% 可以被复现（历史口头值 40.34% 是 fp32 口径）。
 
+### 3.5 学生 v2（12/15：教师 v2 + 更大教师；结论：没超过基线）
+
+动机：教师从 10.8M（55.54%）加到 27.5M（57.01% / 57.89%，见 §2.1），看学生能否从 44.06% 往上走。
+（`results/distill_sweep_v2.log`、`distill_v2*.log`、`eval_v2_final.log`；`tools/tessera/eval_pair.py`
+24-batch 全量 val、部署口径 hard=True、默认线程。）
+
+* 超参 sweep（2000 步/组、seq128 batch48、教师 v2）：α=0.3 → 24.81%；**α=0.5 → 40.36%**；
+  α=0.7 → 24.62% → α 仍取 0.5。
+* run A（70k 步、seq128、batch48、α=0.5）：step ~13100 时 CUDA OOM（8 GB 卡 + 别的进程，正常占用 ~1.27 GB）；
+  best（8-batch 口径 2.3304 @8.5k）已保存 → `trained_v2.npz`。
+* resume 60k（`--init trained_v2.npz`）：8-batch 在 42% 徘徊，res 23000 起掉到 35.8/34.8/36.3%（loss 2.55–2.59）
+  → 手动终止；`trained_v2b.npz`（best 2.3359 @res13.5k）留证。**resume 不稳定，别直接拿 resume 的 best 当成果**（§5.7）。
+* fresh 同配方重训（旧 v1 配方 + 教师 v2：30,000 步、seq64、batch64、α=0.5、warmup 500、recal 250）→
+  `trained_v2c.npz`，2038 s 正常跑完（14.7 it/s；8-batch 最好 loss 2.2721、8-batch acc 最高 44.40% @29500；
+  旧 v1 8-batch 最好 44.30%）。
+
+**24-batch 公平对比（`results/eval_v2_final.log`，部署口径 hard=True，与 44.06% 同脚本同口径）：**
+
+| 权重 | seq64 loss / acc | seq128 loss / acc |
+|---|---|---|
+| 旧学生 `trained_distill.npz` | 2.5061 / **44.06%** | 2.5456 / **42.74%** |
+| `trained_v2c.npz`（fresh，教师 v2） | **2.4312** / 43.88% | **2.4654** / 42.55% |
+| `trained_v2.npz`（runA best） | 2.4753 / 41.67% | 2.4698 / 41.83% |
+| `trained_v2b.npz`（resume best） | 2.5223 / 41.51% | 2.5107 / 41.72% |
+
+**结论**：
+1. **更强教师没有带来准确率提升**：44.06 → 43.88（−0.18 点，≈平手），seq128 42.74 → 42.55（−0.19 点）。
+2. **但 loss 明显下降**：seq64 2.51 → 2.43、seq128 2.55 → 2.47（≈−3~4%）→ 学生"置信度/分布拟合"更好，
+   只是 argmax 命中率没变。**瓶颈更像是 44 万参数 student 的容量、而不是教师质量**（负结果，如实记录；
+   该权重可作后续采样/温度实验的更佳基础）。
+3. 两个不推荐：runA（OOM 中断）与 resume（退化）都明显差于 fresh。
+4. 生产权重因此**保留 v16 的 44.06% 权重（`trained_distill.npz`）**；`trained_v2c.npz` 仅作备选/记录。
+
 ## 4. 验收（实测数字）
 
 ### 4.1 准确率
@@ -132,6 +177,8 @@ QAT 阶段不带来增益，最终权重仍用 float 阶段的 `trained_distill.
 
 * **新语料口径：44.06% vs 基线 40.55%，+3.51 点**。任务目标 45%，差 0.94 点（未达到，如实报）。
 * Shakespeare 口径反过来低 3.9 点，原因见 §4.3，不是评测 bug。
+* **教师 v2 对照（12/15）**：`trained_v2c.npz` 44.06 → 43.88%（seq64）、42.74 → 42.55%（seq128），
+  但 loss 2.51 → 2.43 / 2.55 → 2.47 —— 见 §3.5：更强教师提升的是 loss 不是 argmax 准确率。
 
 ### 4.2 量化后一致性 / 自检
 
@@ -182,6 +229,17 @@ Shakespeare 口径 1/154 B vs 新语料 1/483 B）上不如旧模型。**要跟�
 5. **旧语料是 CRLF 的**。v3 用的是把 `\r\n` 换成 `\n`、再按空行插 EOS 的
    `tinyshakespeare`（1,108,174 B / 7,222 文档）。直接用仓库里 1,155,394 B 的原始文件评测
    会掉约 11 点准确率（41.24% → 29.68%），因为模型从没见过 0x0D。
+6. **采样温度必须按 logit 尺度标定**（12/15）：学生 logit 去均值后 std ≈ 3.5×10⁴，RTL 的
+   `d=(max-logit)>>shift` + `EXP_LUT=round(128*exp(-d/4))` 等效 scale=4·2^shift；原
+   `shift=13`（≈ T=1）下 top1 仅 0.17、10.5% 概率落 256..511（词表外 token）→ 采样必乱码
+   （v17 上板实测）。**标定到 shift=11（T=1）/12（T=2）**（约 0.23×/0.47× 温度）后板上
+   可读（v18）。贪心路径 `b3b` 不受影响（逐位不变）。
+7. **resume（`--init`）会明显退化**（12/15）：run A best 2.3304 后 resume 60k，8-batch
+   val 在 42% 徘徊、res 23000 起掉到 35.8/34.8/36.3%；fresh 同配方重训（v2c）正常。
+   需要续跑时先在 val 回升后再判，别直接拿 resume 的 best 当成果。
+8. **`ref_int` 不会自动 reset**：同一 `Tessera` 对象连跑第二个 prompt 会串 KV/pos
+   （v16 实测从第 14 token 起偏）→ 离线脚本每个 prompt 前 `m.reset()`
+   （见 `gen_board_prompts.py` 注释与 `90` 问题 #20）。
 
 ## 6. 要把这个权重上板，需要做什么
 
@@ -198,6 +256,10 @@ Shakespeare 口径 1/154 B vs 新语料 1/483 B）上不如旧模型。**要跟�
 5. **上板对拍**：JTAG 下载后跑 `tools/tessera/compare_e2e.py`，用 `results/vectors/golden.json`
    的 8 步 logits 与板上 UART 输出逐位比（本项目已有 8/8 全等的先例）。
 6. **演示**：板上 app 读到 0x02 会 break；新语料是"段落级文档"，生成会在一段结束处停。
+7. **采样模式（v18 起）**：`CTRL[2]=1` 开采样、`CTRL[3]=1` 用 T=2（更散），`CTRL=1` 贪心；
+   种子 LFSR 在 soft reset 时置初值、首 token 前 XOR prompt → 同 prompt 重复调用逐字节
+   相同；`TOKEN` 低 8 位为 token（≥256 的越界 token 只读得到低 8 位，开放环评测看可读
+   文本即可）。板上配方见 `results/_v18_board_all.tcl`（T=1: ctrl=5；T=2: ctrl=13）。
 
 > 铁律：`trained.npz`（历史）、`mem/`（v3 部署形态）都不要覆盖；本次产物是
 > `trained_distill.npz` / `teacher.npz` / `trained_from_mem.npz`（证据）。
