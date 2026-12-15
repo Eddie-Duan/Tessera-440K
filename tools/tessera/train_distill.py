@@ -451,6 +451,9 @@ def run_distill(args, teacher=None, quiet=False):
                 best = vl
                 best_w = {k: v.detach().clone() for k, v in net.state_dict().items()}
                 tag = "  <- best（记住）"
+                if not quiet and args.out:
+                    # 新 best 立刻落盘：长跑可在收敛后提前停（kill）而不丢 best
+                    save_student(net, args.out)
             if not quiet:
                 log(f"  [val @ {step + 1}] loss {vl:.4f} acc {vacc * 100:.2f}%  "
                     f"最好 {best:.4f}{tag}")

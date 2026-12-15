@@ -209,3 +209,7 @@ GEMM 输出上，救不了起点精度；emb 占参数量的 16.6%，留 int8 �
 5. NP_MAX=32 只是把 X/Q/H/G 的容量开到 32 token；`tess_top` 的 prompt 仍是 8 个
    token（`NP=8`），要真正跑 32 token prefill 需同时把 NP 与 prompt 表调到 32。
 6. 上板前需 `python tools/tessera/make_hexmem.py` 生成 `mem/hex/`。
+7. 离线参考 `ref_int.Tessera` 的 `prefill/forward` **不会自动清 KV/pos**：同一 model 对象
+   连跑多个 prompt 会串状态（v16 实测 `zzzzzzzz` 后再跑 `ROMEO:` 从第 14 个 token 起偏）。
+   生成板级 golden 时每个 prompt 前先 `m.reset()`（`tools/tessera/gen_board_prompts.py` 已这样做）。
+   `tb_model`/`tb_axil`/`run_all`/`gen_vectors` 均为单次 prefill 或预期的 prefill→decode 续接，不受影响。

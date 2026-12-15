@@ -1,24 +1,24 @@
 {
  "role": "teacher",
- "out": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\teacher.npz",
- "params": 10818048,
+ "out": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\teacher_v2.npz",
+ "params": 27533312,
  "cfg": {
-  "d": 384,
-  "layers": 6,
-  "heads": 12,
-  "ffn": 1024,
+  "d": 512,
+  "layers": 8,
+  "heads": 16,
+  "ffn": 1536,
   "vocab": 512,
-  "seq": 64,
-  "batch": 64,
+  "seq": 128,
+  "batch": 48,
   "lr": 0.0006,
   "warmup": 500
  },
  "data": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\data\\corpus_en.txt",
  "data_bytes": 21501242,
- "steps": 6000,
- "seconds": 312.9,
- "val_loss_seq64": 1.4952,
- "val_acc_seq64": 0.5554,
- "val_loss_seq128": 1.4757,
- "val_acc_seq128": 0.5586
+ "steps": 8000,
+ "seconds": 1224.0,
+ "val_loss_seq64": 1.4503,
+ "val_acc_seq64": 0.5701,
+ "val_loss_seq128": 1.4089,
+ "val_acc_seq128": 0.5789
 }

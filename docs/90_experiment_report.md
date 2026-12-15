@@ -69,6 +69,7 @@ Vitis app       →  ELF（UART 交互 + AXI-Lite 驱动）
 | 17 | QAT 训练发散/NaN | 工具链 | `hard=True` 反传经 `floor+frexp` 产生 inf | 已知缺陷，放弃该路径 |
 | 18 | 板上输出与仿真不同：稀疏维**符号翻转**（仿真 −127 饱和 → 板上正数 68/118/109…） | RTL/综合 | **`f_sat8` 负向饱和在综合后失效**：`x < -127` 分支不生效，`wrbyte` 直接截低 8 位（正饱和正常）；仿真侧完全正确，所以 9 个 tb 全绿也抓不到 | `f_sat8` 改**位级**饱和（v16）+ 回归：`tb_norm` f_sat8 边界 23 项、`tb_gemm_row` 负/正溢出定向相位 48/48 |
 | 19 | `tb_gemm_row` 一直 PASS（假通过） | 测试 | `NOTAB(1)` + 未初始化 `tmul/tsh` → DUT/参考都读 X，`!==` 判等恒真 | 改成 `NOTAB(0)` + 读真实 `mem/hex` 表；新增负/正饱和定向用例，48→144 项 |
+| 20 | 离线脚本生成"板级 golden"时第二段 prompt 从第 14 token 起偏（zzzzzzzz 后再跑 ROMEO:） | 工具/脚本 | 离线参考 `ref_int.Tessera` 的 `prefill/forward` **不清 KV/pos**：同一 model 对象连跑两个 prompt 会带着上一段状态续算（`_run` 不做 reset）；fresh model 才与板上一致 | **不改 `ref_int.py` 默认行为**（保持 RTL 对拍语义），调用侧每个 prompt 前先 `m.reset()`（见 `tools/tessera/gen_board_prompts.py`）；`tb_model`/`tb_axil`/`run_all`/`gen_vectors` 都只做单次 prefill 或预期续接，**不受影响**（已逐处核对） |
 
 ---
 
@@ -379,7 +380,6 @@ int8 的 q/k 均值约 65~75，16 维点积典型幅值 2.1×10⁴。`sat8((Q·K
 
 > 最终状态：训练 → 量化 → 逐位对拍 → 综合 → 上板 → 串口/LCD 输出，全链路打通；
 > decode 的"token 连发"是最后一个未解问题，已有明确的判别实验。
-
 
 
 
