@@ -22,6 +22,7 @@
 | 产物 | `tools/tessera/teacher.npz`、`trained_distill.npz`、`distill_meta.json`、对照组 `trained_from_mem.npz` |
 | 教师 v2（12/15） | d=512 / 8 层 / 16 头 / FFN 1536 / **27,533,312 参数（学生的 70×）**；8000 步 / 1224 s → seq64 loss 1.4503 / **57.01%**，seq128 1.4089 / **57.89%** → `teacher_v2.npz` |
 | 学生 v2（12/15，教师 v2 + 旧配方 fresh 30k 步） | `trained_v2c.npz`：seq64 2.4312 / **43.88%**、seq128 2.4654 / **42.55%**（旧 44.06 / 42.74）→ **准确率没超过基线（−0.18 点），但 loss 更低（2.43 vs 2.51）**；负结果，见 §3.5 |
+| 量化 vs 容量诊断（12/15） | 推理期换格点必掉（换格点=换权重）；重训同配置：int8 权重 **45.32% / 44.05%**（vs int4 基线 44.06 / 42.74，**+1.26/+1.31 点**）、float 学生 43.88 / 43.20；激活/移位量化损失仅 ~0.05 点 → **4-bit 权重损失 ≈1.3 点，44% 天花板主因是容量/架构**；见 §3.6 |
 | 采样（12/15） | `CTRL[2]`=采样、`CTRL[3]`=T≈2（更散）；标定 `shift=11/12`（原 13/14 必乱码）；T=1 前 8 token = `"e the se"`、T=2 = `"e the re"`，xsim `tb_sample` 与板上**逐位一致**；贪心与 v16 金标逐位不变；bit = `tessera_ps_v18.bit` |
 
 ## 1. 语料（阶段 1）
@@ -177,6 +178,51 @@ QAT 阶段不带来增益，最终权重仍用 float 阶段的 `trained_distill.
 3. 三个不推荐：runA（OOM 中断）、resume（退化）、v2d（续训，OOM 中止）都明显差于 fresh v2c。
 4. 生产权重因此**保留 v16 的 44.06% 权重（`trained_distill.npz`）**；`trained_v2c.npz` 仅作备选/记录。
 
+### 3.6 容量 vs 量化：有界诊断（12/15；推理期消融 + int8/float 重训）
+
+**问题**：44.06% 的天花板是 393,728 参数的容量所限，还是 int4 权重 / int8 激活 / 移位取整的量化损失？
+口径同 §4.1（24-batch val、seq64/seq128、seed 1234、默认线程），权重一律用 ckpt 里的原始 float 参数现算前向。
+
+**A. 推理期换格点（不重训；`tools/tessera/diag_quant.py`，日志 `results/diag_quant.log`）**
+
+| 口径 | seq64 | seq128 |
+|---|---|---|
+| deploy_int4（生产基线） | 44.06% | 42.74% |
+| int4 权重 + 浮点激活/移位 | 44.06% | 42.77% |
+| int8 权重（不重训）+ 浮点激活 | 39.48% | 38.52% |
+| per-group(32) int4 + 浮点激活 | 38.06% | 37.02% |
+| 全 fp32（权重+激活都不量化） | 21.44% | 37.65% |
+| 去掉 sat8 钳位（q4+f32act） | 23.54% | — |
+
+→ 权重训练时被 STE 推到了 int4 格点上：**换格点 = 换权重**（掉 5–20 点），不能这样测量化损失，只能重训。
+唯一干净的一行：int4 权重下浮点激活/移位 = 44.06%（与 deploy 同）→ **激活/移位取整 0 损失**。
+
+**B. int8 权重重训（`tools/tessera/diag_i8.py`，`trained_i8.npz`；唯一变量 = 线性权重量化格点 int4→int8（`Q.W_QMAX=127`），其余配方/seed/教师/数据与 v16 完全一致）**
+
+| 口径 | seq64 | seq128 |
+|---|---|---|
+| int8 权重 + int8 激活 + 硬移位/查表（部署同口径，`--wqmax 127 --hard 1`） | **45.32%**（loss 2.4928） | **44.05%**（2.5208） |
+| int8 权重 + 浮点激活（`--hard 0`） | 45.26% | 44.00% |
+| 基线 int4（`trained_distill.npz`） | 44.06% | 42.74% |
+
+→ **int8 权重比 int4 基线 +1.26 / +1.31 点**（24-batch 公平口径）；激活/移位量化损失 ~0.05 点。
+训练（`results/distill_i8.log`）：30k 步 / 1692 s，8-batch val 最高 45.58%（@25k，best ckpt 即此）。
+日志 `[distill] best val loss 2.3911 acc 41.88%` 是**末步网络**的 24-batch 值（比 best ckpt 差），不是 best ckpt 的分数。
+
+**C. float 学生重训（`tools/tessera/diag_float.py`，`trained_float.npz`；线性权重和移位都不量化，emb 仍 int8 语义）**
+
+| 口径 | seq64 | seq128 |
+|---|---|---|
+| float 权重 + float 激活（`--hard 0`，emb 固定 init 标度） | 43.88% | 43.20% |
+
+- 该 run 有两点污染，**只当参考**：① emb 固定 init 标度（`S_EMB=1391.7`）→ 训练中 emb 增长 5×，前向 `sat8` 饱和（≈±127 符号码）；② 重新标定后 24-batch 比训练内 8-batch val（最高 45.71%）低 1.3 点（该模型对 SH 标定敏感）。
+- 但它说明：**去掉线性权重与移位量化并没有把准确率推过 45%**（更不是 48%+）。
+
+**结论**：
+1. **44% 天花板的主因是容量/架构**：int4/int8/float 三个重训变体 24-batch 都落在 43–45%，没有 48%+ 的迹象；393,728 参数、d=128、L=2、V=512 的表达力约就到 ~45%。
+2. **4-bit 权重量化损失 ≈1.3 点**（int8 重训可收回）；**激活/移位/查表 ≈0.05 点**（可忽略，不是瓶颈）。
+3. **代价（本轮只诊断、未改 RTL）**：int8 权重 ROM 翻倍（int4 163,840 B → 327,680 B）→ 当前 85/140 RAMB36 线性推 ~170 > 140，**xc7z020 装不下**（需重排/压缩存储格式）；per-group(32) int4 只需 +2 BRAM 但需 RTL 改乘法器，且需重新训练+重标定。若还要提分，**优先方向是更大 student（d=192/L=3）而不是 int8 权重**。
+
 ## 4. 验收（实测数字）
 
 ### 4.1 准确率
@@ -256,6 +302,14 @@ Shakespeare 口径 1/154 B vs 新语料 1/483 B）上不如旧模型。**要跟�
 8. **`ref_int` 不会自动 reset**：同一 `Tessera` 对象连跑第二个 prompt 会串 KV/pos
    （v16 实测从第 14 token 起偏）→ 离线脚本每个 prompt 前 `m.reset()`
    （见 `gen_board_prompts.py` 注释与 `90` 问题 #20）。
+9. **val 若恰落在 `extra=3` 的 recal 步 → 暂时崩，不是模型坏**（12/15）：重标定偶尔选到
+   `SH_ADD extra=3`，该步 val 立刻掉到 2–10%（i8 @1000 2.36%、@13000 28.15%；float @6500 2.06%），
+   下一个 recal 回到 extra=2 又恢复；训练本身继续收敛。看 500 步 val 曲线要对照 `[recal]` 行的 extra 判断，
+   选 best ckpt / 终评都要用 24-batch 全量重测（`tools/tessera/eval_modes.py`），别信训练内 8-batch 数字。
+10. **评测 ckpt 必须用与训练相同的权重格点**：`trained_i8.npz` 要 `--wqmax 127`，v16/v2 系列是 `--wqmax 7`；
+    用错格点 = 换权重（`results/diag_quant.log` 里的 39.48% 就是 int8 ckpt 用 int4 格点评的假数）。
+11. **float 学生 / 标定敏感**：`diag_float.py` 的 `_S_EMB` 由 init emb 定（固定 1391.7）；eval 进程必须先
+    固定成同一个值（否则用训练后 emb 算 → 小 5× → 标度全错，24%）。该实验 emb 会饱和，结论只当参考。
 
 ## 6. 要把这个权重上板，需要做什么
 
@@ -276,6 +330,8 @@ Shakespeare 口径 1/154 B vs 新语料 1/483 B）上不如旧模型。**要跟�
    种子 LFSR 在 soft reset 时置初值、首 token 前 XOR prompt → 同 prompt 重复调用逐字节
    相同；`TOKEN` 低 8 位为 token（≥256 的越界 token 只读得到低 8 位，开放环评测看可读
    文本即可）。板上配方见 `results/_v18_board_all.tcl`（T=1: ctrl=5；T=2: ctrl=13）。
+8. **若将来上 int8 权重**（§3.6 结论 3）：ROM 翻倍装不下，需先解决存储（重排/压缩）与乘法器位宽；
+   本轮未改 RTL，生产权重仍是 v16 的 int4 44.06%。
 
 > 铁律：`trained.npz`（历史）、`mem/`（v3 部署形态）都不要覆盖；本次产物是
 > `trained_distill.npz` / `teacher.npz` / `trained_from_mem.npz`（证据）。

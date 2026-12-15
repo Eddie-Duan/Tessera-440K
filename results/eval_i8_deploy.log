@@ -1,0 +1,5 @@
+[dev] cuda:0 NVIDIA GeForce RTX 5070 Laptop GPU (torch 2.11.0+cu128, TF32=off)
+[dev] cuda  wqmax=127 hard=1
+[data] data\corpus_en.txt 21,501,242 B  EOS(0x02)=44,513 个文档  非 ASCII=0  alphabet=88
+[modes] seq 64 trained_i8       wqmax=127 hard=1  loss 2.4928 acc 45.32% (2.6s)
+[modes] seq128 trained_i8       wqmax=127 hard=1  loss 2.5208 acc 44.05% (0.7s)

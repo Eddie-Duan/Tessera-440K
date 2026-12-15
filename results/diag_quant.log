@@ -1,0 +1,36 @@
+[dev] cuda:0 NVIDIA GeForce RTX 5070 Laptop GPU (torch 2.11.0+cu128, TF32=off)
+[dev] cuda
+[data] data\corpus_en.txt 21,501,242 B  EOS(0x02)=44,513 个文档  非 ASCII=0  alphabet=88
+[ckpt] trained_distill.npz
+[diag] seq 64 deploy_int4  loss 2.5061 acc 44.06% (1.4s)
+[diag] seq 64 int4_fp32act loss 2.5168 acc 44.06% (0.4s)
+[diag] seq 64 fp32_full    loss 3.4731 acc 21.44% (0.2s)
+[diag] seq 64 int8_int8act loss 2.7514 acc 39.48% (0.4s)
+[diag] seq 64 int8_fp32act loss 2.7627 acc 39.48% (0.3s)
+[diag] seq 64 pg4_int8act  loss 2.7544 acc 38.09% (0.4s)
+[diag] seq 64 pg4_fp32act  loss 2.7639 acc 38.06% (0.3s)
+[diag] seq128 deploy_int4  loss 2.5456 acc 42.74% (0.5s)
+[diag] seq128 int4_fp32act loss 2.5632 acc 42.77% (0.3s)
+[diag] seq128 fp32_full    loss 2.7750 acc 37.65% (0.2s)
+[diag] seq128 int8_int8act loss 2.7754 acc 38.37% (0.3s)
+[diag] seq128 int8_fp32act loss 2.7936 acc 38.52% (0.3s)
+[diag] seq128 pg4_int8act  loss 2.7835 acc 36.99% (0.4s)
+[diag] seq128 pg4_fp32act  loss 2.7992 acc 37.02% (0.3s)
+[done]
+
+| seq | 模式 | loss | acc |
+|---|---|---|---|
+| 64 | deploy_int4 | 2.5061 | 44.06% |
+| 64 | int4_fp32act | 2.5168 | 44.06% |
+| 64 | fp32_full | 3.4731 | 21.44% |
+| 64 | int8_int8act | 2.7514 | 39.48% |
+| 64 | int8_fp32act | 2.7627 | 39.48% |
+| 64 | pg4_int8act | 2.7544 | 38.09% |
+| 64 | pg4_fp32act | 2.7639 | 38.06% |
+| 128 | deploy_int4 | 2.5456 | 42.74% |
+| 128 | int4_fp32act | 2.5632 | 42.77% |
+| 128 | fp32_full | 2.7750 | 37.65% |
+| 128 | int8_int8act | 2.7754 | 38.37% |
+| 128 | int8_fp32act | 2.7936 | 38.52% |
+| 128 | pg4_int8act | 2.7835 | 36.99% |
+| 128 | pg4_fp32act | 2.7992 | 37.02% |

@@ -1,0 +1,19 @@
+[dev] cuda:0 NVIDIA GeForce RTX 5070 Laptop GPU (torch 2.11.0+cu128, TF32=off)
+[data] data\corpus_en.txt 21,501,242 B  EOS(0x02)=44,513 个文档  非 ASCII=0  alphabet=88
+L0.wq max 1.0943  gamma L0.g1 mean 127.004  emb max 2.152
+  [q4] sh={'SH_WQ_L0': 8, 'SH_WK_L0': 7, 'SH_WV_L0': 7, 'SH_WO_L0': 6, 'SH_GATE_L0': 9, 'SH_UP_L0': 9, 'SH_DOWN_L0': 2, 'SH_WQ_L1': 9, 'SH_WK_L1': 7, 'SH_WV_L1': 7, 'SH_WO_L1': 6, 'SH_GATE_L1': 9, 'SH_UP_L1': 9, 'SH_DOWN_L1': 4, 'SH_AV_L0': 6, 'SH_AV_L1': 7, 'SH_ADD_L0': 2, 'SH_ADD_L1': 2} extra=2 passes=8
+| q4+int8act+clamp   | loss 2.5061 | acc 44.06% | 1.8s
+  [q4] sh={'SH_WQ_L0': 8, 'SH_WK_L0': 7, 'SH_WV_L0': 7, 'SH_WO_L0': 6, 'SH_GATE_L0': 9, 'SH_UP_L0': 9, 'SH_DOWN_L0': 2, 'SH_WQ_L1': 9, 'SH_WK_L1': 7, 'SH_WV_L1': 7, 'SH_WO_L1': 6, 'SH_GATE_L1': 9, 'SH_UP_L1': 9, 'SH_DOWN_L1': 4, 'SH_AV_L0': 6, 'SH_AV_L1': 7, 'SH_ADD_L0': 2, 'SH_ADD_L1': 2} extra=2 passes=8
+| q4+f32act+clamp    | loss 2.5168 | acc 44.06% | 0.5s
+  [q4] sh={'SH_WQ_L0': 8, 'SH_WK_L0': 7, 'SH_WV_L0': 7, 'SH_WO_L0': 6, 'SH_GATE_L0': 9, 'SH_UP_L0': 9, 'SH_DOWN_L0': 2, 'SH_WQ_L1': 9, 'SH_WK_L1': 7, 'SH_WV_L1': 7, 'SH_WO_L1': 6, 'SH_GATE_L1': 9, 'SH_UP_L1': 9, 'SH_DOWN_L1': 4, 'SH_AV_L0': 6, 'SH_AV_L1': 7, 'SH_ADD_L0': 2, 'SH_ADD_L1': 2} extra=2 passes=8
+| q4+f32act+noclamp  | loss 3.3931 | acc 23.54% | 0.4s
+  [f4] sh={'SH_WQ_L0': 8, 'SH_WK_L0': 7, 'SH_WV_L0': 7, 'SH_WO_L0': 6, 'SH_GATE_L0': 9, 'SH_UP_L0': 9, 'SH_DOWN_L0': 2, 'SH_WQ_L1': 9, 'SH_WK_L1': 7, 'SH_WV_L1': 7, 'SH_WO_L1': 6, 'SH_GATE_L1': 9, 'SH_UP_L1': 9, 'SH_DOWN_L1': 4, 'SH_AV_L0': 6, 'SH_AV_L1': 7, 'SH_ADD_L0': 2, 'SH_ADD_L1': 2} extra=2 passes=8
+| f4+int8act+clamp   | loss 2.7598 | acc 38.58% | 0.5s
+  [f4] sh={'SH_WQ_L0': 8, 'SH_WK_L0': 7, 'SH_WV_L0': 7, 'SH_WO_L0': 6, 'SH_GATE_L0': 9, 'SH_UP_L0': 9, 'SH_DOWN_L0': 2, 'SH_WQ_L1': 9, 'SH_WK_L1': 7, 'SH_WV_L1': 7, 'SH_WO_L1': 6, 'SH_GATE_L1': 9, 'SH_UP_L1': 9, 'SH_DOWN_L1': 4, 'SH_AV_L0': 6, 'SH_AV_L1': 7, 'SH_ADD_L0': 2, 'SH_ADD_L1': 2} extra=2 passes=8
+| f4+f32act+clamp    | loss 2.7703 | acc 38.61% | 0.4s
+  [f4] sh={'SH_WQ_L0': 8, 'SH_WK_L0': 7, 'SH_WV_L0': 7, 'SH_WO_L0': 6, 'SH_GATE_L0': 9, 'SH_UP_L0': 9, 'SH_DOWN_L0': 2, 'SH_WQ_L1': 9, 'SH_WK_L1': 7, 'SH_WV_L1': 7, 'SH_WO_L1': 6, 'SH_GATE_L1': 9, 'SH_UP_L1': 9, 'SH_DOWN_L1': 4, 'SH_AV_L0': 6, 'SH_AV_L1': 7, 'SH_ADD_L0': 2, 'SH_ADD_L1': 2} extra=2 passes=8
+| f4+f32act+noclamp  | loss 3.4791 | acc 21.72% | 0.4s
+  [q8] sh={'SH_WQ_L0': 12, 'SH_WK_L0': 11, 'SH_WV_L0': 11, 'SH_WO_L0': 11, 'SH_GATE_L0': 13, 'SH_UP_L0': 13, 'SH_DOWN_L0': 6, 'SH_WQ_L1': 13, 'SH_WK_L1': 11, 'SH_WV_L1': 11, 'SH_WO_L1': 10, 'SH_GATE_L1': 13, 'SH_UP_L1': 13, 'SH_DOWN_L1': 9, 'SH_AV_L0': 6, 'SH_AV_L1': 7, 'SH_ADD_L0': 2, 'SH_ADD_L1': 2} extra=2 passes=8
+| q8+int8act+clamp   | loss 2.7514 | acc 39.48% | 0.5s
+  [q8] sh={'SH_WQ_L0': 12, 'SH_WK_L0': 11, 'SH_WV_L0': 11, 'SH_WO_L0': 11, 'SH_GATE_L0': 13, 'SH_UP_L0': 13, 'SH_DOWN_L0': 6, 'SH_WQ_L1': 13, 'SH_WK_L1': 11, 'SH_WV_L1': 11, 'SH_WO_L1': 10, 'SH_GATE_L1': 13, 'SH_UP_L1': 13, 'SH_DOWN_L1': 9, 'SH_AV_L0': 6, 'SH_AV_L1': 7, 'SH_ADD_L0': 2, 'SH_ADD_L1': 2} extra=2 passes=8
+| q8+f32act+clamp    | loss 2.7627 | acc 39.48% | 0.4s
