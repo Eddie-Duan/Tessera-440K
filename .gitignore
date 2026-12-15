@@ -45,3 +45,6 @@ tools/tessera/teacher_v2.npz
 
 # GPU 训练虚拟环境（4.4 GB，不入库）
 .venv_gpu/
+
+# ---- int8 ROM BRAM probe: generated init files ----
+scripts/int8rom_probe/rom*.mem
