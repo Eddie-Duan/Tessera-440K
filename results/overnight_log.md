@@ -96,3 +96,12 @@
 （三个重训变体都在 43–45%）。int8 的代价是 ROM 翻倍（85→~170 RAMB36/140 装不下），per-group 需改 RTL 乘法器；
 **本轮只诊断、未改 RTL，生产仍是 v16 int4 权重**。若继续提分：更大 student（d=192/L=3）比 int8 权重更划算。
 实验脚本：`tools/tessera/{diag_quant,diag_i8,diag_float,eval_modes}.py`；日志 `results/{diag_quant,diag_quant_disc,distill_i8,distill_float,eval_i8_deploy,eval_i8_fp32act,eval_float}.log`。
+
+---
+
+**晚场（17:00–20:15）续**：新尺 eval_v2 + 语料 v2 + S0–S3 筛选/30k 负结果（v17=否）+ BPE 实验 +
+固件/UART 演示 + FFN 容量实验（8k/30k/384/448）+ v19 构建失败（BRAM 144.5/140，32,768 字悬崖）
++ 评测口径修复（`recalibrate` / FFN 推断 / 标签撞车）→ 全量记录见 `docs/90_experiment_report.md`
+§9–§11、`docs/65_distill.md` §7–§8、`docs/20_verify.md` §8、`docs/30_build.md` §9；
+计划 `results/_improve_plan.md`、训练账 `results/exp/train_log.md`、榜单 `results/eval_v2/leaderboard.md`、
+BPE `results/bpe/report.md`、固件 `results/fw/report.md`。生产保持 v16（`c4a36f80`）+ v18 bit + FFN=320。

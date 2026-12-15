@@ -578,3 +578,37 @@ v16 判平（old 略正、new 略负）；且 F448_30k 不及 F448_8k（new128 �
 - 评测：`results/exp/eval_ffn_paired.log`、`results/eval_v2/{results.json,leaderboard.md,last_run.log}`
 - 构建：`results/exp/ffn448_synth/{utilization.rpt,timing_synth.rpt,bd_vivado_v19.log}`、
   `results/exp/deploy_F448_8k_{run_all,sim}.log`、`results/exp/deploy_v16_restore_sim.log`
+
+## 11. 尝试台账（全量，含失败/未采用/未执行）
+
+> 一轮之内做过的所有尝试都列在这里，**失败与否决也记**；每条给出证据路径方便复核。
+> 下午段（12:20–17:00）原始日志 `results/overnight_log.md`，晚段（17:00–20:15）在 §9–§10 与
+> `results/exp/train_log.md`、`results/eval_v2/leaderboard.md`、`results/bpe/report.md`、
+> `results/fw/report.md`；设计/计划 `results/_improve_plan.md`（本轮已入库）。
+
+| # | 尝试（时间） | 做法 | 结果（实测） | 判定 | 证据 |
+|---|---|---|---|---|---|
+| 1 | 教师 v2（12:21） | 27.5M 参数 / 8 层，seq128×48，8k 步 | val 57.01%（seq64）/ 57.89%（seq128） | 教师更强但学生未提升 | `docs/65` §2.1、`results/overnight_log.md` §1、`teacher.meta.json` |
+| 2 | 蒸馏 α sweep（12:45） | α=0.3/0.5/0.7，2000 步 | 24.81 / **40.36** / 24.62% | 取 α=0.5 | `results/distill_sweep_v2.log` |
+| 3 | run A（12:52） | seq128×48、α=0.5、教师 v2、70k | OOM@13.1k 中断；best 41.67/41.83 | 不推荐 | `results/overnight_log.md` §1、`trained_v2.npz` |
+| 4 | resume 60k（13:20） | `--init trained_v2` → v2b | res 23k 后退化到 35.8%，手动终止；best 41.51/41.72 | 不推荐 | `trained_v2b.npz`、`overnight_log.md` §1 |
+| 5 | fresh v2c（13:49） | 旧配方 + 教师 v2、30k、seq64×64 | 43.88/42.55%，loss 2.43/2.47（更低） | **未超 v16（44.06/42.74）** → 保留 v16 | `docs/65` §3.5、`overnight_log.md` §4 |
+| 6 | v2d 低 lr 续训（14:27） | lr 1e-4，20k 预算 | 10.8k 二次 OOM；43.42/42.32 | 不推荐 | `trained_v2d.npz`、`overnight_log.md` §1 |
+| 7 | 采样 v17（13:32） | 采样 RTL（未标定 shift 13/14） | T=1 板上乱码（168/181/234…）；与仿真逐位一致 | 根因=温度映射；修 shift 11/12 | `overnight_log.md` §2 |
+| 8 | v18 bit（13:47） | 标定后采样 RTL，v16 权重 | 贪心 48/48 金标；T=1/T=2 可读且 = `tb_sample`；固定种子可复现；post-impl WNS 1.721 | **采纳（已上板）** | `overnight_log.md` §2–§3、`docs/20_verify.md` |
+| 9 | 量化 vs 容量诊断（下午） | 推理期换格点 + int8/float 重训消融 | int8 权重 +1.26/+1.31 pt 但 ROM 翻倍（~170/140 装不下）；float 无增益；激活/移位 ≈0.05 pt | 瓶颈=容量/架构；本轮不改 RTL | `docs/65` §3.6、`overnight_log.md` §7、`results/diag_*` |
+| 10 | 新评测尺 eval_v2（14:50） | 1M token 全量 4 格 + bootstrap CI + 配对差 | v16 = 43.859/42.784/44.289/43.264；旧 44.06 与 old64 差 −0.20（不显著） | **采纳** | §9.1、`results/eval_v2/leaderboard.md` |
+| 11 | 语料 v2（17:xx） | 60–80 本新书 + 留出集 | 67.6 MB（3.1×）；`corpus_v2_train` / `eval_new_1m` | 采纳为实验语料（生产权重未用） | `results/corpus_v2/summary.md` |
+| 12 | S0–S3 筛选（17:2x） | 8k 步 × 4 配置 | S3（seq128+corpus_v2）最优；语料 v2 +0.43~+0.50、seq128 +1.74/+1.44 | 选 S3 跑 30k | §9.2、`results/exp/train_log.md` §1 |
+| 13 | best_S3_30k（17:5x–18:34） | S3 30k 步（首跑 OOM，18:05 重启） | 四格全负：−1.545/−0.389/−1.851/−0.562；CE_uni +0.042~+0.091；30k 相比 8k 无提升 | **v17=否**；根因 teacher 真 seq128 仅 47.8% | §9.2–9.3、`results/exp/best_S3_30k*.log` |
+| 14 | 误部署→回退（18:34–18:42） | 把 best_S3_30k 写进生产 | 18:41 复评后立即回退 v16（未建 bit、未烧板） | 教训：训练完成≠可部署 | §9.3、`results/mem_v16_backup/` |
+| 15 | BPE V=512（17:xx–18:xx） | 自写 BPE（257+255 merge），同参数 student/teacher | bpb 2.79–2.88 vs 字节 3.56–3.67（Δ +0.74~+0.82，8/8） | 值得集成；**本轮未集成**（需改 9-bit 传输外壳，~1–1.5 人日） | §9.4、`results/bpe/report.md` |
+| 16 | BPE 归因对照 | teacher 同上下文自然温度对照 | 净效应仅 +0.07~+0.17 bpb；Δbpb 是 BPE+corpus_v2 合并效应 | 归因限定；byte-on-corpus_v2 对照未做 | `results/bpe/report.md` §3.5/§4 |
+| 17 | 固件演示整理（18:xx） | 去回显/纯 ASCII/`[out]`/默认 T=1/默认散文 prompt/丢尾竞态修复 | COM11 实测 48 token；连续 4 次逐位一致 | **采纳（已上板）** | §9.5、`results/fw/report.md` |
+| 18 | 温度标定（temp_calib） | v16 logit std≈35k；shift 扫描 | shift 11/12 可用（原 13/14 必乱码） | 已固化进 RTL/文档 | §9.5、`results/exp/temp_calib.py` |
+| 19 | FFN=320/384/448 8k（19:0x–19:4x） | 探针同配方 8k | S0 42.473/41.345/42.430/41.330；F384 43.134/42.265/43.088/42.317；F448 44.138/43.223/44.089/43.336；F448−S0 +1.67~+2.01 | 宽度**加速收敛** | §10.1–10.2、`results/exp/ffn_probe.log|.json` |
+| 20 | FFN=448 30k（19:22–19:47） | F448 满跑 30k | 44.323/43.010/44.156/42.901；与 v16 判平（+0.46/+0.23/−0.13/−0.36）；不及 F448_8k（new128 −0.435） | **不采用**：30k 配方到平台 | §10.2、`results/exp/ffn_probe30k.log|.json` |
+| 21 | v19（FFN=448）构建（19:50–20:02） | `bd.tcl bitstream` | 综合 WNS +5.357；BRAM **144.5/140**；`place_design` DRC UTLZ-1 → **无 bit** | **不采用**：32,768 字悬崖；FFN ≤ 404 才装得下 | §10.4、`docs/20_verify.md` §8、`results/exp/ffn448_synth/` |
+| 22 | 30k ckpt "崩了" 诊断（19:48–19:50） | `diag30k.py` 重载 ckpt 复评 | ckpt 正常（首 8 批 43.95%、24 批 44.19%）；假跌根因=restore best 后未 recalibrate | 修 `train_distill`/`ffn_probe` | §10.3、`results/exp/diag30k.*` |
+| 23 | 参考/非部署 ckpt（eval_v2 附录） | `trained_i8`（int8 重训）、`trained_float`（fp32）、`trained_from_mem`（旧路线）、`trained_v2c` | 部署口径下 i8 21.19/20.64、float 16.18（非部署口径）；from_mem 40.70/39.52；v2c 43.56/42.56 | 均**非生产**（i8/float 口径不匹配，v2c 未超 v16） | `results/eval_v2/leaderboard.md` 附录、`docs/65` §3.6 |
+| — | **未执行/未做** | ① S0-30k 对照（大概率复现 v16）；② byte-on-corpus_v2 对照（BPE 归因）；③ BPE 集成（改 9-bit 外壳+固件）；④ 更强 seq128 teacher；⑤ FFN>404（需改 ROM 组织）；⑥ `docs/50_technique.md` E0–E7 板级测量 ladder（本轮板未连/未做）；⑦ int8 权重与 per-group 缩放（装不下/需改 RTL） | — | 留给下一轮，按需授权 | `docs/50_technique.md`、`docs/65` §3.6、§9.6 |
