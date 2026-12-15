@@ -20,6 +20,7 @@
 | 采样（12/15） | `CTRL[2]`/`CTRL[3]` 采样 RTL 上板：贪心 48/48 与 v16 金标逐位一致；T=1/T=2 可读且与 xsim `tb_sample` 逐位一致（温度标定 `shift=11/12`）；bit `tessera_ps_v18.bit` |
 | 学生 v2（12/15，教师 v2 27.5M） | 24-batch 公平评测 **43.88%**（seq64）/ 42.55%（seq128）vs 旧 44.06 / 42.74 → **未超过基线（−0.18 点），但 loss 2.51→2.43**；生产保留 v16 权重（见 `65_distill.md` §3.5） |
 | 量化 vs 容量诊断（12/15） | 推理期换格点（换格点=换权重，掉 5–20 点）；重训同配置：int8 权重 **45.32 / 44.05**（+1.26/+1.31 点）、float 学生 43.88 / 43.20；激活/移位仅 ~0.05 点 → **4-bit 权重损失 ≈1.3 点，44% 天花板主因是容量**（`65_distill.md` §3.6） |
+| 最终验收（12/15 16:00 独立重跑） | `sim.ps1` 9 tb **ALL PASS**；重烧 v18 后板上贪心 `zzzzzzzz` / `ROMEO:` 各 **48/48** 与 golden 一致、`First:\n\n` 48×`32`；T=1 采样两次运行逐 token 相同；固件串口实测 TTFT **22.37 ms**、TPOT **5.14 ms**、**194.6 token/s** |
 
 **一句话教训：** 每一层抽象（Python → RTL → 综合 → 比特流 → 板子）都会引入只能在该层观测到的故障。**必须为每一层准备一个独立的观测手段**，否则"上一步通过"会被误当成"下一步也对"。
 
@@ -370,6 +371,13 @@ int8 的 q/k 均值约 65~75，16 维点积典型幅值 2.1×10⁴。`sat8((Q·K
 | 蒸馏（30,000 步） | 2398 s，验证准确率 44.06% |
 | 教师（1200 万参数） | 55.54% |
 | 量化一致性 | 余弦 1.0000，argmax 8/8 |
+
+> **上板复测（12/15 16:00，独立验收）**：`xsdb -eval "source results/_v18_board_all.tcl"` 重跑同一
+> 脚本 → 贪心 `zzzzzzzz` / `ROMEO:` 48/48 与 `results/vectors/golden_board_prompts.json` 逐 token 一致、
+> `First:\n\n` 48×`32`、T=1 两次运行逐 token 相同；固件（`sw/tess_main.c`，`TESS_CONSOLE_UART=0` → UART0
+> = 板上 CH340，当前枚举为 **COM11**，115200-8N1）实测 `ROMEO:` → 47 token，`cycles=13,192,617`、
+> TTFT 22.37 ms、TPOT 5.14 ms、194.6 token/s。复测脚本 `results/_v18_board_all.tcl`，日志
+> `results/_v18_verify.log`；工程仓库 `main` = `recover-v5` = `a45b9da`，worktree clean。
 
 ---
 
