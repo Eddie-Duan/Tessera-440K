@@ -33,6 +33,17 @@ module tb_norm;
   always #5 clk = ~clk;
 
   integer i, m, j, errs, checks, cyc, seed;
+
+  // 回归：f_sat8 边界语义（越界必须钳到 ±127，不能回绕；下界是 -127 不是 -128）
+  task automatic chk_sat(input logic signed [31:0] x, input logic signed [7:0] e, input string nm);
+    logic signed [7:0] g;
+    g = f_sat8(x);
+    checks++;
+    if (g !== e) begin
+      errs++;
+      if (errs < 10) $display("[FAIL] f_sat8(%0d)=%0d exp %0d [%s]", x, g, e, nm);
+    end
+  endtask
   int ss, bl, ksh;
   logic [63:0] expw, gotw;
 
@@ -70,8 +81,40 @@ module tb_norm;
         end
       end
     end
+    // ---------------- 回归：f_sat8 负向/正向饱和边界 ----------------
+    // 锁住 v15 板上暴露的 bug：负向溢出不能回绕成低 8 位，必须钳到 -127。
+    // 注意 f_sat8 的下界是 -127（不是 -128）：-128 也要钳到 -127。
+    chk_sat(-32'sd128, -8'sd127, "-128->-127");
+    chk_sat(-32'sd129, -8'sd127, "-129->-127");
+    chk_sat(-32'sd200, -8'sd127, "-200->-127");
+    chk_sat(-32'sd256, -8'sd127, "-256->-127");
+    chk_sat(-32'sd32768, -8'sd127, "-32768->-127");
+    chk_sat(32'sh8000_0000, -8'sd127, "INT_MIN->-127");
+    chk_sat(32'shFFFF_FF81, -8'sd127, "-127->-127");
+    chk_sat(-32'sd126, -8'sd126, "-126");
+    chk_sat(-32'sd1, -8'sd1, "-1");
+    chk_sat(32'sd0, 8'sd0, "0");
+    chk_sat(32'sd126, 8'sd126, "126");
+    chk_sat(32'sd127, 8'sd127, "127");
+    chk_sat(32'sd128, 8'sd127, "128->127");
+    chk_sat(32'sd200, 8'sd127, "200->127");
+    chk_sat(32'sd255, 8'sd127, "255->127");
+    chk_sat(32'sd32768, 8'sd127, "32768->127");
+    chk_sat(32'sh7FFF_FFFF, 8'sd127, "INT_MAX->127");
+    // 重量化路径 f_sat8(f_rsh(x, s))：模拟 acc*MUL 之后"移位再饱和"的溢出场景
+    //   f_rsh(-25600, 7) = -200 -> -127；f_rsh(25600, 7) = 200 -> 127
+    begin
+      automatic logic signed [31:0] q;
+      q = f_rsh(-32'sd25600, 7);  chk_sat(q, -8'sd127, "rs(-25600,7)=-200");
+      q = f_rsh( 32'sd25600, 7);  chk_sat(q,  8'sd127, "rs(25600,7)=200");
+      q = f_rsh(-32'sd16384, 7);  chk_sat(q, -8'sd127, "rs(-16384,7)=-128");
+      q = f_rsh( 32'sd16384, 7);  chk_sat(q,  8'sd127, "rs(16384,7)=128");
+      q = f_rsh(-32'sd16256, 7);  chk_sat(q, -8'sd127, "rs(-16256,7)=-127");
+      q = f_rsh(-32'sd16256 * 32'sd64, 13); chk_sat(q, -8'sd127, "acc*mul 溢出负端");
+    end
     if (errs == 0) $display("[PASS] %0d/%0d cycles=%0d", checks, checks, cyc);
     else           $display("[FAIL] %0d/%0d", checks-errs, checks);
     $finish;
   end
 endmodule
+
