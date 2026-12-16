@@ -514,7 +514,8 @@ module tb_axil;
     cyc = {cyc_hi[15:0], cyc_lo[15:0]};
     $display("[TB] CYCLES = %0d (perf_cycle=%0d)", cyc, dut.u_core.perf_cycle);
     chk("CYCLES lo/hi == sched.perf_cycle", (cyc == dut.u_core.perf_cycle));
-    chk("CYCLES in sane range (NGEN=2, NP=6: 0.5M..4M)", (cyc > 32'd500000) && (cyc < 32'd4000000));
+    // v23 双缓冲后 NGEN=2/NP=6 约 48.4 万拍（v22 约 64 万）；下界放宽到 35 万，只防"明显没跑"。
+    chk("CYCLES in sane range (NGEN=2, NP=6: 0.35M..2M)", (cyc > 32'd350000) && (cyc < 32'd2000000));
     chk("sched produced 2 tokens (NGEN=2, NP=6)", (tok_count == 2));
     chk("sched token0 == golden First[0]", (tok_seen0 == GOLD_FIRST0));
     chk("sched token1 == golden First[1]", (tok_seen1 == GOLD_FIRST1));

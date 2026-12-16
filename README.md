@@ -9,34 +9,35 @@ Zynq-7020 上的一个 44 万参数 Transformer 推理加速器：**用真实硬
 
 ---
 
-## 0. 当前状态（2026-12-16，v22 = BPE 9-bit 词表 + int8 权重 + PL 去 token 化 + gemm_row 流水化，吞吐 1.7–2.8×）
+## 0. 当前状态（2026-12-16，v23 = BPE 9-bit 词表 + int8 权重 + PL 去 token 化 + gemm_row 流水化 + 双缓冲；decode 418 tok/s、prefill(12) 14.3 ms）
 
 | 项 | 状态 |
 |---|---|
-| **板上逐 token 对拍** | ✅ **通过**（v22：`prj/tessera_ps/tessera_ps_v22.bit`，SHA256 `9668D38A…7B34`；v21 `59498DAF…A519`、v20、v18/v16 存档） |
+| **板上逐 token 对拍** | ✅ **通过**（v23：`prj/tessera_ps/tessera_ps_v23.bit`，SHA256 `A3B3BEAE…AC76`；v22 `9668D38A…7B34`、v21 `59498DAF…A519`、v20、v18/v16 存档） |
 | 默认 prompt `It was the best of times, it was`（12 BPE token） | 贪心 48 token = 预期 **48/48**（`[out] , the most most side of fave the mooccertained and side the mootty of so me.  It was a days `） |
 | `zzzzzzzz` / `First:\n\n` / `ROMEO:` | 贪心 48 token = golden **48/48**；`tessera!` 贪心首 token=EOS（JTAG 读满 48、串口固件早停） |
-| **采样** | T=1 两次 48 token 逐位一致；T=1/T=2 前 8 = `[108,95,207,68,187,92,149,66]` / `[135,27,2,39,119,201,226,79]` = `tb_sample` RUN1/RUN3；v18 标定 shift 11/12 沿用 |
-| **仿真** | `pwsh -File scripts/sim.ps1` → **ALL PASS**（10 tb：tb_axil **113/113**、tb_gemm_row 144/144 cycles=3392、tb_model E2E 8 步 × 512 logits **逐值相等**、tb_sample 7/7；`results/exp/deploy_v22_pipe_sim.log`） |
-| 时序/资源（v22） | 实现后 **WNS +3.063 ns / WHS +0.073 ns**（TNS/THS 0，0 违例；50 MHz 满足）；Slice LUT **13,228（24.86%）**、FF 5,519、BRAM **118.5/140（84.64%）**、DSP 36（`results/bd_vivado_v22.log`） |
-| **v22 改了什么** | 仅 `rtl/gemm_row.sv`：S_RUN 单计数器流水（去掉 S_RUN2/3/4），每 8-MAC 组 1 拍；行模型 4·kw8+1 → **kw8+3** 拍（K=128 行 97→52、K=320 行 241→124）；整数语义逐位不变，**协议/权重/固件/golden 全不变**（v21 ELF 继续用）。`docs/90` §14、`docs/20` §11 |
-| **吞吐实测（v22，50 MHz）** | E1/E2 板级（COM11，10 prompt×2）：**TTFT = 2.30 ms + 1.175 ms×NP**（~58.7k 拍/token）、**TPOT = 3.36 ms + 3.45 µs×NP**（~173 拍/上下文 token）；NP=12：TTFT **15.914 ms**（v21 43.838，**2.76×**）、TPOT **3.404 ms**（v21 5.731，**1.68×**）、48-token e2e **175.925 ms / 272.8 tok/s**（v21 313.221 ms / 153.2 tok/s，**1.78×**）；`results/hw_measure_v22.{csv,log}` |
-| 拍数（50 MHz，v22） | `tessera!`(5)+48 = 8,337,201、`ROMEO:`(6)+48 = 8,402,217、`zzzzzzzz`(8)+48 = 8,532,729、`It was…`(12)+48 = 8,795,817（v21 对应 14.39M–15.66M，×1.73–1.78）；decode ≈ 166.9k 拍/token（3.34 ms → 299 tok/s） |
+| **采样** | T=1 连跑 3 次 48 token 逐位一致（`sample1_again` 曾丢 4 token = JTAG 读循环瞬态，同配置重测 3/3 一致，`docs/90` §15.5）；T=1/T=2 前 8 = `[108,95,207,68,187,92,149,66]` / `[135,27,2,39,119,201,226,79]` = `tb_sample` RUN1/RUN3；v18 标定 shift 11/12 沿用 |
+| **仿真** | `pwsh -File scripts/sim.ps1` → **ALL PASS**（10 tb：tb_axil **113/113**、tb_gemm_row 144/144 cycles=2192、tb_gemm_simple 16/16 cycles=100、tb_model E2E 8 步 × 512 logits **逐值相等**（总拍 1,538,585）、tb_sample 7/7；`results/exp/deploy_v23_sim.log`） |
+| 时序/资源（v23） | 实现后 **WNS +2.691 ns / WHS +0.058 ns**（post-synth WNS +5.819；TNS/THS 0，0 违例；50 MHz 满足）；Slice LUT **14,197（26.69%）**、FF 5,601、BRAM **116.5/140（83.21%）**、DSP 36（`results/bd_vivado_v23.log`；报告副本 `results/exp/int8_v23_synth/`） |
+| **v23 改了什么** | 仍只改 `rtl/gemm_row.sv`：行缓冲**乒乓双缓冲**（loader 预取第 n+1 行同时 runner 算第 n 行）+ `t` 单环 n 流水（S_RUN/S_RUN4 合一）；行模型 nt≥2 → `2E + nr·nt(E+4)`（每块省 (nr−1)·2E 拍启动）、nt=1 → `(2nr+1)E+4`；K=128 解码行 **52→32 拍**（load 32 与 run 32 对齐）；整数语义/协议/权重/固件/golden 全不变（v21 ELF 继续用）。`docs/90` §15、`docs/20` §12 |
+| **吞吐实测（v23，50 MHz）** | E1/E2 板级（COM11，10 prompt×2，两遍逐位一致）：NP=12：TTFT **14.291 ms**（v22 15.914，**1.11×**；v21 43.838，**3.07×**）、TPOT **2.420 ms**（v22 3.404，**1.41×**；v21 5.731，**2.37×**）、48-token e2e **128.077 ms / 374.7 tok/s**（v22 175.925 ms / 272.8 tok/s；v21 313.221 ms / 153.2 tok/s）；NP=32：TTFT 38.273 ms、TPOT 2.487 ms、e2e 155.180 ms / 309.3 tok/s（decode 402.0 tok/s）；拟合（NP≥3）：**TTFT ≈ 0.4 ms + 1.18 ms×NP**、**TPOT ≈ 2.38 ms + 3.5 µs×NP**；NP≤2 的 TTFT 被固件固定开销 ~3.47 ms 封底；`results/hw_measure_v23.{csv,log}`、`results/hw_measure.csv` |
+| 拍数（50 MHz，v23） | `tessera!`(5)+48 = **5,944,809**、`First:\n\n`/`ROMEO:`(6)+48 = **6,009,825**、`zzzzzzzz`(8)+48 = **6,140,337**、`It was…`(12)+48 = **6,403,425**（v22 8.34M–8.80M → **1.37–1.40×**；v21 14.39M–15.66M → **×2.42–2.45**）；decode ≈ **117.7k 拍/token**（2.35 ms → 418 tok/s） |
 | **v21 改了什么** | BPE 512 词表（base 90 + 422 merges，id0=EOS）：**9-bit token 协议**（PROMPT 写 0x200 清指针 / 9-bit token；TOKEN 读 `{空,tok[8:0]}`；FIFO 16×9；NP 默认 12）、**PL 去 token 化** `rtl/tok_detok.sv`（512×64 ROM `mem/hex/detok.mem`，LCD 第 2 行 + UART 逐字节文本）、固件 BPE encode/decode（`sw/tess_tok.h`）；权重 = BPE-int8 重训（qmax=127、calib pin `[80,388,96,61,3]`、best_step 27500）；工具链/量化/golden/mem/tb 全切 BPE。`docs/90` §13、`docs/66` §13、`docs/70` §18 |
 | **BPE 集成收益（评测尺）** | 同尺 bpb：old100k **3.6349→2.8165**（Δ **+0.8184**，−22.5%）、new1m **3.5983→2.7364**（Δ **+0.8619**，−24.0%）；8/8 配对对照 CI 不含 0、跨 σ/两格点一致；同参 393,728、FFN=320；`results/exp/bpe_i8_eval.md` |
 | **无头固件构建** | 无需 Vitis GUI：`make clean && make all` → `tess_app.elf` **286,244 B**、sha256 `48FE74B1…AF145`；COM11 实测（v21）默认 prompt/T=1：`TTFT=43.839ms TPOT=5.731ms decode=174.4 tok/s e2e=153.2 tok/s`（v22 复测见上；`results/hw_v21_fw_uart.log`、`docs/30` §12） |
 | **评测尺（eval_v2）** | v20 字节-int8 四格 **45.199 / 44.254 / 44.949 / 44.029**（vs v16 **+1.34 / +1.47 / +0.66 / +0.77**，CI 不含 0）；v16 = 43.859 / 42.784 / 44.289 / 43.264；`results/eval_v2/leaderboard.md`（458 行，含 B.3 BPE 跨 tokenizer 章） |
-| **v21 历史（12/16 08:45，BPE 生产）** | 已被 v22 取代（仅 gemm_row 流水化差异；协议/权重/固件/golden 相同）；v21 bit 保留 `tessera_ps_v21.bit`；`docs/90` §13 |
+| **v22 历史（12/16 09:45，流水化生产）** | 已被 v23 取代（仅 gemm_row 双缓冲差异；协议/权重/固件/golden 相同）；v22 bit 保留 `tessera_ps_v22.bit`；`docs/90` §14 |
+| **v21 历史（12/16 08:45，BPE 生产）** | 已被 v23 取代（仅 gemm_row 流水化+双缓冲差异；协议/权重/固件/golden 相同）；v21 bit 保留 `tessera_ps_v21.bit`；`docs/90` §13 |
 | **v20 历史（12/15，int8 字节模型）** | 上板 48/48×3；FFN=320；已被 v21 取代（权重/协议不兼容）；`docs/90` §12 |
 | **历史：v16/v18/v19** | v16（int4 权重 43.859/42.784/44.289/43.264）；v18（采样路径 shift 11/12）；v19（FFN=448 int4，BRAM 144.5/140 未出 bit，§10）；BPE 词表实验（int4 格点，bpb +0.74~+0.82，已真上线 §13） |
-| **已知限制（仍在）** | ① 吞吐仍有余量：decode 166.9k 拍/token 中 ~88% 是 GEMM、load 占比高 → **E6 双缓冲**预期再 ~1.4×；prefill 57–59k 拍/token 已近权重流下限 49,216 拍 → 再上台阶须 **E5 4-token prefill**（跨 token 复用权重）；② FFN 仍 320（int8 3×32-bit ROM 每组 32,768 字已满，加宽即 96→128 块）；③ 生成文本弱/循环（44 万参数上限）；④ byte-on-corpus_v2 归因对照未做 |
+| **已知限制（仍在）** | ① 吞吐：decode 117.7k 拍/token = GEMM 70% + **LM Head 21.8%（仍 3 拍/组，未流水；做掉约再 −8%）** + attn 5.5% + 其余 ~3%；K=128 行 load 32 拍 = run 32 拍已对齐，GEMM 端再压只能靠更宽/多 token；prefill 59.9k 拍/token（= 权重流下限 49,216 拍 ×1.22）→ 再上台阶须 **E5 4-token prefill**（跨 token 复用权重，预期 prefill 再 ~2.5–3×）；② FFN 仍 320（int8 3×32-bit ROM 每组 32,768 字已满，加宽即 96→128 块）；③ 生成文本弱/循环（44 万参数上限）；④ byte-on-corpus_v2 归因对照未做 |
 
 **复现**：
 1. 仿真：`pwsh -File scripts/sim.ps1` → ALL PASS（10 tb）
-2. 出 bit：`vivado -mode batch -source scripts/bd.tcl -tclargs bitstream` → 归档 `prj/tessera_ps/tessera_ps_v22.bit`（旧版 v21/v20/v18/v16 在 `prj/tessera_ps/`）
-3. 上板（BOOT MODE=JTAG）：`xsdb.bat results\_program_v22.tcl`（烧 v22 bit + v21 ELF）→ `xsdb.bat results\_v22_board_all.tcl`（5 prompt 贪心 48 + T=1 两次 + T=2；`python results\_v22_verify_board.py` 校验）→ 对 `results/vectors/golden_board_prompts.json`/`results/fw/v21_report.md`；串口 COM11：`pwsh -File results\exp\run_e1e2_v22.ps1 -Port COM11`（**先确保固件在跑**：`_v22_board_all.tcl` 结尾 ARM 是停的，测串口前重跑 `_program_v22.tcl`）
-4. 调试与账：`docs/90_experiment_report.md`（v22 见 §14、v21 见 §13、v20 见 §12）、`docs/20_verify.md` §11、`docs/30_build.md` §13、`docs/50_technique.md`、`results/hw_measure_v22.*`、`results/exp/deploy_v22_pipe_sim.log`、`results/exp/cycles_hist.log`
-5. 回退：v21 = `tessera_ps_v21.bit` + 同一 ELF；v20 = `tessera_ps_v20.bit` + `results/fw/_tess_main_v20_backup.c`（重编 ELF）+ `trained_i8.npz` 重导 mem；v16 = `trained_v16.npz` + `results/mem_v16_backup/mem/`
+2. 出 bit：`vivado -mode batch -source scripts/bd.tcl -tclargs bitstream` → 归档 `prj/tessera_ps/tessera_ps_v23.bit`（旧版 v22/v21/v20/v18/v16 在 `prj/tessera_ps/`）
+3. 上板（BOOT MODE=JTAG）：`xsdb.bat results\_program_v23.tcl`（烧 v23 bit + v21 ELF）→ `xsdb.bat results\_v23_board_all.tcl`（5 prompt 贪心 48 + T=1 两次 + T=2；`python results\_v23_verify_board.py` 校验）→ 对 `results/vectors/golden_board_prompts.json`/`results/fw/v21_report.md`；串口 COM11：`pwsh -File results\exp\run_e1e2_v23.ps1 -Port COM11`（**先确保固件在跑**：`_v23_board_all.tcl` 结尾 ARM 是停的，测串口前重跑 `_program_v23.tcl`）
+4. 调试与账：`docs/90_experiment_report.md`（v23 见 §15、v22 见 §14、v21 见 §13、v20 见 §12）、`docs/20_verify.md` §12、`docs/30_build.md` §14、`docs/50_technique.md`、`results/hw_measure_v23.*`、`results/exp/deploy_v23_sim.log`、`results/exp/cycles_hist.log`、`results/exp/cycles_summary_v23.txt`
+5. 回退：v22 = `tessera_ps_v22.bit` + 同一 ELF；v21 = `tessera_ps_v21.bit` + 同一 ELF；v20 = `tessera_ps_v20.bit` + `results/fw/_tess_main_v20_backup.c`（重编 ELF）+ `trained_i8.npz` 重导 mem；v16 = `trained_v16.npz` + `results/mem_v16_backup/mem/`
 
 ## 1. 模型
 
@@ -80,14 +81,14 @@ Zynq-7020 上的一个 44 万参数 Transformer 推理加速器：**用真实硬
 
 | 模块 | 测试 | 结果 |
 |---|---|---|
-| `tb_gemm_row` | 确定性 + 随机行 × 多种 klen/nt | `[PASS] 144/144` |
-| `tb_gemm_simple` | 单行直读对拍 | `[PASS] 16/16` |
+| `tb_gemm_row` | 确定性 + 随机行 × 多种 klen/nt | `[PASS] 144/144`（cycles=2192） |
+| `tb_gemm_simple` | 单行直读对拍 | `[PASS] 16/16`（cycles=100） |
 | `tb_norm` | Pow2-RMSNorm（3 token × 128 维） | `[PASS] 71/71` |
 | `tb_softmax` | softmax 行 | `[PASS] 16/16` |
 | `tb_kv` | KV cache 写入/读取（K/V 各 8 头 × 16 维） | `[PASS] 2048/2048` |
 | `tb_lcd_text` | 一帧时序 + 字模像素 | `[PASS] 16/16`（行 1056 拍、帧 554400 拍、DE 384000 像素） |
 | `tb_uart` | 自发自收 6 字节 | `[PASS] 5/5`（434 拍/位 = 115207 bps） |
-| `tb_model` | 整模型 E2E 8 步 × 512 logits vs Python | `[PASS]`（8 步×512 逐值相等；BPE 9-bit 口径） |
+| `tb_model` | 整模型 E2E 8 步 × 512 logits vs Python | `[PASS]`（8 步×512 逐值相等；BPE 9-bit 口径；总拍 1,538,585） |
 | `tb_sample` | 贪心（BPE golden）+ T=1/T=2 采样（7/7） | `[PASS]` |
 | `tb_axil` | AXI-Lite 寄存器/FIFO/LCD/采样路径/9-bit 协议/去 token 化 | `[PASS] 113/113` |
 
@@ -130,24 +131,23 @@ python tools\tessera\run_all.py
 # 2) 单元仿真（10 个 tb，ALL PASS）
 pwsh -File scripts\sim.ps1
 
-# 3) 综合出 bit（~14 分钟；日志 results\bd_vivado_v21.log）
+# 3) 综合出 bit（~15 分钟；日志 results\bd_vivado_v23.log）
 D:\Xilinx\Vivado\2020.2\bin\vivado.bat -mode batch -source scripts\bd.tcl -tclargs bitstream
 
-# 4) 上板（BOOT MODE=JTAG）：烧 v21 bit+ELF → 自动 5 prompt 贪心 + 采样 + 校验
-D:\Xilinx\Vivado\2020.2\bin\xsdb.bat results\_program_v21.tcl
-D:\Xilinx\Vivado\2020.2\bin\xsdb.bat results\_v21_board_all.tcl
+# 4) 上板（BOOT MODE=JTAG）：烧 v23 bit+ELF → 自动 5 prompt 贪心 + 采样 + 校验
+D:\Xilinx\Vivado\2020.2\bin\xsdb.bat results\_program_v23.tcl
+D:\Xilinx\Vivado\2020.2\bin\xsdb.bat results\_v23_board_all.tcl
 ```
 
 ## 6. 已知限制（诚实清单）
 
-1. **顺序执行、非流水**：每 8 个 MAC 花 3 拍（BRAM 同步读的 1 拍延迟），peak 只有 2.67 MAC/cycle；
-   换来的是每个模块都能被逐字节验证。
+1. **流水化到 load/run 对齐即止**：v22 后 gemm_row 每 8 MAC 1 拍（峰值 8 MAC/cycle）；v23 双缓冲后 K=128 行 load 32 拍 = run 32 拍；只剩 LM Head 仍 3 拍/组未流水。换来的是每个模块都能被逐字节验证。
 2. **Pow2-RMSNorm 无 sqrt**：把 1/rms 近似成 2 的幂，误差约 1 LSB 量级，为的是让 Python 与 RTL 严格可对拍。
 3. **softmax 的 exp 只覆盖 d ≤ 32**（d = max − s），d 更大直接记 0；分数经过 `>>2` 后 90% 被 sat8 压缩。
    这是随机权重模型的产物，真实训练过的权重不会这样。
 4. **PS 只做控制面**：推理全在 PL；ARM 跑 bare-metal 固件（AXI-Lite 寄存器 + BPE 编解码 + UART 文本 + LCD 文本），不做 DMA/中断。
 5. **BRAM 占用**：权重 ROM 393,728 B（int8；3×32-bit 数组各 32,768 字 = 96 块 RAMB36 + gram 1 块）
-   + 激活 amem 61,440 B（7,680×64 bit，部分映射 LUTRAM）+ detok 512×64（1 块）→ **118.5/140 块 BRAM（84.6%）**，余 21.5 块；
+   + 激活 amem 61,440 B（7,680×64 bit，部分映射 LUTRAM）+ detok 512×64（1 块）→ **116.5/140 块 BRAM（83.2%）**，余 23.5 块；
    加 ILA 需减 TMAX（`docs/20_verify.md` §4）。
 6. **FFN 未扩容**：生产 FFN=320；`tess_pkg.FFN` 可配，但 int8 下 3×32-bit ROM 每组 32,768 字已用满
    （加宽即 96→128 块，超 BRAM）；int4 下 FFN=448 会超出位平面 ROM 的 32,768 字悬崖，FFN=384 精度
@@ -155,5 +155,5 @@ D:\Xilinx\Vivado\2020.2\bin\xsdb.bat results\_v21_board_all.tcl
 
 7. **生成文本弱**：44 万参数 + 512 BPE 词表，贪心/采样文本时常循环或不成句（bpb 已明显变好，但语言质量仍远低于人写；
    这是规模上限而非 bug，下一轮方向见 `docs/90_experiment_report.md` §13.9）。
-8. **吞吐未优化**：decode ≈ 285.9k 拍/token（5.72 ms @50 MHz，174.9 tok/s）；无多 token/双缓冲/16-lane 并行，
-   `docs/50_technique.md` 的 E0–E7 板级测量仍未跑。
+8. **吞吐仍可再上台阶**：v23 decode ≈ 117.7k 拍/token（2.35 ms @50 MHz，418 tok/s）、prefill(12) 14.3 ms；E1/E2 已测（§0），
+   E5 4-token prefill 与 LM Head 流水未做；16-lane 在 int8 口径下不适用；见 `docs/50_technique.md` §4/§8。

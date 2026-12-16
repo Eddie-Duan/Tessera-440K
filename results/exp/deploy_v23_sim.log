@@ -1,0 +1,11 @@
+tb_axil : [PASS] 113/113
+tb_gemm_row : [PASS] 144/144 cycles=2192
+tb_gemm_simple : [PASS] 16/16 cycles=100
+tb_kv : [PASS] 2048/2048（DEPTH 字全量 + 256 次随机字节使能）
+tb_lcd_text : [PASS] 16/16
+tb_model : E2E PASS（8 步 × 512 logits）
+tb_norm : [PASS] 71/71 cycles=336
+tb_sample : [PASS] greedy tokens == golden zzzzzzzz[0..7]
+tb_softmax : [PASS] 16/16 cycles=272
+tb_uart : [PASS] 5/5
+ALL PASS

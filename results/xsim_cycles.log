@@ -10,20 +10,20 @@ Vivado Simulator 2020.2
 Time resolution is 1 ps
 run -all
 [TB] n_prompt=12 n_gen=8
-[PROG] cyc=499999 st=6 seq=7 pos=0 nt=12 layer=1
-[STEP 0] token=98  cycle=795673  logits=512
-[STEP 1] token=121  cycle=962068  logits=1024
-[PROG] cyc=999999 st=6 seq=11 pos=13 nt=1 layer=0
-[STEP 2] token=73  cycle=1128623  logits=1536
-[STEP 3] token=486  cycle=1295338  logits=2048
-[STEP 4] token=73  cycle=1462213  logits=2560
-[PROG] cyc=1499999 st=6 seq=11 pos=16 nt=1 layer=0
-[STEP 5] token=486  cycle=1629296  logits=3072
-[STEP 6] token=79  cycle=1796539  logits=3584
-[STEP 7] token=193  cycle=1963942  logits=4096
-[TB] 步数=8  logits=4096  cycle=1963937  权重读字节=3150848  MAC=6762368
+[PROG] cyc=499999 st=6 seq=10 pos=0 nt=12 layer=1
+[STEP 0] token=98  cycle=714553  logits=512
+[STEP 1] token=121  cycle=831772  logits=1024
+[STEP 2] token=73  cycle=949151  logits=1536
+[PROG] cyc=999999 st=6 seq=3 pos=14 nt=1 layer=1
+[STEP 3] token=486  cycle=1066690  logits=2048
+[STEP 4] token=73  cycle=1184389  logits=2560
+[STEP 5] token=486  cycle=1302296  logits=3072
+[STEP 6] token=79  cycle=1420363  logits=3584
+[PROG] cyc=1499999 st=6 seq=11 pos=18 nt=1 layer=1
+[STEP 7] token=193  cycle=1538590  logits=4096
+[TB] 步数=8  logits=4096  cycle=1538585  权重读字节=3150848  MAC=6762368
 [TB-DONE] 已写 results/exp/_cyc_logits.txt（512 值）
-$finish called at time : 39279430 ns : File "C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K/results/exp/tb_cycles.sv" Line 237
-run: Time (s): cpu = 00:00:04 ; elapsed = 00:00:27 . Memory (MB): peak = 916.988 ; gain = 367.184
+$finish called at time : 30772390 ns : File "C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K/results/exp/tb_cycles.sv" Line 237
+run: Time (s): cpu = 00:00:02 ; elapsed = 00:00:50 . Memory (MB): peak = 917.129 ; gain = 367.191
 exit
-INFO: [Common 17-206] Exiting xsim at Wed Dec 16 09:23:18 2026...
+INFO: [Common 17-206] Exiting xsim at Wed Dec 16 11:45:40 2026...

@@ -275,3 +275,15 @@ CONFIG.PCW_UART0_BAUD_RATE {115200}
 - 串口 E1/E2（COM11）：**先确认固件在跑**——`_v22_board_all.tcl` 以 `rst -system` 开场只 `fpga`+`ps7_init`，不 `dow`/`con`，跑完 ARM 停在复位态；须先 `xsdb.bat results\_program_v22.tcl` 再 `pwsh -File results\exp\run_e1e2_v22.ps1 -Port COM11` → `results/hw_measure_v22.{csv,log}`。
 - 实测：`ROMEO:`+48 8,402,217 拍（v21 14,568,873）；TTFT(12) 15.914 ms、TPOT(12) 3.404 ms、decode 293.7 tok/s、e2e 175.925 ms（272.8 tok/s）。
 - 回退：v21 = `tessera_ps_v21.bit` + 同一 ELF。
+
+
+## 14. v23（gemm_row 双缓冲）构建 / 烧录 / E1-E2 复测（12/16 11:48–12:10）
+
+- 只需改 `rtl/gemm_row.sv`（+ tb 期望公式）；工具链/权重/固件均不动。
+- 仿真：`pwsh -File scripts/sim.ps1` → ALL PASS（10 tb，`results/exp/deploy_v23_sim.log`）。
+- 出 bit：`vivado -mode batch -source scripts\bd.tcl -log results\bd_vivado_v23.log -journal results\bd_vivado_v23.jou -tclargs bitstream`（15m07s，12/16 11:48:37→12:03:44）→ 归档 `prj/tessera_ps/tessera_ps_v23.bit`（`A3B3BEAE…AC76`）、`tessera_ps_v23.xsa`；实测 **WNS +2.691 / WHS +0.058**、LUT 14,197、BRAM 116.5/140。
+- 烧录：`xsdb.bat results\_program_v23.tcl`（`fpga -file` v23 bit + 下 v21 ELF + `con`）。
+- JTAG 复核：`xsdb.bat results\_v23_board_all.tcl` → `python results\_v23_verify_board.py`（`results/hw_v23_all.log`：5/5 greedy 48/48 + 采样 T1/T2）；采样异常排查见 `results\_v23_sample_retest.tcl`（`results/exp/v23_sample_retest.log`）。
+- 串口 E1/E2（COM11）：先 `xsdb.bat results\_program_v23.tcl` 再 `pwsh -File results\exp\run_e1e2_v23.ps1 -Port COM11` → `results/hw_measure_v23.{csv,log}`（两遍逐位一致）。
+- 实测：`ROMEO:`+48 6,009,825 拍（v22 8,402,217）；TTFT(12) 14.291 ms、TPOT(12) 2.420 ms、decode 413.0 tok/s、e2e 128.077 ms（374.7 tok/s）；NP32 TTFT 38.273 ms、TPOT 2.487 ms（decode 402.0 tok/s）。
+- 回退：v22 = `tessera_ps_v22.bit` + 同一 ELF；v21 = `tessera_ps_v21.bit` + 同一 ELF。

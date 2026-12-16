@@ -21,7 +21,8 @@
 //    行基址作为 trow（例如第 2176..2687 行是 MUL=127/SH=0 的 LM 恒等行；找不到则回退 trow=0）；
 //    参考模型与 DUT 用同一 trow、同一份 mem/hex 表独立重算，逐字节相等仍是硬断言。
 //    期望 48/48 全饱和；任何表下仍要求 nsat>0（否则报“测试无效”），不弱化。
-//  另断言拍数 == nrows*(2*E + nt*(E+4))（E=klen/8），把"2 拍/条目 load + 1 拍/组 run"的吞吐钉死。
+//  另断言拍数 == 2*E + (nrows-1)*max(2E, nt*(E+4)) + nt*(E+4)（E=klen/8），把
+//  "每拍 1 个 32-bit 字载入 + 每拍 1 组 8-MAC" 的吞吐与双缓冲行间隔钉死（v23）。
 // ============================================================================
 `include "tess_pkg.svh"
 
@@ -112,11 +113,14 @@ module tb_gemm_row;
     end
   endtask
 
-  // 期望拍数：每行 2 拍/条目（E=klen/8 条目）+ 每 token (E + 3 拍流水 + 1 拍写)
+  // 期望拍数（v23 双缓冲，见 rtl/gemm_row.sv 头注）：
+  //   E = klen/8；每行载入 2E 拍、运行 nt*(E+4) 拍；载入器与 runner 并行，行间隔 = max(2E, nt*(E+4))；
+  //   总拍数 = 2E + (nr-1)*max(2E, nt*(E+4)) + nt*(E+4)
   function automatic int exp_cycles(input int nr, input int ntt, input int kl);
-    int e;
+    int e, gap;
     e = kl / 8;
-    exp_cycles = nr * (2 * e + ntt * (e + 4));
+    gap = (2 * e > ntt * (e + 4)) ? (2 * e) : (ntt * (e + 4));
+    exp_cycles = 2 * e + (nr - 1) * gap + ntt * (e + 4);
   endfunction
 
   // 选定向相位的 trow：找 16 行连续且全部 SH<=10 的表行（MUL∈[64,127] → 正/负向必饱和）。
@@ -191,7 +195,7 @@ module tb_gemm_row;
     ecyc = exp_cycles(nrows, nt, klen);
     if (cyc != ecyc) begin
       errs++;
-      $display("[FAIL] %s cycles=%0d exp=%0d（2 拍/条目 load + (E+4) 拍/token run）", tag, cyc, ecyc);
+      $display("[FAIL] %s cycles=%0d exp=%0d（v23 双缓冲：行间隔 max(2E, nt*(E+4))）", tag, cyc, ecyc);
     end
   endtask
 

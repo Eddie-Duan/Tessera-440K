@@ -287,3 +287,15 @@ GEMM 输出上，救不了起点精度；emb 占参数量的 16.6%，留 int8 �
 - 上板（`_program_v22.tcl` → `_v22_board_all.tcl` → `_v22_verify_board.py`；`results/hw_v22_all.log`）：**5/5 prompt 贪心 48/48** 对 v21 golden；采样 T=1 两次一致、T=1/T=2 前 8 与 `tb_sample` RUN1/RUN3 一致；`CYCLES` ×1.73–1.78（`ROMEO:`+48 8,402,217；`It was…`+48 8,795,817；v21 14,568,873 / 15,660,585）。
 - 串口（COM11，`run_e1e2_v22.ps1`，`results/hw_measure_v22.{csv,log}`）：TTFT(12)=15.914 ms、TPOT(12)=3.404 ms、decode 293.7 tok/s、48-token e2e 175.925 ms（272.8 tok/s）；E1/E2 拟合与 v21 对比见 `docs/90` §14.4。**坑**：`_v22_board_all.tcl` 以 `rst -system` 开场且不 `dow`/`con`，跑完固件处于停止状态；测串口前先跑 `_program_v22.tcl`。
 - 回退：v21 = `prj/tessera_ps/tessera_ps_v21.bit` + 同一 ELF（协议/权重/golden 不变）；v20 = `tessera_ps_v20.bit` + v20 固件 + `trained_i8.npz` 重导 mem；v16 = `trained_v16.npz` + `results/mem_v16_backup/`。
+
+
+## 12. v23（gemm_row 双缓冲，decode 418 tok/s）构建与上板（12/16 11:48–12:10，生产）
+
+- 改动：仅 `rtl/gemm_row.sv` 行缓冲乒乓双缓冲 + 单环 `t` 流水；`tb_gemm_row`/`tb_gemm_simple` 期望公式同步；`tb_axil` 仅调整 CYCLES 合理区间（下界 0.5M→0.35M）；整数语义/协议/权重/固件/golden 全不变（v21 ELF 继续用）。
+- 仿真：`scripts/sim.ps1` → **10 tb ALL PASS**（`results/exp/deploy_v23_sim.log`；tb_gemm_row 144/144 cycles=2192、tb_gemm_simple 16/16 cycles=100、tb_model E2E 8 步×512 logits 逐值总拍 1,538,585、tb_axil 113/113（CYCLES=483,959）、tb_sample 金标过）。
+- 构建（`results/bd_vivado_v23.log`，11:48:37→12:03:44，exit 0，0 error）：post-synth WNS **+5.819 ns**；post-impl **WNS +2.691 ns / WHS +0.058 ns**（TNS/THS 0，0 失败端点；21,010 端点）；LUT **14,197（26.69%）**、FF 5,601、BRAM **116.5/140（83.21%；116 RAMB36 + 1 RAMB18）**、DSP 36；耗时 15m07s（synth 6m38s + place 1m13s + route 1m38s + bitstream 0m35s）。报告归档 `results/exp/int8_v23_synth/`、`results/synth_ps/`。
+- 产物：`prj/tessera_ps/tessera_ps_v23.bit`（4,045,674 B，SHA256 `A3B3BEAEC25665F7D60BA2B0363213A0122EFE0317CB293D49C69B03937AAC76`）；`tessera_ps_v23.xsa`（1,183,557 B，SHA256 `D6BEF3204270B5C109B92DBB6EE1E233736A57848B0E438D324AE22D00C4186D`）；v22/v21/... 保留。
+- 上板（`_program_v23.tcl` → `_v23_board_all.tcl` → `_v23_verify_board.py`；`results/hw_v23_all.log`）：**5/5 prompt 贪心 48/48** 逐 token 对 v21 golden；采样 T=1 连跑 3 次一致、T=1/T=2 前 8 = `tb_sample` RUN1/RUN3；`CYCLES`：`tessera!`+48 **5,944,809**、`First:\n\n`/`ROMEO:`+48 **6,009,825**、`zzzzzzzz`+48 **6,140,337**、`It was…`+48 **6,403,425**（v22 ×1.37–1.40；v21 ×2.42–2.45）。
+- 串口（COM11，`run_e1e2_v23.ps1`，`results/hw_measure_v23.{csv,log}`，两遍逐位一致）：TTFT(12)=**14.291 ms**、TPOT(12)=**2.420 ms**、decode 413.0 tok/s、48-token e2e **128.077 ms（374.7 tok/s）**；NP32 TPOT 2.487 ms（402.0 tok/s）；拟合（NP≥3）TTFT ≈ 0.4 ms + 1.18 ms×NP、TPOT ≈ 2.38 ms + 3.5 µs×NP；NP≤2 的 TTFT 被固件 ~3.47 ms 固定开销封底。E1/E2 与 v22 对比见 `docs/90` §15.4。
+- 坑：`_v23_board_all.tcl` 同 v22（`rst -system` + 只 `fpga`/`ps7_init`，不 `dow`/`con`）→ 跑完固件停；测串口前先跑 `_program_v23.tcl`。另：`sample1_again` 那次丢 4 token 是 JTAG 读循环瞬态（同配置重测 3/3 一致，`results/exp/v23_sample_retest.log`），非 RTL 问题。
+- 回退：v22 = `prj/tessera_ps/tessera_ps_v22.bit` + 同一 ELF；v21 = `tessera_ps_v21.bit` + 同一 ELF。

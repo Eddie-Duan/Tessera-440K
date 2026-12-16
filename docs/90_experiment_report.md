@@ -628,7 +628,13 @@ v16 判平（old 略正、new 略负）；且 F448_30k 不及 F448_8k（new128 �
 | 38 | 实验 A / v22：gemm_row 流水化（12/16 09:16–09:22） | `rtl/gemm_row.sv` 删 S_RUN2/3/4，单计数器 `t=0..kw8+2`；tb 期望公式同步 | prefill **2.75×**（2,191,897→**795,673**）；decode **1.70×**（283,248→**166,896**/token）；GEMM MAC/cycle prefill 1.90→**5.80**、decode 1.32→**2.49**；sim **10/10 ALL PASS** | **采纳（v22）** | §14.3、`results/exp/deploy_v22_pipe_sim.log` |
 | 39 | v22 构建（12/16 09:29–09:42） | `bd.tcl -tclargs bitstream` | exit 0 / 约 760 s；**WNS +3.063 / WHS +0.073**（0 违例）；LUT 13,228（24.86%）、FF 5,519、BRAM 118.5/140、DSP 36；bit `9668D38A…7B34` | **采纳** | §14.4、`docs/20` §11、`results/bd_vivado_v22.log` |
 | 40 | v22 上板复核 + E1/E2（12/16 09:42–09:45） | JTAG 5 prompt 贪心 48 + 采样；COM11 10 prompt×2 | **5/5×48/48**、采样=tb RUN1/RUN3；CYCLES ×1.73–1.78；**TTFT(12)=15.914 ms（2.76×）、TPOT(12)=3.404 ms（1.68×）、e2e 175.925 ms（272.8 tok/s，1.78×）** | **采纳（生产 v22）** | §14.4、`results/hw_v22_all.log`、`results/hw_measure_v22.*` |
-| — | **未执行/未做** | ① S0-30k 对照（大概率复现 v16）；② byte-on-corpus_v2 对照（BPE 归因）；③ 更强 seq128 teacher / 更大模型；④ FFN>320（int8 下 3×32-bit 已用满 32,768 字，需重排 ROM/外挂存储）；⑤ `docs/50` E0–E7：E1/E2 已测（§14.1）、v22 流水化已做（§14.3）；**E5 4-token prefill、E6 双缓冲（v22 后 decode 变 load-bound，预计再 ~1.4×）、E7 合并未做**；16-lane int4 在 int8 口径下不适用；⑦ 板级采样温度复核（v21 沿用 v18 shift 11/12，tb/板已一致） | — | 留给下一轮，按需授权 | `docs/50_technique.md`、`docs/65` §3.6 |
+| 41 | 实验 B / v23：E6 双缓冲（12/16 11:20–11:46） | `rtl/gemm_row.sv` 行缓冲乒乓（loader/runner 并行）+ 单环 `t`；tb 期望公式改为 `nt==1: (2nr+1)E+4`、`nt≥2: 2E+nr·nt(E+4)` | tb_gemm_row 144/144 cycles 3392→**2192**、tb_gemm_simple 16/16 128→**100**、tb_model E2E PASS（总拍 1,538,585）；首轮 tb_axil 仅 CYCLES 合理区间下界（0.5M）被新速度打破（实测 483,959）→ 放宽 0.35M；全量 **10/10 ALL PASS** | **采纳为 v23** | §15.2、`results/exp/deploy_v23_sim.log` |
+| 42 | 周期归因（v23，12/16 11:44–11:46） | `run_cycles.ps1` → `results/exp/cycles_summary_v23.txt` | prefill(12) **714,553**（2,191,897→795,673→714,553）；decode **117,720**/tok（283,248→166,896→117,720）；构成：GEMM 82,430（70.0%）、**LM Head 25,650（21.8%，仍 3 拍/组未流水）**、attn 6,533、SwiGLU 1,682、norm 565、rope 122、emb/res/copy ~602、misc 136 | 定位 LM Head 为下一可省项（~8%） | §15.3、`results/cycles_hist.log` |
+| 43 | v23 构建（12/16 11:48:37–12:03:44） | `bd.tcl -tclargs bitstream` | exit 0 / **15m07s**；post-synth WNS **+5.819**；**WNS +2.691 / WHS +0.058**（TNS/THS 0，0 违规，21,010 端点）；LUT **14,197**（26.69%）、FF 5,601、BRAM **116.5/140**、DSP 36；bit `A3B3BEAE…AC76`、xsa `D6BEF320…186D` | **采纳** | §15.4、`docs/20` §12、`results/bd_vivado_v23.log`、`results/exp/int8_v23_synth/` |
+| 44 | v23 上板 + E1/E2（12/16 12:04–12:10） | JTAG 5 prompt 贪心 48 + 采样；COM11 10 prompt×2 | **5/5×48/48** 逐 token；T=1 连跑 3 次一致；CYCLES 5,944,809–6,403,425（v22 ×1.37–1.40、v21 ×2.42–2.45）；**TTFT(12)=14.291 ms、TPOT(12)=2.420 ms、e2e 128.077 ms / 374.7 tok/s**；NP32 TTFT 38.273 / TPOT 2.487（402.0 tok/s） | **采纳（生产 v23）** | §15.4、`results/hw_v23_all.log`、`results/hw_measure_v23.*` |
+| 45 | `sample1_again` 丢 4 token 排查（12/16 12:08–12:10） | 同配置 T=1 连跑 3 次（`results/_v23_sample_retest.tcl`） | **3/3 全 48 token 逐位一致**（`sample1_a/b/c`，CYCLES 同 6,201,181）；`again` 那次 44 token、中间连续缺 4 个 = JTAG 读循环瞬态伪影，非 RTL/采样问题 | 记为读伪影，不改 RTL | §15.5、`results/exp/v23_sample_retest.log` |
+| 46 | v23 文档与账（12/16 12:10–12:40） | README / 50 / 90 / 20 / 30 / `hw_measure.csv` | 全部数字实测；`hw_measure.csv` 追加 v23 行 11 条；`cycles_summary_v23.txt`、`int8_v23_synth/` 归档 | 采纳 | 本节、`docs/20` §12、`docs/30` §14 |
+| — | **未执行/未做** | ① S0-30k 对照（大概率复现 v16）；② byte-on-corpus_v2 对照（BPE 归因）；③ 更强 seq128 teacher / 更大模型；④ FFN>320（int8 下 3×32-bit 已用满 32,768 字，需重排 ROM/外挂存储）；⑤ `docs/50` E0–E7：E1/E2 已测（§14.1）、v22 流水化已做（§14.3）、**E6 双缓冲已做（v23，§15）**；**E5 4-token prefill、E7 合并、LM Head 流水（约再 −8%）未做**；16-lane int4 在 int8 口径下不适用；⑦ 板级采样温度复核（v21 沿用 v18 shift 11/12，tb/板已一致） | — | 留给下一轮，按需授权 | `docs/50_technique.md`、`docs/65` §3.6 |
 
 ---
 
@@ -976,3 +982,60 @@ esults/exp/deploy_v22_pipe_sim.log，tb_axil 113/113、tb_sample 贪心金标过
 - 判读：① prefill 斜率 1.175 ms/token ≈ 57–59k 拍 ≈ 权重流下限（393,728 B @ 8 B/拍 = **49,216 拍**）的 ~1.18×，GEMM 5.80/8 MAC/cycle（72% 峰值）→ 再上台阶主要靠**跨 token 复用（E5）**或加宽（受 ROM 限制）；② decode 166.9k 拍/token 中 GEMM ~87.6%，且 K=128 行 load 32 拍 vs run 20 拍 → decode 已变 **load-bound**，下一步 **E6 双缓冲/预取**预期再 ~1.4×；③ int8 口径下 E4 不适用。
 - 遗留（`docs/50`）：E5 4-token prefill（4 token 共享一次权重读，需改 amem 布局/多累加器，预期 prefill 再 ~2.5–3×）；E6 双缓冲（~1.4×）；E7 合并；FFN>320 仍受 3×32K 字 ROM 限制。
 - 复现：`results/exp/run_cycles.ps1`（周期/归因）→ `pwsh -File scripts/sim.ps1` → `scripts\bd.tcl -tclargs bitstream`（~13 min）→ `_program_v22.tcl` → `_v22_board_all.tcl` + `_v22_verify_board.py` → `run_e1e2_v22.ps1 -Port COM11`（先确认固件在跑）。
+
+
+---
+
+## 15. v23：E6 双缓冲/预取（12/16 11:20–12:15）：decode 1.42×，48-token e2e 128 ms / 374.7 tok/s
+
+**一句话**：v22 之后 decode 变 load-bound（K=128 行 load 32 拍 vs run 20 拍）。本实验给 `gemm_row` 加**行缓冲乒乓双缓冲**，让 loader 预取下一行与 runner 计算当前行并行 → **prefill 1.11×、decode 1.42×**（v21→v23 累计 **prefill 3.07×、decode 2.41×**），板级 48-token e2e **128.077 ms（374.7 tok/s）**。整数语义与协议/权重/固件/golden 全不变，回退只需换 bit。
+
+### 15.1 设计（load/run 对齐）
+
+- v22 后每行：先 load 该行 E 个 64-bit 字（E 拍），再逐组 run（nt=1 时 E+4 拍）——同一份行缓冲，load 下一行必须等 run 用完 → 串行。
+- v23：两块行缓冲乒乓；loader 在 runner 干当前行时预取下一行（`ld_arm`/`rdy_cnt`）；runner 用单环 `t`（发地址 / 乘 / 累加 / 写回 在同环错拍）。行模型：
+  **nt=1 → `(2nr+1)E+4` 拍/块**；**nt≥2 → `2E+nr·nt(E+4)` 拍/块**（每块省 `(nr−1)·2E` 拍启动）。
+  K=128 行：**32 拍/行**（load 32 = run 32 完全重叠）；K=320 行：80 拍/行；decode 每 token 的 GEMM+LM 从 166,896 → 117,720。
+- 改动文件：`rtl/gemm_row.sv`（唯一 RTL 改动）；`tb/tb_gemm_row.sv`、`tb/tb_gemm_simple.sv` 期望公式同步；`tb/tb_axil.sv` 仅调 CYCLES 合理区间下界（0.5M→0.35M）。
+- 未改：sched / tess_top / tess_axil / 权重 / mem / params / 固件 / golden。**LM Head 仍走 sched 内独立的 3 拍/组循环**（未走 gemm_row），因此 v22/v23 都没动它（见 §15.3）。
+
+### 15.2 仿真（12/16 11:40–11:50，`results/exp/deploy_v23_sim.log`）→ **10/10 ALL PASS**
+
+- `tb_gemm_row` 144/144（cycles 3392→**2192**）、`tb_gemm_simple` 16/16（cycles 128→**100**）、`tb_model` E2E 8 步×512 logits 逐值（总拍 **1,538,585**，step0 prefill 714,553）、`tb_axil` 113/113（CYCLES=483,959）、`tb_sample` 7/7、`tb_norm` 71/71、`tb_kv` 2048/2048、`tb_lcd_text` 16/16、`tb_softmax` 16/16、`tb_uart` 5/5。
+- 首轮唯一失败：`tb_axil` 的 `CYCLES in sane range (0.5M..4M)` —— 速度提升后 NGEN=2/NP=6 只有 483,959 拍（v22 约 64 万）→ 下界放宽到 0.35M（注释写明只防"明显没跑"）。其余 9 tb 一次过。
+
+### 15.3 周期归因（`results/exp/cycles_summary_v23.txt`、`results/cycles_hist.log`）
+
+| 指标 | v21 | v22 | **v23** | v23/v22 |
+|---|---|---|---|---|
+| prefill(12) 总拍 | 2,191,897 | 795,673 | **714,553** | **1.11×** |
+| decode 平均 拍/token | 283,248 | 166,896 | **117,720** | **1.42×** |
+
+- prefill 714,553 构成：GEMM **596,790（83.5%）**、LM Head 25,650（3.6%）、attn 58,288（8.2%）、SwiGLU 20,162（2.8%）、norm 5,493、rope 1,442、emb/res/copy 6,586。
+- decode 117,720 构成：GEMM **82,430（70.0%）**、**LM Head 25,650（21.8%，未流水）**、attn 6,533（5.5%）、SwiGLU 1,682、norm 565、rope 122、emb/res/copy 602、misc 136。
+- prefill 增益只有 1.11× 的原因：prefill nt=12 时 v22 的行模型已把 load 摊销（`nr(2E+nt(E+4))` vs v23 的 `2E+nr·nt(E+4)`，只省每块启动的 (nr−1)·2E 拍）；decode 才是主要受益者（每行 52→32 拍）。
+- prefill 每 token 边际成本 = **59,904 拍** = K=128 行 (1,920+512)×20 + K=320 行 256×44；权重流下限 49,216 拍 → 59,904/49,216 = **1.22×**。
+- decode 剩余可省：**LM Head 25,650 拍/ token（21.8%）** 是 3 拍/组的独立循环，流水化后约 −8%（→ ~108k 拍/token ≈ 455 tok/s）；再往下是 E5。
+
+### 15.4 上板验收（12/16 12:04–12:10，全部实测）
+
+- 构建（`results/bd_vivado_v23.log`，11:48:37→12:03:44，exit 0）：post-synth WNS **+5.819 ns**；post-impl **WNS +2.691 / WHS +0.058**（TNS/THS 0，0 违规，21,010 端点）；LUT **14,197（26.69%）**、FF 5,601、BRAM **116.5/140（83.21%）**、DSP 36；15m07s（synth 6m38s + place 1m13s + route 1m38s + bitstream 0m35s）。
+- 产物：`prj/tessera_ps/tessera_ps_v23.bit`（4,045,674 B，SHA256 `A3B3BEAEC25665F7D60BA2B0363213A0122EFE0317CB293D49C69B03937AAC76`）、`tessera_ps_v23.xsa`（`D6BEF320…186D`）；v22/v21/... 保留；**ELF 未变**（`tess_app.elf` sha256 `48FE74B1…AF145`）。
+- JTAG（`_program_v23.tcl` → `_v23_board_all.tcl` → `_v23_verify_board.py` OK；`results/hw_v23_all.log`）：贪心 **5/5 × 48/48** 逐 token 一致（v21 golden）；采样 T=1 连跑 3 次一致、前 8 `[108,95,207,68,187,92,149,66]`，T=2 前 8 `[135,27,2,39,119,201,226,79]` = `tb_sample` RUN1/RUN3。
+- CYCLES（同 prompt 同 ELF）：`tessera!`(5)+48 **5,944,809**（v22 8,337,201 → 1.40×；v21 14,387,505 → 2.42×）；`First:\n\n`/`ROMEO:`(6)+48 **6,009,825**（8,402,217 → 1.40×）；`zzzzzzzz`(8)+48 **6,140,337**（8,532,729 → 1.39×）；`It was…`(12)+48 **6,403,425**（8,795,817 → 1.37×；v21 15,660,585 → 2.45×）。
+- 串口 COM11（`run_e1e2_v23.ps1`，10 prompt×2；`results/hw_measure_v23.{csv,log}`，两遍逐位一致）**TTFT/TPOT (ms)**：NP1(a) 3.471/2.376、NP1(ab) 3.471/2.587、NP2 3.470/2.373、NP3 3.932/2.390、NP6 7.355/2.400、NP8 9.653/2.407、NP11 13.127/2.417、NP12 14.291/2.420、NP21 24.919/2.450、NP32 38.273/2.487。
+- 拟合：NP≥3 时 **TTFT ≈ 0.38 ms + 1.18 ms×NP**（≈59k 拍/token，与 tb 59,904 吻合）；**TPOT ≈ 2.38 ms + 3.5 µs×NP**（≈172 拍/上下文 token = tb 160 + 固件）；NP≤2 的 TTFT 被 ~3.47 ms 固定开销（固件/启动）封底，不能用于斜率拟合（v22 同值）。
+- `[perf]`：NP12 `TTFT=14.291 TPOT=2.420 decode=413.0 tok/s e2e=374.7 tok/s (48 tok, 128.077ms)`；NP32 `decode=402.0 e2e=309.3 (155.180ms)`；NP1 `decode=420.7 e2e=408.1 (117.614ms)`。
+- 与 v22 同测对比：prefill(12) 15.914→**14.291 ms（1.11×）**；decode(12) 3.404→**2.420 ms（1.41×）**；48-token e2e 175.925→**128.077 ms（1.37×；272.8→374.7 tok/s）**；NP1 e2e 161.584→117.614 ms（297.0→408.1 tok/s）。
+
+### 15.5 一次采样"不一致"的排查（`sample1_again` 丢 4 token）
+
+- 现象：`_v23_board_all.tcl` 里 T=1 跑两次，第一次 48 token，第二次 n=44 且从第 17 个起不同。
+- 排查：同配置另跑 3 次（`results/_v23_sample_retest.tcl` → `results/exp/v23_sample_retest.log`）→ **3/3 全 48 token 逐位一致**，与第一次完全相同、前 8 与 `tb_sample` RUN1 一致，CYCLES 每次相同（6,201,181）。
+- 结论：不是 RTL/采样问题，是 JTAG 读循环的瞬态伪影（丢的是连续 4 个 token，读循环某次 `mrd` 把非空读成空）；RTL 端 token 流由 `tbis/present` 决定，不存在丢失。记录在此以免以后误判为回归。
+
+### 15.6 结论、决策与遗留
+
+- **决策**：v23 采纳为生产（v23 bit + v21 ELF；仅 `gemm_row` 双缓冲；回退换回 v22 bit 即可）。
+- 判读：① decode 从 load-bound 回到 load/run 平衡（K=128 行 32 = 32）；② prefill 1.11× 符合"预填已摊销 load"的预期；③ 下一步按收益排序：**LM Head 流水**（~8%，改 `sched` 的 S_M4/S_M4C/S_M4B，与 gemm_row 同型、风险低，需同步 tb 拍数）→ **E5 4-token prefill**（prefill 再 ~2.5–3×，需改 amem 布局/多累加器，工作量大）→ E7 合并；FFN>320 仍被 ROM 限制。
+- 复现：`pwsh -File results\exp\run_cycles.ps1`（归因）→ `pwsh -File scripts\sim.ps1`（10 tb）→ `scripts\bd.tcl -tclargs bitstream`（~15 min）→ `_program_v23.tcl` → `_v23_board_all.tcl` + `_v23_verify_board.py` → `run_e1e2_v23.ps1 -Port COM11`（先确认固件在跑）。

@@ -1,0 +1,41 @@
+attempting to launch hw_server
+
+****** Xilinx hw_server v2020.2
+  **** Build date : Nov 18 2020 at 10:01:48
+    ** Copyright 1986-2020 Xilinx, Inc. All Rights Reserved.
+
+INFO: hw_server application started
+INFO: Use Ctrl-C to exit hw_server application
+
+
+
+****** Xilinx hw_server v2020.2
+
+  **** Build date : Nov 18 2020 at 10:01:48
+
+    ** Copyright 1986-2020 Xilinx, Inc. All Rights Reserved.
+
+
+
+INFO: hw_server application started
+
+INFO: Use Ctrl-C to exit hw_server application
+
+
+
+
+INFO: To connect to this hw_server instance use url: TCP:127.0.0.1:3121
+
+
+
+TOKENS greedy_tessera ctrl=1 done=1 n=46 : 0 39 93 162 79 193 90 121 73 109 67 90 106 207 68 187 92 106 117 75 130 65 113 2 39 93 162 79 193 90 121 73 486 106 117 75 130 65 113 2 39 93 162 165 66 61
+CYCLES greedy_tessera ctrl=1 = 5944809 (lo=46569 hi=90)
+TOKENS sample1_a ctrl=5 done=1 n=48 : 108 95 207 68 187 92 149 66 61 166 269 2 190 63 330 106 207 62 114 65 166 106 117 76 61 345 121 66 69 114 94 106 197 62 109 64 94 106 116 130 97 130 105 90 64 102 62 174
+CYCLES sample1_a ctrl=5 = 6201181 (lo=40797 hi=94)
+TOKENS sample1_b ctrl=5 done=1 n=48 : 108 95 207 68 187 92 149 66 61 166 269 2 190 63 330 106 207 62 114 65 166 106 117 76 61 345 121 66 69 114 94 106 197 62 109 64 94 106 116 130 97 130 105 90 64 102 62 174
+CYCLES sample1_b ctrl=5 = 6201181 (lo=40797 hi=94)
+TOKENS sample1_c ctrl=5 done=1 n=48 : 108 95 207 68 187 92 149 66 61 166 269 2 190 63 330 106 207 62 114 65 166 106 117 76 61 345 121 66 69 114 94 106 197 62 109 64 94 106 116 130 97 130 105 90 64 102 62 174
+CYCLES sample1_c ctrl=5 = 6201181 (lo=40797 hi=94)
+TOKENS sample2_a ctrl=13 done=1 n=48 : 135 27 2 39 119 201 226 79 101 132 261 121 283 62 174 107 347 62 96 1 135 76 150 94 49 196 150 64 64 101 99 124 90 64 102 62 80 15 0 378 66 215 93 191 2 143 111 79
+CYCLES sample2_a ctrl=13 = 6200817 (lo=40433 hi=94)
+RETEST_DONE
