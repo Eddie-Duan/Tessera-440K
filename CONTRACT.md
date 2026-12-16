@@ -2,15 +2,17 @@
 
 本文件是唯一真值定义。Python 参考模型与 RTL 都按此实现；任何不一致都视为 bug。
 
-> 注（2026-12-15 v20）：部署权重为 **int8**（`trained_i8.npz`，emb/线性层/γ 均 int8，FFN=320）；`.mem` 存储与 RTL 为
-> 3×32-bit ROM + gram LUT，int4 打包与位平面描述见 `docs/66_int8.md` 与 `docs/90` §12；数学语义（BFP、Pow2-RMSNorm、
-> exp LUT、per-row `MUL/SH` 重量化）不变。
+> 注（2026-12-16 v21）：部署权重为 **BPE-int8**（`trained.npz` = `trained_bpe_i8.npz`，emb/线性层/γ 均 int8，FFN=320）；token 为
+> **9-bit BPE id**（V=512：90 个基础字节 + 422 条 merge，EOS=0）；`.mem` 存储与 RTL 为 3×32-bit ROM + gram LUT + `detok.mem`
+> 反查 ROM；PROMPT/TOKEN 协议与 PL 去 token 化见 §8 与 `docs/70_architecture.md` §18；数据/工具链见 `docs/66_int8.md` §13。
+> 数学语义（BFP、Pow2-RMSNorm、exp LUT、per-row `MUL/SH` 重量化）自 v20 起不变；v20 及以前为 8-bit 字节协议（EOS=0x02）+
+> PS 写 LCDTXT，见 `results/_v20_board_all.tcl` 与 git 历史。
 
 ## 1. 模型
 
 | 项 | 值 |
 |---|---|
-| V 词表 | 512（字节级 + 特殊符，char=byte 直接映射） |
+| V 词表 | 512（v21 起 BPE：id0=EOS、id1..89 基础单字节、id90..511 合并串；9-bit token id；v20 及以前字节级 char=byte 映射） |
 | D 隐维 | 128 |
 | L 层数 | 2 |
 | H 头数 / HD 头维 | 8 / 16 |
@@ -80,18 +82,28 @@ offset            size        张量
 0x1A000           40960       L0.gate[320][128]
 0x24000           40960       L0.up[320][128]
 0x2E000           40960       L0.down[128][320]
-0x36000           16384       L1.wq[128][128]
-0x3A000            4096       L1.wk[32][128]
-0x3B000            4096       L1.wv[32][128]
-0x3C000           16384       L1.wo[128][128]
-0x40000           40960       L1.gate[320][128]
-0x4A000           40960       L1.up[320][128]
-0x54000           40960       L1.down[128][320]
-0x5E000             128       L0.g1 (γ, int8)
-0x5E080             128       L0.g2
-0x5E100             128       L1.g1
-0x5E180             128       L1.g2
+0x38000           16384       L1.wq[128][128]
+0x3C000            4096       L1.wk[32][128]
+0x3D000            4096       L1.wv[32][128]
+0x3E000           16384       L1.wo[128][128]
+0x42000           40960       L1.gate[320][128]
+0x4C000           40960       L1.up[320][128]
+0x56000           40960       L1.down[128][320]
 ```
+
+以上 `emb..L1.down` 共 `0x60000 = 393,216 B`（`mem/w.mem`；`AN = byte/4`，`AN_TOTAL=98,304`）。γ 不在 `w.mem` 里：单独
+`mem/gamma.mem`（512 B，按以下偏移）与 `mem/hex/gram.mem`（64×64-bit，行 r 第 q 个字 = γ 行 r 字节 8q..8q+7）：
+
+```
+gamma.mem 偏移     大小         张量           gram 字
+0x000              128         L0.g1 (γ)       0..15
+0x080              128         L0.g2          16..31
+0x100              128         L1.g1          32..47
+0x180              128         L1.g2          48..63
+```
+
+`AN_*` 为 32-bit 字偏移（= byte/4），`A_*` 为字节偏移；`WBYTES=393,728`（int8 参数字节数，含 γ），`FFN=320` 定义在 `rtl/tess_pkg.svh`。
+（v21 布局与 v20 相同；偏移以 `mem/params.json:layout` 为准。）
 
 ## 4. 激活与 KV 布局
 
@@ -111,6 +123,7 @@ offset            size        张量
 | `rope.sv` | Q15 LUT 查表 + 复数旋转 |
 | `kv_cache.sv` | 2 层 × 2 KV 头环形缓存 |
 | `sched.sv` | 全模型 FSM：prefill(T=P) 与 decode(T=1) 共用 |
+| `tok_detok.sv` | BPE token→文本字节解码器：512×64-bit 反查 ROM（`mem/hex/detok.mem`，`{b6..b0,len}`），T0+3 首字节、背靠背、len=0 空串（EOS）；`tess_axil` prompt 回显与 token 文本分时复用 |
 | `perf_cnt.sv` | cycle / 权重读字节 / MAC 计数 |
 | `lcd_text.sv` | 800×480，100×30 字符，8×16 字模 |
 | `uart_tx.sv` / `uart_rx.sv` | 115200 @ 50 MHz |
@@ -131,9 +144,21 @@ Tessera-440K/
   CONTRACT.md  README.md
   docs/        00_spec 10_arch 20_verify 30_build 40_board
   tools/tessera/  model.py ref_int.py quantize.py export_mem.py gen_vectors.py make_font.py
-  mem/         w.mem  emb 表  rope LUT  exp/silu LUT  font.mem  prompt.mem
+                  check_i8_torch.py run_all.py gen_board_prompts.py bpe/{bpe.py,tokenizer.json,emit_rtl_tables.py}
+  mem/         w.mem  gamma.mem  hex/{w0,w1,w2,gram,prompt,detok}.mem  rope LUT  exp/silu LUT  mul/sh  font.mem  prompt.mem
   rtl/         *.sv
   tb/          tb_*.sv
   scripts/     sim.ps1 sim.tcl build.tcl
   results/     仿真与综合日志
 ```
+
+---
+
+## 8. v21 注记（2026-12-16 数据/工具链冻结）
+
+- **token**：v21 起为 **9-bit BPE id**（V=512）：90 个基础字节槽（id0=`0x02` 作 EOS、id1=LF `0x0a` … id89=`0x7d`）+ 422 条 merge（id 90..511，2..7 字节，最长 7）。**EOS = id 0**（RTL 解码为空串 `len=0`，生成遇 0 即停；v20 及以前 EOS=`0x02`）。编解码见 `tools/tessera/bpe/bpe.py` 与 `tokenizer.json`。
+- **PROMPT/TOKEN 协议**：按 `docs/70_architecture.md` §18.2（与 `docs/66_int8.md` §13.3 一致）：`0x00 CTRL`（写 `1`=贪心 / `5`=T1 / `13`=T2 / `2`=软复位）、`0x04 NP`（1..32，默认 prompt 12 token）、`0x08 PROMPT`（写 9-bit token；**写 `0x200` 清写指针**）、`0x10 TOKEN`（读 `{22'd0,fifo_empty,tok_head[8:0]}`，读即弹出）、FIFO 16×9。旧 8-bit 协议（v20 及以前：`0x100` 清指针、TOKEN[7:0]）作废。
+- **权重与数据**：`tools/tessera/trained.npz`（= `trained_bpe_i8.npz`；FFN=320、393,728 B、int8 布局同 §3，但各行偏移以 `mem/params.json:layout` 为准）；`mem/hex/{w0,w1,w2,gram}.mem` 规则同 v20；新增 `mem/hex/detok.mem`（512×64-bit，`word={b6..b0,len}`，sha16 `5DE857E639E18787`）与 9-bit `mem/hex/prompt.mem`（12 行×3 hex；默认 prompt `It was the best of times, it was` = `[39,93,162,121,62,409,149,287,355,170,83,135]`）；旧 `mem/hex/w.mem` 已删。`params.json`/`params.svh` 的 `SH_*` 为 v21 重新标定值；`AN_TOTAL=98,304`、`A_TOTAL=393,216`、`WBYTES=393,728` 不变。
+- **显示/串口**：文本由 PL 的 `tok_detok` 解码后写入 LCD/UART——`tess_axil` 用 prompt 回显 + token 追加双 FSM（行 0 标题、行 1 prompt `"> "` 起、行 2..29 token；LF 只推光标、非打印→`'.'`、满 100 列换行）；`tess_top` 上电自动跑（`NP=12`、读 `mem/hex/prompt.mem`），每个 token 解码后整串经 UART 发出。PS 不再写 LCDTXT（窗口保留为兼容写口）。
+- **旧协议 / 基线复现**：8-bit 字节协议（v20 及以前，PS 写 LCDTXT）见 `results/_v20_board_all.tcl` 与 git 历史；`eval_i8_check.py` 默认 prompt 受 BPE 影响，**复现 v20 字节基线须显式传字节 tokens**。
+- **v21 冻结数值**：SH 表、golden（`golden.json` 8 步 argmax `[98,121,73,486,73,486,79,193]`、board 三组首 8 token）、文件 sha/size 见 `docs/66_int8.md` §13.6；自检/对拍见 §13.5、§13.7。

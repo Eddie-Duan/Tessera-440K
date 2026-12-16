@@ -3,9 +3,13 @@
 
 口径（与 RTL 部署逐位一致的 hard=True 数值路径）
 -----------------------------------------------
-* 模型：`T.TessNet(hard=True)`，权重从 npz 载入（同 `train_distill.load_student(path, dev, hard=True)`：
-  int4 权重格点 W_QMAX=7、int8 emb/γ、quantize.calibrate 的 SH 与 per-channel 表）；eval() + no_grad；
-  显式关闭 TF32（hard 路径是整数值运算，TF32 会改结果）。
+* 模型：`T.TessNet(hard=True)`，权重从 npz 载入（同 `train_distill.load_student(path, dev, hard=True)`
+  → quantize.calibrate 的 SH 与 per-channel 表；eval() + no_grad；显式关闭 TF32）。两套权重量化格点：
+  **int4** `W_QMAX=7`（qmin −8；v16 及 12-15 前字节 ckpt）与 **int8** `W_QMAX=127`（qmin −127；v20 字节-int8
+  `trained_i8`/`trained_v20`、v21 BPE-int8）；emb/γ 固定 int8。每行格点记录在 `results.json` 的 `wqmax`。
+  ⚠ 2026-12-16 起 `quantize.W_QMAX=127`、`quantize.CALIB_PROMPT` 已改为 BPE pin `[80,388,96,61,3]`；本脚本
+  加载前自行 pin：格点按 ckpt 自动/显式切换（`--wqmax auto|7|127`），标定固定为**字节原生** `b"tessera!"`
+  = `[116,101,115,115,101,114,97,33]`（`--calib-tokens` 可覆盖）；不 pin 会把字节 ckpt 标定崩到 ~21%。
 * 窗口：每个 eval 文件按**全量不重叠窗口**切分：x=tok[i:i+seq], y=tok[i+1:i+seq+1]，
   i = 0, seq, 2*seq, ...；n_win = (N-1)//seq，最后一个不足 seq+1 的窗口丢弃；tokens = n_win*seq。
   字节级模型里 1 token = 1 byte，EOS(0x02) 是普通 target byte，计入 tokens/bytes。
@@ -31,9 +35,14 @@
 * 自检 `--recheck-old24`（默认开）：在 `corpus_en.txt` 尾 100k 上按**旧 24-batch 口径**
   （24×32 随机窗口，seed 1234，T.val_eval，σ 取首窗 batch 的 z-std）复算 acc/loss，写进
   results.json 的 old24_recheck；leaderboard 用它区分「旧口径抽样差」与「配置/格点不同」。
-* 非可部署 ckpt：`trained_i8.npz`（int8 权重 W_QMAX=127 训练）与 `trained_float.npz`（fp32 权重 hard=False
-  训练）在部署口径（int4 W_QMAX=7 + hard=True）下载入会崩（~21% / ~16%）；表中标 `*`、不参与排名，
-  仅保留参考；它们的历史 24-batch 数字（45.32% / 43.88%）是**各自非部署配置**下测的，脚注标 `‡`/`§`。
+* 非可部署 ckpt：`trained_float.npz`（fp32 权重、hard=False 训练）标 `*`、不参与排名，仅参考（旧 24b 43.88/43.20
+  是 fp32 口径，脚注 `§`）。`trained_i8.npz` **自 v20 起是部署格点（int8 W_QMAX=127）**：12-15 本榜早期
+  用 int4 格点 + 误标定评出的 21.2/21.8/20.6/21.3% 四行**无效**，已于 12-16 复评为 old64 45.199 / old128 44.254 /
+  new64 44.949 / new128 44.029（旧 24b 45.32/44.05 即 int8 口径，脚注 `‡`= int8 格点历史数字）。
+* BPE / v21 权重（`trained_bpe*.npz`、`trained_bpe_i8.npz`，V=512）**不能走本脚本字节窗**（`--ckpt` 会报错提示）：
+  用 `tools/tessera/bpe/eval_bpe_i8.py`；其结果由 `results/exp/bpe_i8_eval.json` 自动并入附录 B.3。
+  磁盘 `trained_distill.npz`/`trained.npz` 自 12-16 08:37 起 = v21 BPE-int8；`--ckpt trained_distill.npz`
+  会自动重定向到 v16 备份 `trained_v16.npz`（sha `c4a36f80…`），σ_uni 参考也取 v16 备份。
 
 用法
 ----
@@ -60,6 +69,10 @@
   # 5) 只评新 1M 集（data 代理产出 tools/tessera/data/eval_new_1m.bin 后；缺失会报错）
   & $py tools\\tessera\\eval_v2.py --eval-file eval_new_1m.bin --seq 64 128
 
+  # 5b) 字节-int8（v20）复评：trained_i8.npz 按 sha 自动用 int8 格点（W_QMAX=127）+ 字节原生标定
+  & $py tools\\tessera\\eval_v2.py --ckpt trained_i8.npz
+  #     旧 ckpt/新 ckpt 混跑也可（每行格点独立记录）；v21 BPE 权重请用 tools/tessera/bpe/eval_bpe_i8.py
+
   # 6) 冒烟/省时
   & $py tools\\tessera\\eval_v2.py --n-boot 200 --batch 64 --no-recheck-old24 --no-leaderboard
 
@@ -80,6 +93,10 @@
 --out-dir PATH              结果目录，默认 results/eval_v2/。
 --no-leaderboard            只写 results.json，不重写 leaderboard.md。
 --no-recheck-old24          跳过旧 24-batch 口径复算（省 ~10 s/次；leaderboard 该列会缺本次复算值）。
+--wqmax {auto,7,127}        权重量化格点：auto（默认）= 已知 int8 ckpt（sha `2eaa3e4b…` / 标签含 i8、int8、v20）
+                            用 127，其余用 7；7/127 则强制全部 ckpt 用该格点。
+--calib-tokens STR          标定 token id 串（逗号分隔），默认字节原生 "116,101,115,115,101,114,97,33"（b"tessera!"）。
+                            字节 ckpt 必须保持字节原生；**不要**传 BPE pin（id≥256 会让字节模型崩到 ~21%）。
 --tag STR                   本次运行备注（写进 runs 记录，不参与去重键）。
 
 产物（默认 results/eval_v2/）
@@ -90,7 +107,8 @@
 * leaderboard.md   由 results.json 重生成：主榜（acc 主排名，含 CE_cal/bpb_cal 与 CE_uni/bpb_uni）、
                    配对比较、旧 24-batch 对照、raw T=1 附录、协议与复跑命令。
 * last_run.log     最近一次控制台输出。
-* 跨 tokenizer（BPE）：若 `results/bpe/bpe_vs_byte.json` 存在会自动并入 leaderboard 的 BPE 对照小节。
+* 跨 tokenizer（BPE）：若 `results/bpe/bpe_vs_byte.json` 存在会自动并入 leaderboard 的 BPE 对照小节；
+  `results/exp/bpe_i8_eval.json`（v21 BPE-int8 vs v20 字节-int8）自动并入附录 B.3。
   schema：{"rows": [{"label": "bpe_xxx", "eval": "eval_old_100k", "seq": 128,
                      "ce_cal": <nats/token>, "bpb_cal": <bits/byte>, "avg_bytes_per_token": <float>,
                      "n_tokens": <int>, "n_windows": <int>, "temp_own": <float>, "note": "..."}], "note": "..."}
@@ -133,6 +151,7 @@ sys.path.insert(0, str(HERE))
 import train_distill as TD                      # noqa: E402  只读复用 load_student / 数据 / 旧口径
 import train as T                               # noqa: E402
 import ref_int as R                             # noqa: E402
+import quantize as Q                            # noqa: E402  只读：W_QMAX / calibrate（见下方 pin 补丁）
 
 V = R.V
 LN2 = math.log(2.0)
@@ -146,16 +165,21 @@ N_TEMP_WIN = 32                                 # 温度 σ 只用 eval 文件�
 REF_CKPT = "trained_distill"                    # 统一温度 σ_uni 的参考 ckpt（v16 生产）
 V16_SHA16 = "c4a36f807aeb169d"                  # v16 生产权重（git HEAD；本榜评测时点 18:34:37 之前）
 BEST30K_SHA16 = "785e8cbc2e748086"              # exp/best_S3_30k（30k 满跑；18:34:00 落盘）
-NON_DEPLOYABLE = {"trained_i8", "trained_float"}  # 格点/训练配置与部署口径不匹配，仅参考
+V21_BPE_SHA16 = "a0bc635908c5c16a"              # v21 BPE-int8 学生（= bpe/trained_bpe_i8.npz；12-16 08:37 起磁盘 trained_distill/trained = 此权重）
+V20_I8_SHA16 = "2eaa3e4b8f219d54"               # v20 字节-int8（= trained_i8.npz = trained_v20.npz；int8 格点，部署）
+BYTE_CALIB_TOKENS = [116, 101, 115, 115, 101, 114, 97, 33]   # b"tessera!"：v16/v20 字节模型原生标定（docs/65_distill.md §10）
+CALIB_TOKENS = list(BYTE_CALIB_TOKENS)          # main() 按 --calib-tokens 覆盖
+INT8_LABELS = {"trained_i8", "trained_v20", "trained_bpe_i8"}  # auto 格点判定（标签兜底；另按 sha）
+NON_DEPLOYABLE = {"trained_float"}              # 仅 fp32 路线；trained_i8 自 v20 起是部署格点（int8）
 BASELINE_CKPTS = [
-    "trained_distill.npz",      # v16 生产
+    "trained_distill.npz",      # v16（磁盘若已是 v21 BPE-int8 会自动重定向到 trained_v16.npz）
     "trained_v2c.npz",
-    "trained_i8.npz",           # * 非可部署（int8 权重口径）
+    "trained_i8.npz",           # v20 字节-int8 生产（auto → W_QMAX=127 + 字节原生标定）
     "trained_float.npz",        # * 非可部署（fp32 口径）
     "trained_from_mem.npz",
 ]
 HARD = True
-WQMAX = 7
+WQMAX = 7                                       # 当前生效格点（set_grid 切换；int4=7 / int8=127）
 
 # 旧 24-batch 口径历史数字（acc%，seq64 / seq128）—— 仅作对照；配置列说明它是不是部署口径。
 # 来源：results/_improve_plan.md（distill/v2c/i8/float）与 results/eval_v2_final.log（from_mem/v2/v2b）。
@@ -170,7 +194,7 @@ OLD_24B = {
 }
 OLD_24B_CONFIG = {
     "deploy": "部署口径（int4 W_QMAX=7, hard=True）",
-    "i8": "int8 权重口径（W_QMAX=127, hard=True）—— 非部署口径",
+    "i8": "int8 权重口径（W_QMAX=127, hard=True；v20 起即部署格点）",
     "float": "fp32 口径（hard=False + 浮点权重）—— 非部署口径",
 }
 OLD_24B_MARK = {"deploy": "", "i8": "‡", "float": "§"}
@@ -180,9 +204,12 @@ OLD_24B_SRC = ("旧 24-batch 口径 = va(corpus_en.txt 尾 100k) 上 24×32 随�
 
 # leaderboard「配置」列注记（按 label 精确匹配，或 fnmatch 通配）。exp/S* 配置见 task-3 / results/exp。
 CKPT_NOTES = {
-    "trained_distill": "v16 生产（30k，seq64，corpus_en；docs/65_distill.md:112）",
+    "trained_distill": "v16（int4；12-15 生产；本行=c4a36f80 v16 备份 trained_v16.npz）",
     "trained_v2c": "v2c（seq64, corpus_en）",
-    "trained_i8": "int8 权重训练（非部署）",
+    "trained_i8": "v20 字节-int8 生产（int8 W_QMAX=127；= trained_v20.npz；旧 24b 口径 45.32/44.05）",
+    "trained_v16": "v16 备份（= c4a36f80；12-16 08:37 起磁盘 trained_distill 已是 v21 BPE-int8）",
+    "trained_v20": "v20 字节-int8（= trained_i8.npz）",
+    "trained_bpe_i8": "v21 BPE-int8（V=512，走 bpe/eval_bpe_i8.py，不进本字节表）",
     "trained_float": "fp32 训练（非部署）",
     "trained_from_mem": "from_mem（旧蒸馏路线）",
     "trained_v2": "v2（seq64）",
@@ -193,6 +220,9 @@ CKPT_NOTES = {
     "exp/S1": "S1: seq128, corpus_en, 8k",
     "exp/S2": "S2: seq64, corpus_v2, 8k",
     "exp/S3": "S3: seq128, corpus_v2, 8k",
+    "exp/F384_8k": "FFN=384，8k（容量实验）",
+    "exp/F448_8k": "FFN=448，8k（超 BRAM 32,768 字悬崖，未出 bit）",
+    "exp/F448_30k": "FFN=448，30k（容量实验，判平）",
     "exp/smoke": "smoke: 300 步",
     "exp/best_*": "best: S3 配置 30k（seq128×b32, corpus_v2；best-val @27500）",
 }
@@ -280,7 +310,23 @@ def build_specs(a) -> tuple[list[tuple[str, Path]], dict[Path, str], list[tuple[
     def add(s: str) -> str:
         lab, p = parse_ckpt_arg(s)
         if not p.exists():
-            raise SystemExit(f"[eval-v2] ckpt 不存在: {s} -> {p}")
+            _hint = ("（BPE 权重在 tools/tessera/bpe/；请用 tools/tessera/bpe/eval_bpe_i8.py）"
+                     if "bpe" in s.lower() else "")
+            raise SystemExit(f"[eval-v2] ckpt 不存在: {s} -> {p}{_hint}")
+        _sha = sha16_file(p)
+        _plow = str(p).lower()
+        if _sha == V21_BPE_SHA16 or "bpe" in _plow or "bpe" in lab.lower():
+            _alt = HERE / "trained_v16.npz"
+            if (_sha == V21_BPE_SHA16 and lab in ("trained_distill", "trained")
+                    and _alt.exists() and _alt.resolve() != p.resolve()):
+                log(f"[warn] {lab}: 磁盘 {p.name} 现为 v21 BPE-int8（sha16 {_sha}），自动改用 v16 备份 "
+                    f"{_alt.name}（sha16 {sha16_file(_alt)}）；本脚本字节全量尺不含 BPE 权重")
+                p = _alt.resolve()
+            else:
+                raise SystemExit(
+                    f"[eval-v2] {s} 是 BPE 权重（sha16 {_sha}；V=512 BPE 词表），不能走本脚本字节全量窗。"
+                    f"请用 `tools/tessera/bpe/eval_bpe_i8.py`（同尺 bpb 结果见 results/exp/bpe_i8_eval.json；"
+                    f"leaderboard 附录 B.3 自动并入）")
         if p in path_label:
             return path_label[p]
         if lab in used:
@@ -412,7 +458,79 @@ def pick_device(s: str) -> torch.device:
     return d
 
 
-def load_net(path: Path, dev: torch.device):
+# ====================================================================== 格点 / 标定兼容（int4 ↔ int8；byte-native pin）
+_ORIG_Q_STE = None
+_ORIG_CALIBRATE = None
+
+
+def _q_ste_flex(p, denom, qmin):
+    """int8 权重格点：TessNet.int_tensor 对线性层调 q_ste(p, W_QMAX, -8)；W_QMAX=127 时下界应为 -127。"""
+    if int(denom) == 127 and int(qmin) == -8:
+        qmin = -127
+    return _ORIG_Q_STE(p, denom, qmin)
+
+
+def _calibrate_pinned(weights, luts, tokens=None):
+    """Q.calibrate 默认 tokens 在 quantize.py 定义时已绑定为 BPE pin；这里强制字节原生 tokens（显式传参除外）。"""
+    tok = list(CALIB_TOKENS) if tokens is None else tokens
+    return _ORIG_CALIBRATE(weights, luts, tokens=tok)
+
+
+def _install_quant_compat() -> None:
+    """加载模型前调用一次：patch train.q_ste（int8 qmin）与 quantize.calibrate（字节原生 pin）。幂等。"""
+    global _ORIG_Q_STE, _ORIG_CALIBRATE
+    if _ORIG_Q_STE is None:
+        _ORIG_Q_STE = T.q_ste
+        T.q_ste = _q_ste_flex
+    if _ORIG_CALIBRATE is None:
+        _ORIG_CALIBRATE = Q.calibrate
+        Q.calibrate = _calibrate_pinned
+
+
+def set_grid(wqmax: int) -> None:
+    """切换当前生效的权重量化格点（TessNet.int_tensor 运行时读 Q.W_QMAX 与 R.I8_TENSORS）。
+
+    12-16 起 ref_int.I8_TENSORS = 全部张量（int8 部署协议）。int4 旧 ckpt 必须临时恢复旧语义
+    I8_TENSORS=("emb",)，否则线性权重会走 q_ste(p,127,-127) 被静默按 int8 评
+    （v16 的 σ 会从 35171.5 变成 36215.5，acc/CE 全错）。int8 格点恢复全张量。
+    """
+    global WQMAX
+    WQMAX = int(wqmax)
+    Q.W_QMAX = int(wqmax)
+    if WQMAX == 7:
+        R.I8_TENSORS = ("emb",)          # 旧 int4：线性权重 q_ste(p, W_QMAX=7, -8)；emb 仍 int8
+    else:
+        R.I8_TENSORS = tuple(nm for nm, _o, _r, _c in R.LAYOUT)   # int8：全张量 q_ste(127,-127)
+
+
+def ckpt_grid(label: str, sha: str, mode: str = "auto") -> int:
+    """ckpt 的权重量化格点：auto → 已知 int8 ckpt/标签 127，其余 7；mode=7/127 强制。"""
+    if str(mode) in ("7", "127"):
+        return int(mode)
+    if sha == V20_I8_SHA16 or label in INT8_LABELS:
+        return 127
+    low = label.lower()
+    if "i8" in low or "int8" in low or "v20" in low:
+        return 127
+    return 7
+
+
+def v16_ref_path() -> Path:
+    """σ_uni 温度参考 = v16（sha c4a36f80）：优先 trained_v16.npz（12-16 起 trained_distill.npz 已是 v21 BPE-int8）。"""
+    cands = [HERE / "trained_v16.npz", HERE / "trained_distill.npz", HERE / "trained.npz"]
+    for p in cands:
+        if p.exists() and sha16_file(p) == V16_SHA16:
+            return p
+    for p in cands:
+        if p.exists():
+            log(f"[warn] 找不到 v16 权重（sha16 {V16_SHA16}）；σ_uni 参考退化用 {p.name}（sha16 {sha16_file(p)}）")
+            return p
+    return cands[0]
+
+
+def load_net(path: Path, dev: torch.device, wqmax: int | None = None):
+    if wqmax is None:
+        wqmax = ckpt_grid(label_for(path), sha16_file(path), "auto")
     # 2026-12-15：FFN 宽度按 ckpt 形状推断（L0.gate [FFN,128]），同进程混合评 320/384/448
     try:
         with np.load(str(path)) as sd:
@@ -421,6 +539,7 @@ def load_net(path: Path, dev: torch.device):
             R.configure_ffn(ffn)
     except Exception as exc:  # 旧 ckpt 无 L0.gate 时保持当前默认
         log(f"[warn] 无法从 ckpt 推断 FFN，保持 FFN={R.F}: {exc}")
+    set_grid(wqmax)      # 必须在 configure_ffn 之后：configure_ffn 会把 I8_TENSORS 重置为全部张量
     net = TD.load_student(str(path), dev, hard=HARD)
     net.eval()
     return net
@@ -549,6 +668,9 @@ def f_signed_pct(d: float) -> str:
 
 
 def is_deployable(label: str, e: dict | None = None) -> bool:
+    # FFN=448 实验行超 BRAM 未出 bit（docs/65_distill.md §10），无 bitstream → 不计入可部署排名
+    if "F448" in str(label):
+        return False
     if e is not None and "deployable" in e:
         return bool(e["deployable"])
     return label not in NON_DEPLOYABLE
@@ -594,35 +716,46 @@ def render_leaderboard(res: dict) -> str:
     L: list[str] = []
     A = L.append
 
-    A("# eval-v2 leaderboard — 部署口径（int4 W_QMAX=7, hard=True）全量评测 + bootstrap 95% CI")
+    A("# eval-v2 leaderboard — 字节全量评测（int4/int8 格点 × hard=True）+ bootstrap 95% CI")
     A("")
     A(f"> 自动生成：`tools/tessera/eval_v2.py`（重生成见文末「复跑」）；更新时间 {now}；"
       f"数据源 `results/eval_v2/results.json`。")
-    A("> 主排名指标 = **acc**（部署口径 hard=True，argmax 原始 logits，不受温度影响）+ **CE_uni / bpb_uni**"
+    A("> 主排名指标 = **acc**（hard=True，argmax 原始 logits，不受温度影响）+ **CE_uni / bpb_uni**"
       "（统一温度 σ_uni，跨 ckpt 可比）；`CE_cal / bpb_cal` 是各 ckpt 自校准（own-σ）参考，"
-      "与旧 24-batch loss 同口径；raw T=1 见附录（不入排名）。")
+      "与旧 24-batch loss 同口径；raw T=1 见附录（不入排名）。本表是**字节模型**尺；v21 BPE-int8 见附录 B.3。")
     A("")
 
-    # ---- v16 权重替换告警（磁盘 vs 评测时点；回退后自动消失）
+    # ---- 生产权重快照提示（磁盘 vs 本榜评测时点；v21 切档 / 误替换回退后自动变化）
     _live = v16_disk_state()
     _bad = [rel for rel, s in _live.items() if s != V16_SHA16]
     if _bad:
-        A(f"> ⚠ **v16 生产权重替换告警（{now} 磁盘快照）**：磁盘 `trained_distill.npz`/`trained.npz` 的 sha16 = "
-          f"`{_live['tools/tessera/trained_distill.npz']}`（= `exp/best_S3_30k` 30k 满跑权重），**不是**本榜 "
-          f"`trained_distill` 行与 σ_uni 所用的 v16（sha16 `{V16_SHA16}`，评测于 18:34:37 之前；"
-          f"`results.json` 的 `entries[*].ckpt_sha16` / `runs[-1].ckpt_sha16` 记录为 `{V16_SHA16}`）。"
-          "**在回退 v16 前不要对 `trained_distill.npz` 重评或执行 C.3 的「一键复跑基线」**，否则 best 的数字会覆盖 v16 缓存行、σ_uni 也会变。"
-          "回退：权重 `git checkout -- tools/tessera/trained_distill.npz tools/tessera/trained.npz`（HEAD 两者均 = `c4a36f80…` v16）；"
-          "`mem/` 与 `rtl/params.svh` 从 `results/mem_v16_backup/`（12-15 12:44 备份）恢复，**勿 `git checkout mem/`**"
-          "（HEAD 的 mem 是 12-11 v7 旧版，会坏板）；`tools/tessera/distill_meta.json` 用 `git checkout HEAD --` 恢复；"
-          "`results/vectors/golden_board_prompts.json` 需按恢复后的 mem 重跑 `tools/tessera/gen_board_prompts.py`。")
-        A("")
+        _cur = _live["tools/tessera/trained_distill.npz"]
+        if _cur == V21_BPE_SHA16:
+            A(f"> ℹ **当前磁盘 `trained_distill.npz`/`trained.npz` = v21 BPE-int8（sha16 `{_cur}`）**（12-16 08:37 生产切换，见 C.6）。"
+              f"本榜 `trained_distill` 行与 σ_uni 仍 = v16 备份 `trained_v16.npz`（sha16 `{V16_SHA16}`；`results.json` 的 "
+              f"`entries[*].ckpt_sha16` / `runs[-1].ckpt_sha16` 记录为 `{V16_SHA16}`）；本表 12-16 已用该备份重评 `trained_distill` 行"
+              "（数值与 12-15 缓存一致），int4 格点自动恢复 `I8_TENSORS=('emb',)` 旧语义（C.6 更正 5）。"
+              "v21 BPE-int8 不走字节窗（V=512），走同尺 `tools/tessera/bpe/eval_bpe_i8.py` → 附录 B.3；"
+              "字节-int8 基线 v20 = `trained_i8.npz`（sha `2eaa3e4b…`）。`--ckpt trained_distill.npz` 会自动重定向到 `trained_v16.npz`。")
+            A("")
+        elif _cur == BEST30K_SHA16:
+            A(f"> ⚠ **v16 生产权重替换告警（{now} 磁盘快照）**：磁盘 `trained_distill.npz`/`trained.npz` 的 sha16 = "
+              f"`{_cur}`（= `exp/best_S3_30k` 30k 满跑权重），**不是**本榜 `trained_distill` 行与 σ_uni 所用的 v16"
+              f"（sha16 `{V16_SHA16}`，评测于 18:34:37 之前）。回退步骤见 C.5；回退前不要对 `trained_distill.npz` 重评。")
+            A("")
+        else:
+            A(f"> ⚠ **生产权重快照不一致（{now} 磁盘）**：`trained_distill.npz`/`trained.npz` sha16 = `{_cur}`，"
+              f"既非 v16（`{V16_SHA16}`）也非 v21 BPE-int8（`{V21_BPE_SHA16}`）；本榜 `trained_distill` 行与 σ_uni 记录为 v16（`{V16_SHA16}`）。")
+            A("")
 
     # ---------------- 协议速览
     A("## 0. 口径速览")
     A("")
-    A("- 模型：`T.TessNet(hard=True)` + `train_distill.load_student(path, hard=True)`（int4 权重 W_QMAX=7、"
-      "int8 emb/γ、quantize.calibrate 的 SH/per-channel 表；TF32 off）；与 RTL 部署逐位一致。")
+    A("- 模型：`T.TessNet(hard=True)` + `train_distill.load_student(path, hard=True)`（TF32 off；与 RTL 部署逐位一致）。"
+      "权重量化格点**逐 ckpt**：**int4** `W_QMAX=7`（qmin −8；v16 及 12-15 前字节 ckpt）与 **int8** `W_QMAX=127`（qmin −127；"
+      "v20 字节-int8 `trained_i8`/`trained_v20`；v21 BPE-int8 见 B.3）；emb/γ 固定 int8。"
+      "**标定 pin 字节原生** `b'tessera!'`=[116,101,115,115,101,114,97,33]（`quantize.CALIB_PROMPT` 自 12-16 起是 BPE pin，"
+      "字节 ckpt 用它会崩到 ~21%）；每行实际格点/标定见 `results.json` 的 `entries[*].wqmax` / `calib_tokens`。")
     A("- 窗口：全量**不重叠** `x=tok[i:i+seq], y=tok[i+1:i+seq+1]`，`i=0,seq,2seq,...`，`n_win=(N-1)//seq`，"
       "尾部不足窗丢弃；`tokens=n_win*seq`。字节级 1 token=1 byte，EOS(0x02) 计入。")
     A("- `acc`：argmax(原始 logits) 逐 token 命中率。")
@@ -634,13 +767,14 @@ def render_leaderboard(res: dict) -> str:
     A("- `CE_uni / bpb_uni`（跨 ckpt 排名用）：`σ_uni` = v16 `trained_distill.npz` 在同一 (eval, seq) 上按同协议"
       "测得的 σ；所有 ckpt 用同一 σ_uni 重算 `cross_entropy((lg−mean)/σ_uni, y)`。")
     A("- CI：按窗口有放回 bootstrap（n_boot 次，同一窗口索引同时算 acc/CE）；报点估计 [2.5%, 97.5%] 分位。")
-    A("- `*` = 非可部署 ckpt（格点/训练配置与部署口径不匹配；仅保留参考，不参与排名）。")
-    A("- 旧 24-batch 脚注：`‡` = 历史数字来自 int8 权重口径（W_QMAX=127, hard=True）；"
-      "`§` = 历史数字来自 fp32 口径（hard=False + 浮点权重）。无脚注 = 部署口径历史数字。")
+    A("- `*` = 非可部署 ckpt（仅 `trained_float`：fp32 路线；仅保留参考，不参与排名）。"
+      "`trained_i8`（v20 字节-int8）自 v20 起为部署格点、已并入主榜排名；FFN=448 行超 BRAM 未出 bit（见 C.6）。")
+    A("- 旧 24-batch 脚注：`‡` = 历史数字来自 int8 权重口径（W_QMAX=127, hard=True；v20 起即部署格点）；"
+      "`§` = 历史数字来自 fp32 口径（hard=False + 浮点权重）。无脚注 = int4 部署口径历史数字。")
     A("")
 
     # ---------------- 主榜
-    A("## 1. 主榜（部署口径；每组按 acc 降序，非可部署 ckpt 置底不排名）")
+    A("## 1. 主榜（字节全量尺；每组按 acc 降序，非可部署 ckpt 置底不排名）")
     A("")
     have_any = False
     eval_labels = sorted({e["eval"] for e in entries.values()}, key=eval_sort_key)
@@ -790,8 +924,8 @@ def render_leaderboard(res: dict) -> str:
         for lab, hist, n64, n128, dep, _r64, _r128 in old_notes:
             if not dep:
                 A(f"- `{lab}` 历史 24-batch {hist[0]:.2f}%/{hist[1]:.2f}% 是 **{OLD_24B_CONFIG[hist[2]]}** 下测的；"
-                  f"按部署口径（int4 W_QMAX=7, hard=True）载入实测 {n64:.2f}%/{n128:.2f}% —— 权重格点与训练不一致，"
-                  f"**不可部署**，只作历史参照（int8 装不进 64 块 ROM；fp32 无量化收益路线）。")
+                  f"按 int4 部署口径（W_QMAX=7, hard=True）载入实测 {n64:.2f}%/{n128:.2f}% —— 权重/训练口径不一致，"
+                  f"**不可部署**，只作历史参照（fp32 路线无量化收益）。")
     else:
         A("（暂无 eval_old_100k 的评测结果）")
     A("")
@@ -821,9 +955,11 @@ def render_leaderboard(res: dict) -> str:
     if bpe_eval:
         A("## 附录 B：跨 tokenizer bpb 对照（BPE vs 字节基线，同协议）")
         A("")
-        A("> 同协议：全量不重叠窗、前 32 窗测 own-σ、逐 token 去均值 `cross_entropy((lg−mean)/σ, y)` → `CE_cal`；"
+        A("> **两代并排**：**B.1/B.2 = 12-15 int4 学生**（`trained_bpe.npz`，v16 配方；字节基线 = v16 `trained_distill` 同 eval/ref_seq 的 own-σ `bpb_cal`）；"
+          "**B.3 = 12-16 v21 int8 格点**（`bpe/trained_bpe_i8.npz` vs 字节-int8 `trained_i8.npz`；`results/exp/bpe_i8_eval.json`）。"
+          "同协议：全量不重叠窗、前 32 窗测 own-σ、逐 token 去均值 `cross_entropy((lg−mean)/σ, y)` → `CE_cal`；"
           "`bpb = CE_cal / (ln2 * avg_bytes_per_token)`（EOS=0x02 单 token 计 1 byte，avg 按 target token 覆盖字节算）。"
-          "跨 tokenizer 温度基准不同，用各自 own-σ（不套 σ_uni）；字节基线取 v16 `trained_distill` 同 eval/ref_seq 的 own-σ `bpb_cal`。")
+          "跨 tokenizer 温度基准不同，用各自 own-σ（不套 σ_uni）。")
         A("")
         A("> 来源：`results/bpe/eval_{old,new}_seq{128,64,56,28}.json`（bpe 代理 `eval_bpe.py`，import 本脚本的 `eval_windows/measure_temp`，"
           "与本脚本同一代码路径）。BPE 学生 `tools/tessera/bpe/trained_bpe.npz`（v16 配方，seq128×b32；"
@@ -902,6 +1038,92 @@ def render_leaderboard(res: dict) -> str:
               "同 seq128 下 byte teacher 退化到 2.7142(old)/2.5383(new)、acc 47.8%/50.8%（注意 `teacher.meta` 的 `val_loss_seq128` 其实是 seq64 上量的："
               "`train_distill.py:295` 用 `min(args.seq,128)`），而 BPE teacher 在 seq128 为 2.0737/1.7568 更稳。greedy 生成参考见 bpe 的 `gen.json`。")
             A("")
+        got_i8 = load_bpe_i8_eval()
+        if got_i8:
+            _i8c = got_i8.get("ckpts", {}) or {}
+            _bsha = str((_i8c.get("byte", {}) or {}).get("sha256", "?"))[:16]
+            _psha = str((_i8c.get("bpe", {}) or {}).get("sha256", "?"))[:16]
+            A("### B.3 v21 集成：BPE-int8 vs 字节-int8（int8 格点 + 字节原生/BPE-pin 标定；数据源 `results/exp/bpe_i8_eval.json`）")
+            A("")
+            A("> 12-16 新：v21 = **int8 格点**上重训的 BPE 学生（`tools/tessera/bpe/trained_bpe_i8.npz`，"
+              f"sha `{_psha}…`，FFN=320 / V=512 / 393,728 参数；30k 步 best @27500，全量 val CE 4.1793 / acc 16.53%）；"
+              f"字节-int8 基线 = v20 生产 `trained_i8.npz`（sha `{_bsha}…`；= `trained_v20.npz`）。"
+              "与 B.1 的 int4 学生不同，这里两侧都是 **int8（W_QMAX=127）**；评测 `tools/tessera/bpe/eval_bpe_i8.py`"
+              "（import 本脚本 `eval_windows/measure_temp`，同一代码路径；n_boot=2000）。"
+              "**标定**：字节用原生 `b'tessera!'`=[116,101,115,115,101,114,97,33]，BPE 用 pin `[80,388,96,61,3]`；"
+              "**不能**用当前 `quantize.CALIB_PROMPT`（已是 BPE pin）去跑字节 ckpt——会崩到 21.36%/bpb 4.50（仅警示，见下）。")
+            A("")
+            A("| eval | 模型 | seq | acc | CE_cal (nats/tok) | bpb_cal [95% CI] | σ_own | avg B/tok | n_win |")
+            A("|---|---|---:|---:|---:|---|---:|---:|---:|")
+            _evs = got_i8.get("evals", {}) or {}
+            for evk, ev in (("old", "eval_old_100k"), ("new", "eval_new_1m")):
+                ed = _evs.get(evk, {}) or {}
+                for kind, lab in (("byte", "字节-int8（v20 `trained_i8`）"), ("bpe", "BPE-int8（v21 `trained_bpe_i8`）")):
+                    kk = ed.get(kind, {}) or {}
+                    for sqk in sorted(kk.keys(), key=lambda s: -int(s)):
+                        r = kk[sqk]
+                        own = r.get("own", {}) or {}
+                        bc = own.get("bpb_cal_ci") or [None, None]
+                        csi = f" [{bc[0]:.4f}, {bc[1]:.4f}]" if bc[0] is not None else ""
+                        A(f"| {ev} | {lab} | {r.get('seq', sqk)} | {r.get('acc_pct', float('nan')):.3f}% | "
+                          f"{own.get('ce_cal', float('nan')):.4f} | {own.get('bpb_cal', float('nan')):.4f}{csi} | "
+                          f"{r.get('sigma_own', float('nan')):.1f} | {r.get('avg_bytes_per_token', 1.0):.4f} | {r.get('n_windows', 0):,} |")
+            A("")
+            A("**配对 Δbpb（字节 − BPE；正 = BPE 更优；阈值 0.05，8/8 偏移的 bpb 95% CI 不重叠）**：")
+            A("")
+            A("| eval | 配对（BPE vs 字节） | Δbpb (字节−BPE) | 相对（BPE 相对字节） |")
+            A("|---|---|---:|---:|")
+            _pairs = [("bpe128_vs_byte128", "BPE128 vs 字节128（同 token 预算）"),
+                      ("bpe64_vs_byte128", "BPE64（~149 B）vs 字节128（同字节上下文）"),
+                      ("bpe56_vs_byte128", "BPE56（~130 B）vs 字节128（同字节上下文）"),
+                      ("bpe28_vs_byte64", "BPE28（~65 B）vs 字节64（短上下文）")]
+            for evk, ev in (("old", "eval_old_100k"), ("new", "eval_new_1m")):
+                ed = _evs.get(evk, {}) or {}
+                for dk, dlab in _pairs:
+                    dd = (ed.get("deltas") or {}).get(dk)
+                    if not dd:
+                        continue
+                    dbp = dd.get("bpb_delta")
+                    byte_b = dd.get("bpb_byte")
+                    if dbp is None or not byte_b:
+                        continue
+                    A(f"| {ev} | {dlab} | {-dbp:+.4f} | {dbp / byte_b * 100:+.2f}% |")
+            A("")
+
+            def _dv(evk, dk, field="bpb_delta"):
+                d = ((_evs.get(evk, {}) or {}).get("deltas") or {}).get(dk) or {}
+                return d.get(field)
+
+            def _pp(evk, dk):
+                v = _dv(evk, dk)
+                return -v if v is not None else float("nan")
+
+            if all(_dv("old", "bpe128_vs_byte128", f) is not None for f in ("bpb_delta", "bpb_byte", "bpb_bpe")) \
+                    and all(_dv("new", "bpe128_vs_byte128", f) is not None for f in ("bpb_delta", "bpb_byte", "bpb_bpe")):
+                _ob = _dv("old", "bpe128_vs_byte128", "bpb_byte")
+                _op = _dv("old", "bpe128_vs_byte128", "bpb_bpe")
+                _nb = _dv("new", "bpe128_vs_byte128", "bpb_byte")
+                _np = _dv("new", "bpe128_vs_byte128", "bpb_bpe")
+                A(f"> 判读：old100k seq128 字节 {_ob:.4f} vs BPE {_op:.4f}（Δ **{_pp('old', 'bpe128_vs_byte128'):+.4f}**）；"
+                  f"new1m seq128 字节 {_nb:.4f} vs BPE {_np:.4f}（Δ **{_pp('new', 'bpe128_vs_byte128'):+.4f}**）。"
+                  f"同字节上下文 BPE64↔字节128 Δ(字节−BPE) {_pp('old', 'bpe64_vs_byte128'):+.4f}/{_pp('new', 'bpe64_vs_byte128'):+.4f}、"
+                  f"BPE56↔字节128 {_pp('old', 'bpe56_vs_byte128'):+.4f}/{_pp('new', 'bpe56_vs_byte128'):+.4f}、"
+                  f"BPE28↔字节64 {_pp('old', 'bpe28_vs_byte64'):+.4f}/{_pp('new', 'bpe28_vs_byte64'):+.4f}（old/new）→ 不是「BPE 上下文更长」伪影；"
+                  "Δ 是阈值 0.05 的 16–17 倍，old/new 的 bpb 95% CI 均不重叠。"
+                  "**acc 跨 tokenizer 不可比**（512 类 vs 256 类）；统一到字节看 nats/B：BPE 1.952/1.897 vs 字节 2.520/2.494。"
+                  "int4 参照（B.1）：字节 3.6689/3.6152、BPE-int4 2.8680/2.7946，Δ +0.8010/+0.8206 → Δ 不依赖格点。"
+                  "**归因**：Δ 仍含「BPE 词表 + corpus_v2(67.6 MB)」合并效应（字节基线 corpus_en 21.5 MB；teacher 同上下文净效应 +0.07~+0.17，见 B.2）；"
+                  "byte-on-corpus_v2 对照未做。")
+                A("")
+            _bu = []
+            for evk in ("old", "new"):
+                x = ((_evs.get(evk, {}) or {}).get("byte_under_bpe_calib") or {})
+                if x.get("acc_pct") is not None:
+                    _bu.append(f"{'old' if evk == 'old' else 'new'} {x['acc_pct']:.2f}% / bpb {x.get('bpb_cal', float('nan')):.2f}")
+            if _bu:
+                A(f"> 标定警示：把 BPE pin 标定（`quantize.CALIB_PROMPT` 现值）误用于字节 ckpt → acc {'、'.join(_bu)}；"
+                  "字节模型必须用原生 `b'tessera!'` 才正常——复评字节 ckpt 时本脚本默认 `--calib-tokens 116,101,115,115,101,114,97,33`。")
+                A("")
     elif bpe_rows is not None:
         A("## 附录 B：跨 tokenizer bpb 对照（BPE vs 字节基线，同协议）")
         A("")
@@ -941,21 +1163,24 @@ def render_leaderboard(res: dict) -> str:
     A("")
     A("- **温度不可比**：`σ_own` 因 ckpt 而异（v16 ≈ 35044；from_mem 曾 ≈ 1.1e5）；"
       "`CE_cal` 是各自校准后的可读值，跨 ckpt 比较请用 `CE_uni/bpb_uni`（统一 σ_uni = v16 的 σ）。")
-    A("- **非可部署 ckpt**：`trained_i8.npz`（int8 权重 W_QMAX=127 训练）与 `trained_float.npz`（fp32 权重、"
-      "hard=False 训练）按部署口径（int4 W_QMAX=7 + hard=True）载入会崩（~21% / ~16%）；"
-      "它们的历史 24-batch 数字是在各自配置下测的（见第 3 节脚注），不是部署可得分数。")
+    A("- **非可部署 ckpt 与格点**：仅 `trained_float.npz`（fp32 权重、hard=False 训练）按部署格点载入会崩（~16%），标 `*` 仅参考；"
+      "`trained_i8.npz` 是 **v20 字节-int8** 部署权重（int8 格点 `W_QMAX=127` + 字节原生标定 `b'tessera!'`），已正常排名；"
+      "12-15 本榜早期按 int4 格点误评的 `trained_i8` 四行（21.2/21.8/20.6/21.3%）已作废（见 C.6）。"
+      "FFN 容量实验 `exp/F384_8k`/`F448_8k`/`F448_30k` 是 int4 格点；**FFN=448 超 BRAM 未出 bit**（标 `*`，C.6）。")
     A("- **评测集**：`eval_old_100k.bin` = `corpus_en.txt` 尾 100,000 B（旧 val，旧模型没见过）；"
       "`eval_new_1m.bin` = 新语料留出书目（≥1M B，EOS 已插，任何训练不得使用）。"
       "若 `eval_old_100k.bin` 尚未产出，脚本回退 `corpus_en.txt` 尾 100k 内存切片（只读），文件出来后重跑覆盖同 key。")
-    A("- **BPE 对齐**：BPE 侧按同协议（own-σ `CE_cal`、全量不重叠窗、`bpb=CE_cal/(ln2*avg_bytes_per_token)`）"
-      "算好后把 `results/bpe/bpe_vs_byte.json` 放进仓库，重跑本脚本即自动并入附录 B；"
-      "或直接把 `CE_cal`(nats/tok)、`avg_bytes_per_token`、`n_tokens`、`n_win`、`σ_own` 发给 eval 任务手工并入。")
+    A("- **BPE 对齐**：BPE 侧按同协议（own-σ `CE_cal`、全量不重叠窗、`bpb=CE_cal/(ln2*avg_bytes_per_token)`）算好后把 "
+      "`results/bpe/bpe_vs_byte.json`（12-15 int4 学生）或 `results/exp/bpe_i8_eval.json`（12-16 v21 int8 格点）放进仓库，"
+      "重跑本脚本即自动并入附录 B / B.3；BPE 权重不能走 `--ckpt`（V=512，本脚本只做字节全量窗），会被拒并提示用 `bpe/eval_bpe_i8.py`。")
     A("- **复跑**（仓库根目录，`.venv_gpu`）：")
     A("")
     A("```powershell")
     A('$py = ".\\.venv_gpu\\Scripts\\python.exe"')
     A("# 基线全量（默认 ckpt 5 个 × 默认评测集 × seq 64/128）")
     A("& $py tools\\tessera\\eval_v2.py")
+    A("# 字节-int8（v20）复评：trained_i8.npz 自动 int8 格点 + 字节原生标定")
+    A("& $py tools\\tessera\\eval_v2.py --ckpt trained_i8.npz")
     A("# exp ckpt 排名 + 与 v16 配对差")
     A("& $py tools\\tessera\\eval_v2.py --ckpt trained_distill.npz exp/S0.npz exp/S1.npz `")
     A("      --cmp trained_distill.npz exp/S0.npz --cmp trained_distill.npz exp/S1.npz")
@@ -967,50 +1192,63 @@ def render_leaderboard(res: dict) -> str:
     # ---------------- 附录 C：终点汇总
     A("## 附录 C：终点汇总（定稿口径 / 数据源 sha256 / 温度协议 / 产物）")
     A("")
-    A("### C.0 终局结论（定稿）")
+    A("### C.0 终局结论（12-15 定稿 + 12-16 切档更新）")
     A("")
-    A("- **部署建议：不替换生产，v16（`trained_distill.npz`）继续作为部署权重（v17 = 否）**。"
-      "30k 满跑 `exp/best_S3_30k.npz`（S3 配置：seq128×b32 + corpus_v2_train + teacher.npz，30k 步，best-val @27500，sha `785e8cbc2e748086…`）"
-      "在 4 个 (eval, seq) 格全部低于 v16：acc −0.39 ~ −1.85 pt（配对 Δacc 95% CI 全不含 0，P(Δ>0)=0.000），"
-      "统一温度 CE_uni 差 +0.042 ~ +0.091 nats、bpb_uni 差 +0.060 ~ +0.131（全 P(Δ<0)=0.000，变差）。"
-      "具体：v16→best Δacc old64 −1.545 [−1.760,−1.339]、old128 −0.389 [−0.622,−0.144]、new64 −1.851 [−1.921,−1.783]、new128 −0.562 [−0.635,−0.488]；"
-      "Δbpb_uni old64 +0.1286、old128 +0.0600、new64 +0.1308、new128 +0.0615。")
-    A("- **30k ≈ 8k（S3），配方已进平台**：相对 `exp/S3`（8k），new1m 两格 acc +0.012 [−0.052,+0.080] / −0.016 [−0.082,+0.048]（CI 跨 0，ns）且 CE_uni −0.0029（P(Δ<0)=1.000，仅微弱）；"
-      "old100k 两格 acc −0.182 [−0.409,+0.013] / −0.354 [−0.553,−0.166] pt、CE_uni +0.0028 / +0.0039（略差）。"
-      "疑似原因：teacher.npz 真实 seq128 仅 47.80%（附录 B.2；`teacher.meta` 的 seq128 读数实为 seq64），seq128 蒸馏上限被教师压住。")
-    A("- **部署口径排名（主榜 acc）**：v16 `trained_distill`（old64 43.859 / new64 44.289 / old128 42.784 / new128 43.264）"
-      "> `trained_v2c`（43.561 / 43.281 / 42.558 / 42.514，v16 高 0.23–1.01 pt）> `trained_from_mem`（40.697 / 37.850 / 39.515 / 36.841）"
-      "> exp S0–S3 8k 与 best_S3_30k（old64 42.3–42.5、new64 42.4–42.5、old128 41.0–42.75、new128 41.3–42.7，均低于 v16 同格）"
-      "≫ `trained_i8` *（21.2 / 21.8 / 20.6 / 21.3）> `trained_float` *（16.2 / 14.8 / 16.2 / 14.6，非部署口径仅参考）。")
-    A("- **acc 与 bpb 的取舍**：`trained_v2c` 在 4 格的统一温度 CE_uni/bpb_uni 均低于 v16（old64 2.4628/3.5531 vs 2.5105/3.6219；old128 2.4908/3.5934 vs 2.5431/3.6689；"
-      "new64 2.4260/3.5000 vs 2.4681/3.5608；new128 2.4562/3.5435 vs 2.5059/3.6152），但 acc 低 0.23–1.01 pt；主排名按 acc → v16 第一；若按压缩率（bpb）选则 v2c 最优，部署仍维持 v16。")
-    A("- **BPE 跨 tokenizer（附录 B）**：`trained_bpe.npz`（V=512，best-val @10500）bpb_cal 2.79–2.88，对照字节基线 v16 3.56–3.67（同协议、以 bpb=bits/byte 对齐）；"
-      "但 Δbpb −0.74 ~ −0.82（−20.5% ~ −22.7%）是「BPE 词表 + corpus_v2 67.6MB」相对 v16（byte + corpus_en 21.5MB）的合并效应，"
-      "teacher 同上下文净效应仅 +0.07 ~ +0.17 bpb（B.2）；纯 tokenization 归因需 byte-on-corpus_v2 对照（未做）。")
-    A("- **旧 44.06% 口径 vs 本榜全量口径**：v16 旧 24-batch（seq64，24×32 重叠窗、49,152 tok）44.06% vs 新全量 old100k seq64 43.859% [43.552, 44.196] → −0.20 pt（≈0.9σ，CI 重叠，属采样波动，**不显著**）；"
-      "新留出集 new1m seq64 44.289% [44.184, 44.400] 略易（比 old100k +0.43 pt、比旧口径 +0.23 pt）；seq128 为 old100k 42.784%、new1m 43.264%（new 集 +0.48 pt）。"
-      "结论：旧 44.06 与新全量差异不大；若拿旧 seq64 44.06 对比新 seq128 43.264（−0.80）是 seq 不可比，不是口径失真。")
+    A("- **12-16 切档更新（v20 字节-int8 → v21 BPE-int8）**：生产已由 v16(int4) 切到 **v20 字节-int8**（`trained_i8.npz` = `trained_v20.npz`，"
+      "sha `2eaa3e4b8f219d54…`，int8 格点 `W_QMAX=127`；docs/66_int8.md §0），再切到 **v21 BPE-int8**（`bpe/trained_bpe_i8.npz`，sha `a0bc6359…`；"
+      "12-16 08:37 起磁盘 `trained_distill.npz`/`trained.npz` = 此权重；docs/65_distill.md §10）。"
+      "**字节全量尺上 v20 字节-int8 四格 acc 与 CE_uni 全优于 v16（配对 Δacc = +1.34/+1.47/+0.66/+0.77 pt，ΔCE_uni = −0.0095/−0.0182/−0.0033/−0.0128 nats，四格 P=1.000）；"
+      "v21 BPE-int8 与 v20 的同尺 bpb 对照见附录 B.3（Δbpb +0.82/+0.86，8/8 显著）。**"
+      "12-15 的「v16 生产、v17=否」只适用于 int4 字节学生选型，已由 v20/v21 取代。")
+    A("- **字节全量尺部署排名（主榜 acc；四格顺序 old64 / old128 / new64 / new128）**："
+      "**v20 字节-int8 `trained_i8`（45.199 / 44.254 / 44.949 / 44.029）四格第一**；"
+      "`exp/F448_8k` 44.138 / 43.223 / 44.089 / 43.336、`exp/F448_30k` 44.323 / 43.010 / 44.156 / 42.901、`exp/F384_8k` 43.134 / 42.265 / 43.088 / 42.317"
+      "（FFN 容量实验；FFN=448 超 BRAM 未出 bit，标 `*`）；"
+      "v16 `trained_distill` 43.859 / 42.784 / 44.289 / 43.264；`trained_v2c` 43.561 / 42.558 / 43.281 / 42.514；"
+      "`trained_from_mem` 40.697 / 39.515 / 37.850 / 36.841；exp S0–S3 8k 与 best_S3_30k（old64 42.3–42.5、old128 41.0–42.75、new64 42.4–42.5、new128 41.3–42.7）；"
+      "`trained_float` * 16.2 / 16.2 / 14.8 / 14.6（非部署）。"
+      "v20 CE_uni = 2.5010 / 2.5249 / 2.4649 / 2.4931、bpb_uni = 3.6081 / 3.6426 / 3.5560 / 3.5967，四格均略优于 v16（CE_uni 2.5105 / 2.5431 / 2.4681 / 2.5059；配对 Δ −0.0095 / −0.0182 / −0.0033 / −0.0128 nats，全 P(CE↓)=1.000）→ 格点从 int4 升 int8 是净赢（emb/γ/边表仍 int8）。"
+      "注：docs/66_int8.md §0 的 CE_uni 列（2.4769 / 2.5077 / 2.4649 / 2.4937）对应另一种 σ_uni（≈常数 34,721），与本表 σ_uni = v16 同 (eval,seq) σ 的口径不同；acc/CE_cal/bpb_cal/σ_own 与 docs 完全一致，结论方向不变（C.6 更正 4）。")
+    A("- **12-15 int4 字节学生选型结论（历史）**：不替换 v16（v17=否）。30k 满跑 `exp/best_S3_30k.npz`（sha `785e8cbc…`）四格全低于 v16"
+      "（acc −0.39 ~ −1.85 pt，配对 CI 全不含 0；CE_uni +0.042 ~ +0.091、bpb_uni +0.060 ~ +0.131）；30k ≈ 8k S3（new1m acc ns、CE_uni 仅 −0.0029），"
+      "配方（seq128×b32 + corpus_v2 + teacher.npz）已进平台；疑因 teacher 真实 seq128 仅 47.80%（B.2）。")
+    A("- **acc 与 bpb 的取舍（int4 学生内）**：`trained_v2c` 的 CE_uni/bpb_uni 四格全低于 v16（old64 2.4628/3.5531 vs 2.5105/3.6219；old128 2.4908/3.5934 vs 2.5431/3.6689；"
+      "new64 2.4260/3.5000 vs 2.4681/3.5608；new128 2.4562/3.5435 vs 2.5059/3.6152），但 acc 低 0.23–1.01 pt；按主排名 acc → 12-15 时 v16 第一。")
+    A("- **BPE 跨 tokenizer**：B.1/B.2 = 12-15 int4 学生 `trained_bpe.npz`（bpb_cal 2.79–2.88 vs 字节 3.56–3.67；Δ −0.74 ~ −0.82，即 −20.5% ~ −22.7%；"
+      "归因 = BPE 词表 + corpus_v2 67.6MB 合并效应，teacher 同上下文净效应 +0.07~+0.17）；**B.3 = 12-16 v21 BPE-int8 vs 字节-int8**："
+      "old128 字节 3.6349 vs BPE 2.8165（Δ +0.8184）、new128 字节 3.5983 vs BPE 2.7364（Δ +0.8619），同字节上下文（BPE64/56↔字节128）与短上下文（BPE28↔字节64）同向，"
+      "Δ 不依赖格点，是 0.05 阈值的 16–17 倍 → **bpb 意义下 BPE-int8 明确更好**；acc 跨 tokenizer 不可比。")
+    A("- **旧 44.06% 口径 vs 本榜全量口径**（v16 int4）：旧 24-batch（seq64，24×32 重叠窗、49,152 tok）44.06% vs 新全量 old100k seq64 **43.859%** [43.552, 44.196] → **−0.20 pt**（≈0.9σ，CI 重叠，不显著）；"
+      "new1m seq64 **44.289%** [44.184, 44.400] 略易（比 old100k +0.43、比旧口径 +0.23）；seq128 为 old100k 42.784%、new1m 43.264%（new +0.48）。"
+      "结论：旧 44.06 与新全量差异不大；拿旧 seq64 44.06 对比新 seq128 43.264（−0.80）是 seq 不可比，不是口径失真。")
     A("")
     A("### C.1 数据源与 ckpt 指纹（sha256 前 16 位；ckpt 行 = 评测时点记录 / 其余 = 生成时点磁盘快照）")
     A("")
     A("| 文件 | 字节数 | sha256[:16] | 备注 |")
     A("|---|---:|---|---|")
     _rec = {
-        "tools/tessera/trained_distill.npz": "v16 生产（**评测时点** 18:34:37 前读取；HEAD 同；v16 行与 σ_uni 均由此权重算得）",
-        "tools/tessera/trained.npz": "v16 生产（HEAD 同；= trained_distill.npz 同一权重）",
+        "tools/tessera/trained_distill.npz": "v16（**评测时点** 12-15 18:34:37 前读取；当时 HEAD=v16；v16 行与 σ_uni 均由此权重算得）",
+        "tools/tessera/trained.npz": "v16（评测时点同 trained_distill；= 同一权重）",
     }
     for p in ["tools/tessera/data/eval_old_100k.bin", "tools/tessera/data/eval_new_1m.bin",
               "tools/tessera/data/corpus_en.txt", "tools/tessera/data/corpus_v2_train.txt",
-              "tools/tessera/trained_distill.npz", "tools/tessera/trained.npz", "tools/tessera/trained_v2c.npz",
+              "tools/tessera/trained_distill.npz", "tools/tessera/trained.npz", "tools/tessera/trained_v16.npz",
+              "tools/tessera/trained_i8.npz", "tools/tessera/trained_v20.npz", "tools/tessera/trained_v2c.npz",
               "tools/tessera/exp/S0.npz", "tools/tessera/exp/S1.npz", "tools/tessera/exp/S2.npz",
               "tools/tessera/exp/S3.npz", "tools/tessera/exp/best_S3_30k.npz",
-              "tools/tessera/bpe/trained_bpe.npz", "results/vectors/golden_board_prompts.json"]:
+              "tools/tessera/bpe/trained_bpe.npz", "tools/tessera/bpe/trained_bpe_i8.npz",
+              "results/exp/bpe_i8_eval.json", "results/vectors/golden_board_prompts.json"]:
         fp = ROOT / p
         if p in _rec:
             live = sha16(fp) if fp.exists() else None
             note = _rec[p]
             if live is not None and live != V16_SHA16:
-                note += f"；**磁盘现为 `{live}`（已被 best_S3_30k 替换，见文首告警）**"
+                if live == V21_BPE_SHA16:
+                    note += f"；**磁盘现为 v21 BPE-int8（`{live}`，12-16 08:37 切换；见 C.6）**"
+                elif live == BEST30K_SHA16:
+                    note += f"；**磁盘现为 `{live}`（曾被 best_S3_30k 替换，见 C.5）**"
+                else:
+                    note += f"；**磁盘现为 `{live}`（非 v16，见文首告警）**"
             elif live is None:
                 note += "；磁盘缺失"
             A(f"| `{p}` | {fp.stat().st_size:,} | `{V16_SHA16}` | {note} |")
@@ -1019,13 +1257,17 @@ def render_leaderboard(res: dict) -> str:
         else:
             A(f"| `{p}` | — | — | 缺失 |")
     A("")
-    A("> `trained_distill.npz` / `trained.npz` 两行的 sha 是 **评测时点（18:34:37 前）的 v16**（`c4a36f80…`），与 `results.json` 的 `ckpt_sha16` 一致；"
-      "若磁盘后来被替换成 `best_S3_30k`（`785e8cbc…`），以本表记录与文首告警为准，**不要**用当前磁盘权重重算 v16 行。")
-    A("> `best_S3_30k.npz` 训练中会被 best-val 覆盖，以训练结束后的 sha 为准；`eval_old_100k.bin` / `eval_new_1m.bin` 为固定留出集。")
+    A("> `trained_distill.npz` / `trained.npz` 两行的 sha 是 **v16 评测时点（12-15 18:34:37 前）的权重**（`c4a36f80…`），与 `results.json` 的 `ckpt_sha16` 一致；"
+      "12-16 08:37 起磁盘已切到 v21 BPE-int8（`a0bc6359…`），v16 权重保留在 `trained_v16.npz`，本表 v16 行/σ_uni 仍由该权重算得。")
+    A("> `trained_i8.npz` = `trained_v20.npz` = v20 字节-int8（sha `2eaa3e4b…`）；`trained_bpe_i8.npz` = v21 BPE-int8（sha `a0bc6359…`）；"
+      "`best_S3_30k.npz` 训练中会被 best-val 覆盖，以训练结束后的 sha 为准；`eval_old_100k.bin` / `eval_new_1m.bin` 为固定留出集。")
     A("")
     A("### C.2 评测口径（写死）")
     A("")
-    A("- **部署口径**：`T.TessNet(hard=True)` + npz 权重（int4 W_QMAX=7，硬量化前向，与 RTL 部署逐位一致）；argmax 用原始 logits。")
+    A("- **部署格点**：`T.TessNet(hard=True)` + npz 权重（硬量化前向，与 RTL 部署逐位一致）；argmax 用原始 logits。格点逐 ckpt："
+      "int4 `W_QMAX=7`（qmin−8；v16 及 12-15 前字节 ckpt）与 int8 `W_QMAX=127`（qmin−127；v20 字节-int8 `trained_i8`/`trained_v20`；v21 BPE-int8 走 B.3）；"
+      "emb/γ 固定 int8；标定 pin 字节原生 `b'tessera!'`（BPE 侧用 `[80,388,96,61,3]`）；"
+      "int4 格点下脚本自动恢复 `R.I8_TENSORS=('emb',)` 旧语义（12-15 23:13 起 ref_int 改为全张量 int8 协议，不恢复会把 int4 权重静默按 int8 评；C.6 更正 5）。")
     A("- **全量不重叠窗**：`x=tok[i:i+seq], y=tok[i+1:i+seq+1]`，`i = 0, seq, 2seq, ...`；末尾不足 `seq+1` 的窗口丢弃。"
       "`eval_old_100k.bin`(100,000 B) → n_win 1562(seq64)/781(seq128)、tokens 99,968；`eval_new_1m.bin`(1,000,133 B) → n_win 15,627/7,813、tokens 1,000,128/1,000,064。")
     A("- **CE / bpb**：`CE_uni = mean CE((lg−mean)/σ_uni, y)`（σ_uni = v16 `trained_distill` 同 (eval,seq) 的 own-σ，跨 ckpt 同温可比）；"
@@ -1034,24 +1276,30 @@ def render_leaderboard(res: dict) -> str:
     A("- **CI**：对窗口做 bootstrap（有放回重采样 `n_boot=1000` 次；每轮重采样窗口、窗口内 token 全取；acc 与 CE 都算），报均值与 [2.5%,97.5%] 分位；"
       "配对差用同一批重采样窗口索引（pair Δ = B − A）。RNG seed=1234。")
     A("- **温度协议**：`z = lg − mean(lg)`（逐 token 去均值）；`σ_own = std(z)`（前 32 窗）；`σ_uni` = v16 同 (eval,seq) 的 σ_own；"
-      "跨 tokenizer 用各自 own-σ（BPE 侧 `bpb=CE_cal/(ln2*avg_bytes_per_token)`，EOS=0x02 计 1B）。")
+      "跨 tokenizer 用各自 own-σ（BPE 侧 `bpb=CE_cal/(ln2*avg_bytes_per_token)`，EOS=0x02 计 1B）。"
+      "v20 字节-int8 行同为字节全量窗，可直接与 v16 行同表对比（σ_uni 不变）；每行格点/标定存于 `entries[*].wqmax`/`calib_tokens`。")
     A("")
     A("### C.3 复跑命令（仓库根目录，`.venv_gpu`）")
     A("")
-    A("> ⚠ 复跑前先确认 `trained_distill.npz` 与 `trained.npz` 的 sha16 = `c4a36f80…`（v16）；若磁盘现为 `785e8cbc…`（= `best_S3_30k`），"
-      "先回退（权重 `git checkout -- tools/tessera/trained_distill.npz tools/tessera/trained.npz`；`mem/` 与 `rtl/params.svh` 从 `results/mem_v16_backup/` 恢复，**勿 `git checkout mem/`**，HEAD 的 mem 是 12-11 v7 旧版），"
-      "否则「一键复跑基线」会把 best 的数字写进 `trained_distill` 行、覆盖 v16 缓存（且 σ_uni 变成 best 的）。")
+    A("> ℹ 复跑说明（12-16）：`trained_distill.npz` 磁盘现为 v21 BPE-int8（`a0bc6359…`）时，`--ckpt trained_distill.npz` 会自动改用 v16 备份 `trained_v16.npz`（`c4a36f80…`），"
+      "不会覆盖 v16 行；`trained_i8.npz` 自动按 int8 格点 `W_QMAX=127` + 字节原生标定 `b'tessera!'` 评估（历史 45.32/44.05 即此口径）；"
+      "int4 格点自动恢复 `I8_TENSORS=('emb',)` 旧语义（否则 v16 会被按 int8 评成 σ 36215.5；见 C.6 更正 5）；"
+      "BPE 权重（`bpe/*`）会被拒并提示用 `tools/tessera/bpe/eval_bpe_i8.py`。")
     A("")
     A("```powershell")
     A('$py = ".\\.venv_gpu\\Scripts\\python.exe"')
-    A("# 一键复跑基线（5 ckpt × 默认评测集 × seq 64/128）—— 仅在磁盘 trained_distill.npz = v16（c4a36f80…）时运行")
+    A("# 一键复跑基线（5 ckpt × 默认评测集 × seq 64/128；v16 自动重定向、int8 自动换格点）")
     A("& $py tools\\tessera\\eval_v2.py")
+    A("# 字节-int8（v20）复评（单独重算 trained_i8 四格 + 对照；旧 24b 复算 = int8 口径）")
+    A("& $py tools\\tessera\\eval_v2.py --ckpt trained_i8.npz")
+    A("# v16 → v20 配对（trained_distill 行改用 v16 备份重评；Δ = B − A）")
+    A("& $py tools\\tessera\\eval_v2.py --ckpt trained_i8.npz --cmp trained_distill=tools\\tessera\\trained_v16.npz trained_i8.npz")
     A("# exp 排名 + 配对差（Δ = B − A）")
     A("& $py tools\\tessera\\eval_v2.py --ckpt exp/S3.npz --cmp trained_distill.npz exp/S3.npz --cmp exp/S1.npz exp/S3.npz")
-    A("# 30k 满跑复评（best_S3_30k.npz 落盘后）")
+    A("# 30k 满跑复评")
     A("& $py tools\\tessera\\eval_v2.py --ckpt exp/best_S3_30k.npz --cmp trained_distill.npz exp/best_S3_30k.npz `")
     A("      --cmp exp/S3.npz exp/best_S3_30k.npz")
-    A("# 只重生成 leaderboard（不重跑评测；含附录 B/C）")
+    A("# 只重生成 leaderboard（不重跑评测；含附录 B/B.3/C）")
     A("& $py tools\\tessera\\eval_v2.py --leaderboard-only")
     A("```")
     A("")
@@ -1060,6 +1308,8 @@ def render_leaderboard(res: dict) -> str:
     A("- `tools/tessera/eval_v2.py`（本脚本；用法见文件头 docstring）")
     A("- `results/eval_v2/leaderboard.md`（本表，含主榜/配对/旧口径对照/附录 A/B/C）、`results/eval_v2/results.json`（全部 entries + comparisons + runs，含 bootstrap CI；`entries[*].ckpt_sha16` / `runs[*].ckpt_sha16` 记录评测时点权重 sha，可证 v16 行来源）")
     A("- `results/bpe/eval_{old,new}_seq{128,64,56,28}.json`（BPE 跨 tokenizer 原始结果，附录 B 数据源）")
+    A("- `results/exp/bpe_i8_eval.json`（v21 BPE-int8 vs v20 字节-int8 同尺结果，附录 B.3 数据源；`tools/tessera/bpe/trained_bpe_i8.npz` = v21 权重）")
+    A("- `tools/tessera/trained_v16.npz`（v16 备份）、`trained_v20.npz`/`trained_i8.npz`（v20 字节-int8）、`results/exp/eval_ffn_paired.log`（FFN 容量实验）")
     A("- `results/exp/S*.log`、`results/exp/best_S3_30k.log`、`results/exp/train_log.md`（S0–S3 与 30k 满跑的训练配置/日志）")
     A("- 数据：`tools/tessera/data/eval_old_100k.bin` = `corpus_en.txt` 尾 100,000 B；`eval_new_1m.bin` = 留出书目（≥1M B，EOS 已插，未进任何训练）")
     A("")
@@ -1073,7 +1323,37 @@ def render_leaderboard(res: dict) -> str:
       "（现 `mem/emb.mem`=`e331f5b4…`、`mem/w.mem`=`b1af8d24…`、`mem/hex/w.mem`=`df5bf16e…`、`rtl/params.svh`=`1f1ac445…`）；"
       "`distill_meta.json` = `6bca6dc6…`（12,885 B，git HEAD）；`results/vectors/golden_board_prompts.json` 18:42:13 按 v16 mem 重生 = `d57eb619d36164f9`（1,789 B）；`python_selftest.log` 18:42:15 全部通过。"
       "**注意：`git checkout mem/` 会翻出 12-11 v7 旧版，须用 `results/mem_v16_backup/`。**")
-    A("- 部署结论仍为 **v17=否，v16 生产**（见 C.0）；数字自此定稿。")
+    A("- 当时（12-15）部署结论为 **v17=否，v16 生产**；12-16 已切 v20 字节-int8 → v21 BPE-int8（见 C.0/C.6）。")
+    A("")
+    A("### C.6 12-16 切档备忘（v20 字节-int8 / v21 BPE-int8；本表增补与更正）")
+    A("")
+    A("- **生产时间线**：12-15 18:41 回退后 = v16（`c4a36f80…`，int4）；v20 上线 = 字节-int8 格点（`trained_i8.npz` = `trained_v20.npz`，sha `2eaa3e4b8f219d54…`；docs/66_int8.md §0）；"
+      "v21 上线 = BPE-int8（`bpe/trained_bpe_i8.npz`，sha `a0bc6359…`，12-16 08:37 复制到 `trained_distill.npz`/`trained.npz`；docs/65_distill.md §10；FFN=320 / V=512 / 393,728 参数；"
+      "30k 步 best @27500；全量 val CE 4.1793 / acc 16.53%；greedy 生成在 BPE-int8 下为词级英文，字节-int8 按 256 单字节易重复退化）。")
+    A("- **本表更正 1（trained_i8）**：12-15 早期 `trained_i8` 四行（21.2/21.8/20.6/21.3%）是 int4 格点+错误标定下的误评，**作废**；"
+      "12-16 按 int8 格点 `W_QMAX=127` + 字节原生标定 `b'tessera!'` 复评 = old64 45.199 / old128 44.254 / new64 44.949 / new128 44.029"
+      "（CE_cal 2.4980/2.5195/2.4680/2.4941、bpb_cal 3.6038/3.6349/3.5605/3.5983、σ 35116.0/34943.5/34779.3/34730.0），与 docs/66_int8.md §0 一致"
+      "（旧 24b 45.32/44.05 即 int8 口径）；`trained_i8` 恢复 deployable、参与排名。")
+    A("- **本表更正 2（trained_distill 行）**：本表 `trained_distill` 行与 σ_uni 仍 = v16（12-15 评测时点；`results.json` entries 记 `ckpt_sha16=c4a36f80`）；"
+      "磁盘 `trained_distill.npz` 自 12-16 08:37 = v21 BPE-int8（`a0bc6359…`）。`--ckpt trained_distill.npz` 自动重定向 `trained_v16.npz`；"
+      "σ_uni 参考取 `trained_v16.npz`；BPE 权重走 `bpe/eval_bpe_i8.py`（→ B.3）。")
+    A("- **本表更正 3（trained_float/FFN）**：`trained_float` 仍非部署（fp32）；FFN 容量实验 `exp/F384_8k`/`F448_8k`/`F448_30k` 是 int4 格点；"
+      "**FFN=448 超 BRAM 未出 bit**（标 `*`，不计入可部署排名）；FFN=448 30k 判平（42.901–44.323）、FFN=384 8k 未超 v16 → 容量实验不改变部署选择。")
+    A("- **标定脚注**：字节模型必须用原生 `b'tessera!'`=[116,101,115,115,101,114,97,33]；当前 `quantize.CALIB_PROMPT` 已是 BPE pin `[80,388,96,61,3]`"
+      "（`BPE.encode_text(CALIB_TEXT)`），直接跑旧工具/不 pin 会把字节模型标定崩到 21.36%/bpb 4.50（B.3 警示）；本脚本 `--calib-tokens` 默认字节原生，`--ckpt trained_i8.npz` 可复现。")
+    A("- **本表更正 4（docs/66 §0 的 CE_uni 列口径）**：docs/66_int8.md §0 的 v20 CE_uni 列（2.4769 / 2.5077 / 2.4649 / 2.4937）对应**固定 σ_uni ≈ 34,721**（四格同值；由 v20 own-σ 反推，与 docs 四格吻合），"
+      "不是本表协议（σ_uni = v16 `trained_distill` 同 (eval,seq) own-σ = 35171.52 / 35044.38 / 34721.4 / 34709.92）。"
+      "按本表协议重算：v20 CE_uni = 2.5010 / 2.5249 / 2.4649 / 2.4931、bpb_uni = 3.6081 / 3.6426 / 3.5560 / 3.5967（仍四格略优于 v16：Δ −0.0095 / −0.0182 / −0.0033 / −0.0128 nats，配对 P(CE↓)=1.000）；"
+      "acc / CE_cal / bpb_cal / σ_own 与 docs/66 §0 逐位一致。结论“int4→int8 净赢”成立，只是 CE_uni 优势幅度（−0.003~−0.018 nats）小于 docs 所列（−0.034~−0.015 的近似口径）。")
+    A("- **本表更正 5（int4 语义修复，eval_v2 口径 bug）**：12-15 23:13 `7759d58`（v20 int8 部署）起 `ref_int.I8_TENSORS` = 全部张量（int8 协议），`TessNet.int_tensor` 会走 `q_ste(p,127,-127)`；"
+      "若仍以 `W_QMAX=7` 评旧 int4 ckpt，线性权重被静默按 int8 评：v16 old64 实测 σ 由 35171.52 → 36215.46、acc/CE 全偏（`--leaderboard-only` 不需要加载、不受影响；但任何 int4 重评会错）。"
+      "修复：`set_grid(7)` 临时恢复 `R.I8_TENSORS=('emb',)`（旧语义：线性权重 `q_ste(p,7,-8)`、emb 仍 int8），`set_grid(127)` 恢复全张量；`load_net` 在 `configure_ffn` 之后才 `set_grid`（configure_ffn 会重置 I8_TENSORS）。"
+      "修复后复现校验：`trained_v16.npz` old64 = acc 43.859 / CE_cal 2.5105 / bpb_cal 3.6219 / σ_own 35171.52，与 12-15 缓存逐位一致；其余 12-15 缓存的 int4 行（v2c/from_mem/S0–S3/best/F384/F448）即旧 ref_int 语义所测，仍有效。")
+    A("- **本表更正 6（v16→v20 配对，12-16 实测）**：`--ckpt trained_i8.npz --cmp trained_distill=tools/tessera/trained_v16.npz trained_i8.npz`（`trained_distill` 行改用 v16 备份重评，sha 同 `c4a36f80`）："
+      "Δacc（v20−v16）= old64 **+1.340** [+1.129,+1.541]、old128 **+1.470** [+1.267,+1.673]、new64 **+0.660** [+0.594,+0.724]、new128 **+0.765** [+0.697,+0.841]（四格 P=1.000）；"
+      "ΔCE_uni = −0.0095 [−0.0120,−0.0071] / −0.0182 [−0.0212,−0.0154] / −0.0033 [−0.0041,−0.0025] / −0.0128 [−0.0138,−0.0117]；Δbpb_uni = −0.0137 / −0.0263 / −0.0047 / −0.0185。配对记录已写入 `results.json` comparisons（共 72 条）。")
+    A("- **复评与并表**：v21 同尺结果 `results/exp/bpe_i8_eval.json` 已由 `eval_v2.py --leaderboard-only` 自动并入附录 B.3；`trained_i8` 重评 = `--ckpt trained_i8.npz`；"
+      "v16→v20 配对 = `--ckpt trained_i8.npz --cmp trained_distill=tools/tessera/trained_v16.npz trained_i8.npz`（见 C.3 命令块）。")
     A("")
     return "\n".join(L) + "\n"
 
@@ -1148,6 +1428,17 @@ def load_teacher_eval():
         return None
 
 
+def load_bpe_i8_eval():
+    """读取 bpe 代理产出的 results/exp/bpe_i8_eval.json（v21 BPE-int8 vs v20 字节-int8，int8 格点同尺）。"""
+    p = ROOT / "results" / "exp" / "bpe_i8_eval.json"
+    if not p.exists():
+        return None
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+
+
 def write_leaderboard(res: dict, out_dir: Path) -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
     md = render_leaderboard(res)
@@ -1191,6 +1482,10 @@ def main(argv=None) -> int:
     ap.add_argument("--no-recheck-old24", action="store_true")
     ap.add_argument("--leaderboard-only", action="store_true",
                     help="不重跑评测：只按已有 results.json 重新生成 leaderboard.md")
+    ap.add_argument("--wqmax", default="auto", choices=["auto", "7", "127"],
+                    help="权重量化格点：auto（默认）= 已知 int8 ckpt（sha 2eaa3e4b… / 标签含 i8/int8/v20）用 127，其余 7；7/127 强制")
+    ap.add_argument("--calib-tokens", default="116,101,115,115,101,114,97,33",
+                    help="标定 token id 串（逗号分隔），默认字节原生 b'tessera!'；字节 ckpt 勿传 BPE pin [80,388,96,61,3]")
     ap.add_argument("--tag", default="")
     a = ap.parse_args(argv)
 
@@ -1207,9 +1502,12 @@ def main(argv=None) -> int:
     seqs = a.seq if a.seq else [64, 128]
     seqs = list(dict.fromkeys(seqs))
     n_boot = int(a.n_boot)
+    global CALIB_TOKENS
+    CALIB_TOKENS = [int(x) for x in str(a.calib_tokens).replace(" ", "").split(",") if x != ""]
 
     _LOG_LINES.clear()
-    log(f"[eval-v2] {now_iso()}  device={a.device}  n_boot={n_boot}  seed={a.seed}  batch={a.batch}  hard={HARD}  wqmax={WQMAX}")
+    log(f"[eval-v2] {now_iso()}  device={a.device}  n_boot={n_boot}  seed={a.seed}  batch={a.batch}  hard={HARD}  "
+        f"wqmax={a.wqmax}  calib={CALIB_TOKENS}")
     log(f"[eval-v2] cwd={Path.cwd()}  out={out_dir}")
 
     specs, path_label, pairs = build_specs(a)
@@ -1242,20 +1540,29 @@ def main(argv=None) -> int:
         raise SystemExit("[eval-v2] 没有可用的评测文件")
 
     # ---- 载入模型
+    _install_quant_compat()          # int8 qmin 补丁 + 字节原生标定 pin（必须在 load_student 前）
     dev = pick_device(a.device)
     nets = {}
     ckpt_sha: dict[str, str] = {}
+    grids: dict[str, int] = {}
     for lab, p in specs:
         t0 = time.time()
-        nets[lab] = load_net(p, dev)
         ckpt_sha[lab] = sha16_file(p)
-        log(f"[load] {lab:24s} <- {p}  ({time.time() - t0:.2f}s)")
+        grids[lab] = ckpt_grid(lab, ckpt_sha[lab], a.wqmax)
+        nets[lab] = load_net(p, dev, wqmax=grids[lab])
+        log(f"[load] {lab:24s} <- {p}  grid={'int8' if grids[lab] == 127 else 'int4'} (W_QMAX={grids[lab]})  "
+            f"({time.time() - t0:.2f}s)")
 
     # ---- 已有结果（合并）
     res = load_results(results_json)
     res["tool"] = "tools/tessera/eval_v2.py"
     res["protocol"] = {
-        "hard": HARD, "wqmax": WQMAX,
+        "hard": HARD,
+        "grids": {"int4": 7, "int8": 127},
+        "wqmax": "per-ckpt: entries[*].wqmax (int4=7 for v16/legacy; int8=127 for trained_i8/v20 & v21 BPE)",
+        "calib_tokens_default": BYTE_CALIB_TOKENS,
+        "calib_tokens_note": "pinned to byte-native b'tessera!' (not BPE pin [80,388,96,61,3]); "
+                             "BPE ckpts are refused here & evaluated via tools/tessera/bpe/eval_bpe_i8.py",
         "windows": "full non-overlapping: x=tok[i:i+seq], y=tok[i+1:i+seq+1], i=0,seq,...; n_win=(N-1)//seq",
         "acc": "argmax(raw logits) vs y",
         "temp": "sigma_own = mean over first 32 windows of per-token z.std(vocab), z=lg-mean(lg,-1), clamp>=1",
@@ -1273,35 +1580,39 @@ def main(argv=None) -> int:
     evalsets = res["eval_sets"]
     run_rec = {
         "ts": now_iso(), "tag": a.tag, "ckpts": {lab: str(p) for lab, p in specs},
-        "ckpt_sha16": dict(ckpt_sha), "evals": [el for el, _t, _i in eval_sets],
+        "ckpt_sha16": dict(ckpt_sha), "grids": dict(grids), "calib_tokens": list(CALIB_TOKENS),
+        "evals": [el for el, _t, _i in eval_sets],
         "seqs": seqs, "n_boot": n_boot, "seed": int(a.seed), "batch": a.batch,
         "device": str(dev), "cmp": [list(pr) for pr in pairs],
         "recheck_old24": not a.no_recheck_old24,
     }
 
     # 温度参考（v16）网络懒加载
-    ref_path = HERE / "trained_distill.npz"
+    ref_path = v16_ref_path()
     ref_net = None
 
     # ---- 旧 24-batch 口径复算（与 eval 文件无关，始终对 corpus_en tail 100k）
     if not a.no_recheck_old24:
         if CORPUS.exists():
             va_old = np.fromfile(CORPUS, dtype=np.uint8)[-FALLBACK_OLD_N:]
-            log(f"\n[old24] 复算（部署口径 hard=True，corpus_en.txt 尾 {va_old.size:,} B；"
+            log(f"\n[old24] 复算（hard=True，int4/int8 格点按 ckpt；corpus_en.txt 尾 {va_old.size:,} B；"
                 f"24×32 随机窗 seed 1234，49,152 token）")
             for lab, p in specs:
                 for seq in seqs:
                     key = f"{lab}|{seq}"
                     prev = old24.get(key)
-                    if prev and prev.get("ckpt_sha16") == ckpt_sha[lab] and prev.get("wqmax") == WQMAX \
+                    if prev and prev.get("ckpt_sha16") == ckpt_sha[lab] and prev.get("wqmax") == grids[lab] \
+                            and prev.get("calib_tokens", list(BYTE_CALIB_TOKENS)) == list(CALIB_TOKENS) \
                             and prev.get("hard") is True and prev.get("n_tokens") == 24 * 32 * seq:
                         log(f"[old24] {lab:24s} seq{seq:3d} 复算缓存命中: acc {prev['acc_pct']:.2f}%  "
-                            f"loss {prev['loss_scaled']:.4f}  σ={prev['sigma']:.1f}")
+                            f"loss {prev['loss_scaled']:.4f}  σ={prev['sigma']:.1f}  grid=W_QMAX={grids[lab]}")
                         continue
                     t0 = time.time()
+                    set_grid(grids[lab])
                     r = recheck_old24(nets[lab], va_old, seq, dev)
                     r.update({"ckpt": lab, "ckpt_path": str(p), "ckpt_sha16": ckpt_sha[lab],
-                              "seq": seq, "hard": HARD, "wqmax": WQMAX,
+                              "seq": seq, "hard": HARD, "wqmax": grids[lab],
+                              "calib_tokens": list(CALIB_TOKENS),
                               "protocol": "24x32 random windows seed 1234 on corpus_en.txt tail 100k; "
                                           "T.val_eval; sigma from first-batch z-std",
                               "eval": "corpus_en.txt tail 100k (= eval_old_100k 同源)",
@@ -1330,6 +1641,7 @@ def main(argv=None) -> int:
             # 1) 测各 ckpt 的 σ_own（仅前 32 窗）
             temp_own: dict[str, tuple[float, float]] = {}
             for lab, p in specs:
+                set_grid(grids[lab])
                 temp_own[lab] = measure_temp(nets[lab], x, seq, dev, a.batch)
             # 2) 统一温度 σ_uni（v16）
             if REF_CKPT in temp_own:
@@ -1338,10 +1650,11 @@ def main(argv=None) -> int:
             elif ref_path.exists():
                 if ref_net is None:
                     t0 = time.time()
-                    ref_net = load_net(ref_path, dev)
+                    ref_net = load_net(ref_path, dev, wqmax=7)
                     log(f"[load] (温度参考) trained_distill <- {ref_path}  ({time.time() - t0:.2f}s)")
+                set_grid(7)
                 temp_uni, _ = measure_temp(ref_net, x, seq, dev, a.batch)
-                uni_src = f"{REF_CKPT} (v16 生产; 自动加载作温度参考)"
+                uni_src = f"{REF_CKPT} (v16 备份 {ref_path.name}; 自动加载作温度参考)"
             else:
                 temp_uni = float(np.median([v[0] for v in temp_own.values()]))
                 uni_src = "median(本次 ckpt; v16 不在)"
@@ -1353,6 +1666,7 @@ def main(argv=None) -> int:
             for lab, p in specs:
                 t0 = time.time()
                 tau, tau_raw = temp_own[lab]
+                set_grid(grids[lab])
                 wa, wc = eval_windows(nets[lab], x, y, seq, dev, a.batch,
                                      {"cal": tau, "uni": temp_uni, "t1": 1.0})
                 dt = time.time() - t0
@@ -1370,7 +1684,9 @@ def main(argv=None) -> int:
                     "eval_sha16": einfo["sha256_16"], "eval_bytes": einfo["bytes"],
                     "deployable": is_deployable(lab),
                     "seq": seq, "n_windows": n_win, "n_tokens": n_tok,
-                    "hard": HARD, "wqmax": WQMAX,
+                    "hard": HARD, "wqmax": grids[lab],
+                    "grid": "int8" if grids[lab] == 127 else "int4",
+                    "calib_tokens": list(CALIB_TOKENS),
                     "temp_own": round(tau, 2), "temp_own_raw": round(tau_raw, 2),
                     "temp_uni": round(temp_uni, 2), "temp_uni_source": uni_src,
                     "acc": st_acc["point"], "acc_ci": st_acc["ci"], "acc_boot_mean": st_acc["boot_mean"],
@@ -1389,7 +1705,7 @@ def main(argv=None) -> int:
                 entries[f"{lab}|{elabel}|{seq}"] = e
                 rows_out.append(e)
                 log(f"[eval] {lab:24s} acc {e['acc'] * 100:6.3f}% {f_acc_ci(e)}  CE_cal {e['ce_cal']:.4f}  "
-                    f"bpb_cal {e['bpb_cal']:.4f}  CE_uni {e['ce_uni']:.4f}  ({dt:.1f}s)")
+                    f"bpb_cal {e['bpb_cal']:.4f}  CE_uni {e['ce_uni']:.4f}  grid=W_QMAX={grids[lab]}  ({dt:.1f}s)")
             # 4) 控制台表格（部署可评估按 acc 降序；非可部署置底）
             dep = [e for e in rows_out if is_deployable(e["label"], e)]
             nod = [e for e in rows_out if not is_deployable(e["label"], e)]

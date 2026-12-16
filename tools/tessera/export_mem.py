@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Tessera-440K 权重与 LUT 落盘工具（int8 权重口径，docs/66 §2）。
+"""Tessera-440K 权重与 LUT 落盘工具（int8 权重口径，docs/66 §2；v21 BPE 9-bit 协议）。
 
 输出（全部在 mem/ 下）：
   w.mem          393,216 行 = 1 字节/行：连续 int8 平铺流
@@ -10,6 +10,8 @@
   rope_cos.mem / rope_sin.mem   1024 行 int16 Q15
   exp_lut.mem    33 行 8 位（EXP_LUT[0]=128，统一 8 位，d>32 记 0）
   silu_lut.mem   256 行 int8
+  prompt.mem     12 行（BPE 9-bit，默认 prompt "It was the best of times, it was"）
+  hex/detok.mem  512 行 × 64-bit hex（BPE detok 表：word={b6..b0,len}，id0=EOS len=0）
   params.json    偏移表（A_* 字节偏移 / AN_* = byte/4 的 32-bit 字偏移）+ SH + scale + LUT 说明
 
 单独运行：python tools/tessera/export_mem.py（SH 从 rtl/params.svh 读回）
@@ -18,6 +20,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -27,6 +30,12 @@ import ref_int as R
 
 ROOT = Path(__file__).resolve().parents[2]
 MEM = ROOT / "mem"
+
+# BPE 辅助（prompt 口径）：tools/tessera/bpe/emit_rtl_tables.py
+_BPE_DIR = Path(__file__).resolve().parent / "bpe"
+if str(_BPE_DIR) not in sys.path:
+    sys.path.insert(0, str(_BPE_DIR))
+import emit_rtl_tables as BPE  # noqa: E402
 
 NOTES = [
     "int8 平铺（docs/66 §2）：w.mem 每行 = 1 个 int8 权重（十进制字节 0..255），"
@@ -53,7 +62,10 @@ NOTES = [
     "γ 初值 127（Q7≈1.0）；末层 norm 复用 L1.g2（CONTRACT 未定义独立末层 γ）。",
     "GQA：q 头 h 使用 kv 头 h//4（每 kv 头服务 4 个连续 q 头）。",
     "RoPE：头内相邻维成对 (2i, 2i+1)，表索引 pos*8+i。",
-    "prompt.mem 由 gen_vectors.py 生成（8 个字节级 token）。",
+    "v21 BPE 9-bit 协议：token id ∈ [0,511]（9-bit），0 = EOS（detokenize 输出 0 字节）。"
+    "prompt.mem 由 gen_vectors.py 生成（默认 BPE prompt \"It was the best of times, it was\" 的 12 个 token），"
+    "mem/hex/prompt.mem 每行 3 hex；mem/hex/detok.mem 512 行 × 16 hex（64-bit："
+    "word={b6..b0,len}，len=bits[7:0]∈[0,7]，byte i=bits[8*(i+1)+:8]，id0 len=0）。",
 ]
 
 
@@ -158,6 +170,25 @@ def main(weights=None, scales=None, luts=None, sh=None, tables=None):
                    for nm, off, bo, r, c in R.an_layout()],
         "per_row": per_row,
         "table_total": R.TABLE_TOTAL,
+        "protocol": {
+            "name": "BPE 9-bit",
+            "token_bits": 9,
+            "vocab": BPE.V,
+            "eos_id": BPE.EOS_ID,
+            "prompt_file": "prompt.mem",
+            "prompt_hex": "hex/prompt.mem",
+            "default_prompt_text": BPE.DEFAULT_TEXT,
+            "default_prompt_tokens": BPE.encode_text(BPE.DEFAULT_TEXT),
+            "detok_file": "hex/detok.mem",
+            "detok_lines": BPE.V,
+            "detok_word_bits": 64,
+            "detok_format": "word={b6..b0,len}: len=bits[7:0] (0..7), byte i=bits[8*(i+1)+:8]; id0=EOS len=0",
+        },
+        "calib": {
+            "prompt_text": BPE.CALIB_TEXT,
+            "tokens": list(quantize.CALIB_PROMPT),
+            "n": len(quantize.CALIB_PROMPT),
+        },
         "sh": {k: int(sh[k]) for k in R.SH_KEYS},
         "scales": {k: float(v) for k, v in scales.items()},
         "luts": {

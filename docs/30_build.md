@@ -241,3 +241,26 @@ CONFIG.PCW_UART0_BAUD_RATE {115200}
   贪心 48×3 prompt 对 int8 golden、采样 T=1 两次 + T=2 与 `tb_sample` 对拍；拍数用 `results/_v20_cycles.tcl`（0x14 低 16 位 + 0x18 高 16 位）。
 - 回退：v16 权重 `tools/tessera/trained_v16.npz` + `results/mem_v16_backup/mem/` + `rtl/params.svh` 备份；v16/v18 bit 在 `prj/tessera_ps/`。
 - 串口/LCD 演示路径（v20 bit + 现有固件 ELF）：`xsdb.bat results\_program_v20.tcl`（= §10 流程，仅 bit 换 v20；固件在 COM11 起来后空回车 = 默认 prompt 采样输出，或 `ROMEO:` + 回车）。
+
+## 12. v21（BPE 9-bit + int8-BPE 权重）构建 / 烧录 / 无头固件（12/16）
+
+- **权重与 ROM**：`trained_bpe_i8.npz`（sha256 `a0bc6359…`，FFN=320、393,728 参数、int8 格点 qmax=127、
+  calib pin `[80,388,96,61,3]`、best_step=27500）→ `run_all.py` → `mem/` + `rtl/params.svh`；
+  ROM 布局与 v20 **完全相同**（`mem/hex/{w0,w1,w2}.mem` 32,768 行 × 32-bit + `gram.mem` 64 行 × 64-bit，
+  `WROM_BYTES=393,216`）。`bd.tcl` 的 `$readmemh` 校验额外检查 `detok.mem`（512×64-bit 去 token 化 ROM）。
+- **出 bit**：`vivado.bat -mode batch -source scripts\bd.tcl -log results\bd_vivado_v21.log -journal results\bd_vivado_v21.jou -tclargs bitstream`
+  （与 v20 同流程；`$readmem`s 校验见 log 的 `$readmem check PASSED`）。产物归档为
+  `prj/tessera_ps/tessera_ps_v21.bit` / `tessera_ps_v21.xsa`。
+- **9-bit 协议**（详见 `docs/70` §18）：`PROMPT` 写 `0x200` 清指针、否则 9-bit token；`TOKEN` 读 `{22'd0,fifo_empty,tok_head[8:0]}`；
+  FIFO 16×9；`NP` 1..32（默认 12）；`CTRL`：1=贪心 / 5=T1 / 13=T2 / 2=软复位。`tess_axil` 的 LCD 与 `tok_detok.sv` 把 token 变成字节文本
+  （第 2 行起；`> ` 前缀）；`tess_top` 把每 token 文本同时发 UART——v21 的 UART/LCD 是**文本**而不是 v20 的单字节 token。
+- **无头固件构建（不需要 Vitis GUI）**：`prj/vitis_gui/tess_app/src/` 里 `tess_main.c`、`tess_tok.h` 与 `sw/` 逐字节同步（拷贝，非软链），
+  把 Vitis 的 gnu 工具链目录加进 PATH 后 `make clean && make all`（日志 `results/fw/build_v21.log`，0 warning）→
+  `prj/vitis_gui/tess_app/Debug/tess_app.elf` **286,244 B**（sha256 `48FE74B1…AF145`）。细节与自测见 `results/fw/v21_report.md` §4/§7。
+- **上板**（BOOT MODE=JTAG，流程同 §10，脚本 `results/_program_v21.tcl`；注意：v21 的 ELF 与 v20/v18 的 8-bit 协议不兼容，不能混跑）：
+  烧 v21 bit + v21 ELF（`_program_v21.tcl` 自动 `dow` 当前 ELF）→ 不占串口的 JTAG 对拍 `results/_v21_board_all.tcl`
+  （`It was the best of times, it was` / `zzzzzzzz` / `First:\n\n` / `ROMEO:` / `tessera!` 贪心 48 token 对 golden + 采样 T=1/T=2）；
+  → 串口 COM11 采集默认 prompt 与 `ROMEO:`（`results/hw_v21_fw_uart.log`，期望行 `results/fw/v21_expected_lines.log`）。
+  注意 `tessera!` 贪心首 token = EOS（id 0）：串口固件按 EOS 早停，JTAG 仍读满 48 token。
+- **回退**：v20 = `prj/tessera_ps/tessera_ps_v20.bit` + `results/fw/_tess_main_v20_backup.c`（拷回 `sw/`+`src/` 重编）+ `tools/tessera/trained_i8.npz`；
+  v16 = `trained_v16.npz` + `results/mem_v16_backup/mem/` + v16 备份的 `params.svh`/tb（见 §10）。

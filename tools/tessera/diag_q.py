@@ -17,7 +17,8 @@ import numpy as np
 import quantize
 import ref_int as R
 
-PROMPT = b"tessera!"
+# v21 BPE 9-bit：标定 prompt "tessera!" 的 BPE 编码（list[int]；旧字节口径 b"tessera!" 已废弃）
+PROMPT = list(quantize.CALIB_PROMPT) if hasattr(quantize, "CALIB_PROMPT") else [80, 388, 96, 61, 3]
 
 
 def cos(a, b):
@@ -47,7 +48,7 @@ def probe(denoms, rms_target, label):
     quantize.RMS_TARGET = rms_target
     w, _ = build(denoms)
     luts = R.default_luts()
-    sh, _maxabs, _passes, extra = quantize.calibrate(w, luts)
+    sh, _maxabs, _passes, extra, _tables = quantize.calibrate(w, luts)
     m = R.Tessera(w, luts, sh)
     dbg = {}
     li = m.prefill(PROMPT, dbg=dbg)

@@ -1,0 +1,26 @@
+rm -rf  ./src/tess_main.o  ./src/tess_main.d  tess_app.elf.size  tess_app.elf
+' '
+D:/Xilinx/Vitis/2020.2/gnuwin/bin/make --no-print-directory pre-build
+a9-linaro-pre-build-step
+' '
+D:/Xilinx/Vitis/2020.2/gnuwin/bin/make --no-print-directory main-build
+'Building file: ../src/tess_main.c'
+'Invoking: ARM v7 gcc compiler'
+arm-none-eabi-gcc -Wall -O0 -g3 -c -fmessage-length=0 -MT"src/tess_main.o" -mcpu=cortex-a9 -mfpu=vfpv3 -mfloat-abi=hard -IC:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K/prj/vitis_gui/tess_plat/export/tess_plat/sw/tess_plat/standalone_domain/bspinclude/include -MMD -MP -MF"src/tess_main.d" -MT"src/tess_main.o" -o "src/tess_main.o" "../src/tess_main.c"
+In file included from ../src/tess_main.c:73:
+C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K/prj/vitis_gui/tess_plat/export/tess_plat/sw/tess_plat/standalone_domain/bspinclude/include/xtime_l.h:65:9: note: #pragma message: For the sleep routines, Global timer is being used
+   65 | #pragma message ("For the sleep routines, Global timer is being used")
+      |         ^~~~~~~
+'Finished building: ../src/tess_main.c'
+' '
+'Building target: tess_app.elf'
+'Invoking: ARM v7 gcc linker'
+arm-none-eabi-gcc -mcpu=cortex-a9 -mfpu=vfpv3 -mfloat-abi=hard -Wl,-build-id=none -specs=Xilinx.spec -Wl,-T -Wl,../src/lscript.ld -LC:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K/prj/vitis_gui/tess_plat/export/tess_plat/sw/tess_plat/standalone_domain/bsplib/lib -o "tess_app.elf"  ./src/tess_main.o   -Wl,--start-group,-lxil,-lgcc,-lc,--end-group
+'Finished building target: tess_app.elf'
+' '
+'Invoking: ARM v7 Print Size'
+arm-none-eabi-size tess_app.elf  |tee "tess_app.elf.size"
+   text	   data	    bss	    dec	    hex	filename
+  39652	   1176	  22672	  63500	   f80c	tess_app.elf
+'Finished building: tess_app.elf.size'
+' '

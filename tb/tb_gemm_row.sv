@@ -12,9 +12,15 @@
 //      run 每拍 8 个 MAC（4 拍/条目：发地址→等→乘积→树+累加）；每 token 一次输出写。
 //
 //  参考模型与 DUT 独立自洽：参考用同一份 amem/wmem 数据按语义逐字节重算。
-//  定向相位：
-//    * 负向溢出：全 -8（0xF8）× 激活 +127 → 强负值，必须饱和到 -127；
-//    * 正向溢出：全 +7（0x07）× 激活 +127 → 强正值，必须饱和到 +127。
+//  定向相位（klen=320 满载，sacc 幅值 10× 于 klen=32）：
+//    * 负向溢出：全 -8（0xF8）× 激活 +127 → sacc = 320*127*(-8) = -325,120，
+//      MUL/SH 归一化后必须被 f_sat8 钳到 -127（0x81），不能回绕成低 8 位；
+//    * 正向溢出：全 +7（0x07）× 激活 +127 → sacc = +284,480，必须钳到 +127（0x7F）。
+//    饱和判据（MUL∈[64,127]）：|sacc|*MUL/2^(7+SH) ≥ 127 ⇔ 负向 SH≤11、正向 SH≤10。
+//    为使定向相位在 MUL/SH 表重训后仍然有效，tb 运行时在表里挑 16 行连续且全部 SH≤10 的
+//    行基址作为 trow（例如第 2176..2687 行是 MUL=127/SH=0 的 LM 恒等行；找不到则回退 trow=0）；
+//    参考模型与 DUT 用同一 trow、同一份 mem/hex 表独立重算，逐字节相等仍是硬断言。
+//    期望 48/48 全饱和；任何表下仍要求 nsat>0（否则报“测试无效”），不弱化。
 //  另断言拍数 == nrows*(2*E + nt*(4*E+1))（E=klen/8），把"2 拍/条目"的 load 吞吐钉死。
 // ============================================================================
 `include "tess_pkg.svh"
@@ -113,6 +119,18 @@ module tb_gemm_row;
     exp_cycles = nr * (2 * e + ntt * (4 * e + 1));
   endfunction
 
+  // 选定向相位的 trow：找 16 行连续且全部 SH<=10 的表行（MUL∈[64,127] → 正/负向必饱和）。
+  // 表重训后 LM 恒等行（MUL=127/SH=0）若仍在尾部，这里会选到它们；找不到则回退 0。
+  function automatic int pick_dir_trow();
+    int b, j, ok;
+    for (b = 0; b + 16 <= 2688; b++) begin
+      ok = 1;
+      for (j = 0; j < 16; j++) if (tsh[b + j] > 8'd10) ok = 0;
+      if (ok) return b;
+    end
+    return 0;
+  endfunction
+
   // 全空间随机数据（权重 + 激活）
   task automatic fill_random();
     for (i = 0; i < 32768; i++) begin
@@ -146,13 +164,14 @@ module tb_gemm_row;
           automatic logic signed [7:0] wv = ww[(k%4)*8 +: 8];
           sacc = sacc + av * wv;
         end
-        exp = f_sat8(f_rsh(sacc * $signed({1'b0, tmul[n]}), 7 + int'(tsh[n])));
+        // per-channel 表：DUT 用 mulrom[trow + n]/shrom[trow + n]（行基址 trow），参考同源
+        exp = f_sat8(f_rsh(sacc * $signed({1'b0, tmul[trow + n]}), 7 + int'(tsh[trow + n])));
         got = amem[ybase + m*ystride + n/8][(n%8)*8 +: 8];
         checks++;
         if (got !== exp) begin
           errs++;
           if (errs < 10) $display("[FAIL] %s m=%0d n=%0d got=%0d exp=%0d (sacc=%0d mul=%0d sh=%0d)",
-                                  tag, m, n, got, exp, sacc, tmul[n], tsh[n]);
+                                  tag, m, n, got, exp, sacc, tmul[trow + n], tsh[trow + n]);
         end
         if (got === 8'h81) nsat_neg++;
         if (got === 8'h7F) nsat_pos++;
@@ -177,9 +196,12 @@ module tb_gemm_row;
   endtask
 
   initial begin
+    int trow_dir;
     errs = 0; checks = 0; seed = 32'h1234_5678;
     $readmemh("mem/hex/mul.mem", tmul);
     $readmemh("mem/hex/sh.mem", tsh);
+    trow_dir = pick_dir_trow();
+    $display("[INFO] 定向相位 trow=%0d (MUL[0]=%0d SH[0]=%0d)，随机相位 trow=0", trow_dir, tmul[trow_dir], tsh[trow_dir]);
 
     rst_n = 0; repeat (4) @(posedge clk); rst_n = 1;
     @(posedge clk);
@@ -195,25 +217,28 @@ module tb_gemm_row;
     end
 
     // ================= 定向相位 1：负向溢出必须饱和到 -127（不能回绕成低 8 位） =================
-    // 权重全 -8（int8 字节 0xF8）+ 激活全 +127 → sacc = 32*127*(-8) = -32512（强负值）
-    klen = 10'd32;
+    // 权重全 -8（int8 字节 0xF8）+ 激活全 +127 + klen=320（满载，sacc 放大 10×）
+    // → sacc = 320*127*(-8) = -325,120；trow_dir 选出的行 SH≤10 → 必被钳到 -127。
+    klen = 10'd320;
+    trow = trow_dir[11:0];
     fill_directed(8'hF8, 8'h7F);
     run_dut(1, "neg");
     begin
       int nsat, pignore;
       check_all(1, "neg", nsat, pignore);
-      $display("[INFO] 负向溢出定向相位: %0d/%0d 输出 = 0x81(-127)", nsat, nt*nrows);
+      $display("[INFO] 负向溢出定向相位(trow=%0d): %0d/%0d 输出 = 0x81(-127)", trow, nsat, nt*nrows);
       if (nsat == 0) begin errs++; $display("[FAIL] 负向溢出相位没有触发饱和（测试无效）"); end
     end
 
     // ================= 定向相位 2：正向溢出必须饱和到 +127 =================
-    // 权重全 +7（int8 字节 0x07）+ 激活全 +127 → sacc = 32*127*7 = 28448（强正值）
+    // 权重全 +7（int8 字节 0x07）+ 激活全 +127 + klen=320 → sacc = +284,480（强正值）
+    klen = 10'd320;
     fill_directed(8'h07, 8'h7F);
     run_dut(2, "pos");
     begin
       int nsat, pignore;
       check_all(2, "pos", pignore, nsat);
-      $display("[INFO] 正向溢出定向相位: %0d/%0d 输出 = 0x7F(+127)", nsat, nt*nrows);
+      $display("[INFO] 正向溢出定向相位(trow=%0d): %0d/%0d 输出 = 0x7F(+127)", trow, nsat, nt*nrows);
       if (nsat == 0) begin errs++; $display("[FAIL] 正向溢出相位没有触发饱和（测试无效）"); end
     end
 

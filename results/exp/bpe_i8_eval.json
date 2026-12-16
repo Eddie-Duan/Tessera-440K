@@ -1,0 +1,961 @@
+{
+ "title": "BPE-int8 (v21) vs byte-int8 (v20 baseline) -- same-scale deploy-protocol bpb",
+ "created": "2026-12-16 08:41:21",
+ "quant": {
+  "wqmax": 127,
+  "grid": "int8",
+  "hard": true,
+  "q_ste_patch": "lower bound -8 -> -127 when denom=127 (diag_i8.py convention)",
+  "calib_tokens_bpe": [
+   80,
+   388,
+   96,
+   61,
+   3
+  ],
+  "calib_tokens_byte_native": [
+   116,
+   101,
+   115,
+   115,
+   101,
+   114,
+   97,
+   33
+  ],
+  "calib_tokens_old_byte_prompt": [
+   116,
+   101,
+   115,
+   115,
+   101,
+   114,
+   97,
+   33
+  ],
+  "quantize_calib_prompt_at_import": [
+   80,
+   388,
+   96,
+   61,
+   3
+  ],
+  "note": "each ckpt loaded via train_distill.load_student(..., hard=True) and recalibrated on ITS OWN tokenization of the same prompt text ('tessera!'): BPE [80,388,96,61,3], byte [116,101,115,115,101,114,97,33]. Same-scale = same eval protocol/windows/sigma rule, NOT the same calibration id sequence (byte model given BPE ids hits untrained emb rows >=256 and collapses to ~21%; see sensitivity.byte_under_bpe_calib)"
+ },
+ "ckpts": {
+  "bpe": {
+   "path": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\bpe\\trained_bpe_i8.npz",
+   "sha256": "a0bc635908c5c16a99d80740c4ed3575574182a94a0415ce00f8b4acb64cedbc"
+  },
+  "byte": {
+   "path": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\trained_i8.npz",
+   "sha256": "2eaa3e4b8f219d54726ffea49f74549530cec96f3696ba64b9ac8aac6771ca33"
+  }
+ },
+ "protocol": {
+  "windows": "x=tok[i:i+seq], y=tok[i+1:i+seq+1], i=0,seq,...; n_win=(N-1)//seq",
+  "ce": "mean F.cross_entropy(z/sigma_own, y); sigma_own on first 32 windows",
+  "bpb": "byte: CE/ln2 ; BPE: CE/(ln2*avg_bytes_per_token)",
+  "avg_bytes_per_token": "sum(len(token_bytes[y]))/n_tokens on the same byte text",
+  "bootstrap": "resample windows, n_boot=2000"
+ },
+ "byte_seqs": [
+  128,
+  64
+ ],
+ "bpe_seqs": [
+  128,
+  64,
+  56,
+  28
+ ],
+ "footnote": "Main-table byte baseline uses the byte model's NATIVE calibration ids (b\"tessera!\" = [116,101,115,115,101,114,97,33]); BPE student uses the v21 pin [80,388,96,61,3]. 'Same scale' = same eval protocol/windows/sigma rule, not the same calibration id sequence. byte_under_bpe_calib (byte model fed BPE ids) is a documented caution ONLY (old 21.36% / new 23.60% acc, bpb 4.50/4.41) and is NOT a main-table baseline.",
+ "evals": {
+  "old": {
+   "source": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\data\\eval_old_100k.bin",
+   "sha256": "8be97b618c91b921ccbfa58fdbfb7a6800ad5329fe546fec6cf1e3a45db17901",
+   "bytes": 100000,
+   "bpe_tokens": 42919,
+   "avg_bytes_per_token": 2.32997,
+   "byte": {
+    "128": {
+     "seq": 128,
+     "n_windows": 781,
+     "n_tokens": 99968,
+     "target_bytes": 99968,
+     "avg_bytes_per_token": 1.0,
+     "sigma_own": 34943.5391,
+     "sigma_raw": 34943.5391,
+     "acc": 0.44254,
+     "acc_ci": [
+      0.4395,
+      0.4457
+     ],
+     "acc_pct": 44.254,
+     "acc_ci_pct": [
+      43.95,
+      44.57
+     ],
+     "seconds": 1.9,
+     "own": {
+      "ce_cal": 2.51953,
+      "ce_cal_ci": [
+       2.512,
+       2.5274
+      ],
+      "bpb_cal": 3.63491,
+      "bpb_cal_ci": [
+       3.6241,
+       3.6462
+      ],
+      "sigma": 34943.5391
+     }
+    },
+    "64": {
+     "seq": 64,
+     "n_windows": 1562,
+     "n_tokens": 99968,
+     "target_bytes": 99968,
+     "avg_bytes_per_token": 1.0,
+     "sigma_own": 35115.9531,
+     "sigma_raw": 35115.9531,
+     "acc": 0.45199,
+     "acc_ci": [
+      0.4489,
+      0.4552
+     ],
+     "acc_pct": 45.199,
+     "acc_ci_pct": [
+      44.89,
+      45.52
+     ],
+     "seconds": 1.01,
+     "own": {
+      "ce_cal": 2.49799,
+      "ce_cal_ci": [
+       2.4908,
+       2.5052
+      ],
+      "bpb_cal": 3.60384,
+      "bpb_cal_ci": [
+       3.5935,
+       3.6143
+      ],
+      "sigma": 35115.9531
+     }
+    }
+   },
+   "bpe": {
+    "128": {
+     "seq": 128,
+     "n_windows": 335,
+     "n_tokens": 42880,
+     "target_bytes": 99912,
+     "avg_bytes_per_token": 2.330037,
+     "sigma_own": 39490.75,
+     "sigma_raw": 39490.75,
+     "acc": 0.14347,
+     "acc_ci": [
+      0.1403,
+      0.1469
+     ],
+     "acc_pct": 14.347,
+     "acc_ci_pct": [
+      14.03,
+      14.69
+     ],
+     "seconds": 0.24,
+     "own": {
+      "ce_cal": 4.5489,
+      "ce_cal_ci": [
+       4.5367,
+       4.5607
+      ],
+      "bpb_cal": 2.81655,
+      "bpb_cal_ci": [
+       2.7982,
+       2.8343
+      ],
+      "sigma": 39490.75
+     }
+    },
+    "64": {
+     "seq": 64,
+     "n_windows": 670,
+     "n_tokens": 42880,
+     "target_bytes": 99912,
+     "avg_bytes_per_token": 2.330037,
+     "sigma_own": 39492.5703,
+     "sigma_raw": 39492.5703,
+     "acc": 0.1409,
+     "acc_ci": [
+      0.1375,
+      0.1441
+     ],
+     "acc_pct": 14.09,
+     "acc_ci_pct": [
+      13.75,
+      14.41
+     ],
+     "seconds": 0.38,
+     "own": {
+      "ce_cal": 4.56057,
+      "ce_cal_ci": [
+       4.5492,
+       4.5719
+      ],
+      "bpb_cal": 2.82378,
+      "bpb_cal_ci": [
+       2.8072,
+       2.8402
+      ],
+      "sigma": 39492.5703
+     }
+    },
+    "56": {
+     "seq": 56,
+     "n_windows": 766,
+     "n_tokens": 42896,
+     "target_bytes": 99949,
+     "avg_bytes_per_token": 2.330031,
+     "sigma_own": 39403.082,
+     "sigma_raw": 39403.082,
+     "acc": 0.1398,
+     "acc_ci": [
+      0.1363,
+      0.1432
+     ],
+     "acc_pct": 13.98,
+     "acc_ci_pct": [
+      13.63,
+      14.32
+     ],
+     "seconds": 0.48,
+     "own": {
+      "ce_cal": 4.5609,
+      "ce_cal_ci": [
+       4.5498,
+       4.5722
+      ],
+      "bpb_cal": 2.82399,
+      "bpb_cal_ci": [
+       2.8086,
+       2.8396
+      ],
+      "sigma": 39403.082
+     }
+    },
+    "28": {
+     "seq": 28,
+     "n_windows": 1532,
+     "n_tokens": 42896,
+     "target_bytes": 99949,
+     "avg_bytes_per_token": 2.330031,
+     "sigma_own": 39350.6328,
+     "sigma_raw": 39350.6328,
+     "acc": 0.13579,
+     "acc_ci": [
+      0.1326,
+      0.139
+     ],
+     "acc_pct": 13.579,
+     "acc_ci_pct": [
+      13.26,
+      13.9
+     ],
+     "seconds": 0.99,
+     "own": {
+      "ce_cal": 4.58463,
+      "ce_cal_ci": [
+       4.574,
+       4.5952
+      ],
+      "bpb_cal": 2.83869,
+      "bpb_cal_ci": [
+       2.8238,
+       2.8543
+      ],
+      "sigma": 39350.6328
+     }
+    }
+   },
+   "deltas": {
+    "bpe128_vs_byte128": {
+     "bpb_delta": -0.81836,
+     "bpb_delta_ci_note": "bpb 95% CIs do not overlap => delta is interpretable",
+     "bpb_ci_bpe": [
+      2.7982,
+      2.8343
+     ],
+     "bpb_ci_byte": [
+      3.6241,
+      3.6462
+     ],
+     "bpb_bpe": 2.81655,
+     "bpb_byte": 3.63491,
+     "ce_bpe_nats_per_byte": 1.95229,
+     "acc_bpe_pct": 14.347,
+     "acc_byte_pct": 44.254,
+     "bpe_seq": 128,
+     "byte_seq": 128,
+     "match": "same tokens/window"
+    },
+    "bpe64_vs_byte128": {
+     "bpb_delta": -0.81113,
+     "bpb_delta_ci_note": "bpb 95% CIs do not overlap => delta is interpretable",
+     "bpb_ci_bpe": [
+      2.8072,
+      2.8402
+     ],
+     "bpb_ci_byte": [
+      3.6241,
+      3.6462
+     ],
+     "bpb_bpe": 2.82378,
+     "bpb_byte": 3.63491,
+     "ce_bpe_nats_per_byte": 1.9573,
+     "acc_bpe_pct": 14.09,
+     "acc_byte_pct": 44.254,
+     "bpe_seq": 64,
+     "byte_seq": 128,
+     "match": "matched byte context"
+    },
+    "bpe56_vs_byte128": {
+     "bpb_delta": -0.81092,
+     "bpb_delta_ci_note": "bpb 95% CIs do not overlap => delta is interpretable",
+     "bpb_ci_bpe": [
+      2.8086,
+      2.8396
+     ],
+     "bpb_ci_byte": [
+      3.6241,
+      3.6462
+     ],
+     "bpb_bpe": 2.82399,
+     "bpb_byte": 3.63491,
+     "ce_bpe_nats_per_byte": 1.95744,
+     "acc_bpe_pct": 13.98,
+     "acc_byte_pct": 44.254,
+     "bpe_seq": 56,
+     "byte_seq": 128,
+     "match": "matched byte context"
+    },
+    "bpe28_vs_byte64": {
+     "bpb_delta": -0.76515,
+     "bpb_delta_ci_note": "bpb 95% CIs do not overlap => delta is interpretable",
+     "bpb_ci_bpe": [
+      2.8238,
+      2.8543
+     ],
+     "bpb_ci_byte": [
+      3.5935,
+      3.6143
+     ],
+     "bpb_bpe": 2.83869,
+     "bpb_byte": 3.60384,
+     "ce_bpe_nats_per_byte": 1.96763,
+     "acc_bpe_pct": 13.579,
+     "acc_byte_pct": 45.199,
+     "bpe_seq": 28,
+     "byte_seq": 64,
+     "match": "matched byte context"
+    }
+   },
+   "cross_sigma": {
+    "bpe128_under_byte_sigma": 2.73948,
+    "bpe128_under_own_sigma": 2.81655,
+    "byte128_under_bpe_sigma": 3.98492,
+    "byte128_under_own_sigma": 3.63491,
+    "delta_under_byte_sigma": -0.89543,
+    "delta_under_bpe_sigma": -1.16837
+   },
+   "byte_under_bpe_calib": {
+    "calib_tokens": [
+     80,
+     388,
+     96,
+     61,
+     3
+    ],
+    "native_calib_tokens": [
+     116,
+     101,
+     115,
+     115,
+     101,
+     114,
+     97,
+     33
+    ],
+    "seq": 128,
+    "acc_pct": 21.363,
+    "ce_cal": 3.12031,
+    "bpb_cal": 4.50165,
+    "bpb_vs_native": 0.86674,
+    "note": "byte model recalibrated with BPE ids (id 388 >= 256 hits untrained emb rows) -- documents that calibration ids are tokenizer-specific"
+   }
+  },
+  "new": {
+   "source": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\data\\eval_new_1m.bin",
+   "sha256": "ea5ee5f1b92098a6916ec203abbd64659b0c236347bb774eb6233137b9a3a7b7",
+   "bytes": 1000133,
+   "bpe_tokens": 428894,
+   "avg_bytes_per_token": 2.331889,
+   "byte": {
+    "128": {
+     "seq": 128,
+     "n_windows": 7813,
+     "n_tokens": 1000064,
+     "target_bytes": 1000064,
+     "avg_bytes_per_token": 1.0,
+     "sigma_own": 34730.0156,
+     "sigma_raw": 34730.0156,
+     "acc": 0.44029,
+     "acc_ci": [
+      0.4392,
+      0.4414
+     ],
+     "acc_pct": 44.029,
+     "acc_ci_pct": [
+      43.92,
+      44.14
+     ],
+     "seconds": 4.87,
+     "own": {
+      "ce_cal": 2.49414,
+      "ce_cal_ci": [
+       2.4916,
+       2.4968
+      ],
+      "bpb_cal": 3.59828,
+      "bpb_cal_ci": [
+       3.5946,
+       3.6021
+      ],
+      "sigma": 34730.0156
+     }
+    },
+    "64": {
+     "seq": 64,
+     "n_windows": 15627,
+     "n_tokens": 1000128,
+     "target_bytes": 1000128,
+     "avg_bytes_per_token": 1.0,
+     "sigma_own": 34779.2852,
+     "sigma_raw": 34779.2852,
+     "acc": 0.44949,
+     "acc_ci": [
+      0.4485,
+      0.4506
+     ],
+     "acc_pct": 44.949,
+     "acc_ci_pct": [
+      44.85,
+      45.06
+     ],
+     "seconds": 10.93,
+     "own": {
+      "ce_cal": 2.46798,
+      "ce_cal_ci": [
+       2.4655,
+       2.4704
+      ],
+      "bpb_cal": 3.56054,
+      "bpb_cal_ci": [
+       3.557,
+       3.564
+      ],
+      "sigma": 34779.2852
+     }
+    }
+   },
+   "bpe": {
+    "128": {
+     "seq": 128,
+     "n_windows": 3350,
+     "n_tokens": 428800,
+     "target_bytes": 999896,
+     "avg_bytes_per_token": 2.331847,
+     "sigma_own": 39436.8477,
+     "sigma_raw": 39436.8477,
+     "acc": 0.16233,
+     "acc_ci": [
+      0.1612,
+      0.1635
+     ],
+     "acc_pct": 16.233,
+     "acc_ci_pct": [
+      16.12,
+      16.35
+     ],
+     "seconds": 2.03,
+     "own": {
+      "ce_cal": 4.42291,
+      "ce_cal_ci": [
+       4.4192,
+       4.4268
+      ],
+      "bpb_cal": 2.73642,
+      "bpb_cal_ci": [
+       2.7306,
+       2.7422
+      ],
+      "sigma": 39436.8477
+     }
+    },
+    "64": {
+     "seq": 64,
+     "n_windows": 6701,
+     "n_tokens": 428864,
+     "target_bytes": 1000055,
+     "avg_bytes_per_token": 2.33187,
+     "sigma_own": 39262.3516,
+     "sigma_raw": 39262.3516,
+     "acc": 0.1605,
+     "acc_ci": [
+      0.1593,
+      0.1617
+     ],
+     "acc_pct": 16.05,
+     "acc_ci_pct": [
+      15.93,
+      16.17
+     ],
+     "seconds": 3.79,
+     "own": {
+      "ce_cal": 4.43001,
+      "ce_cal_ci": [
+       4.4265,
+       4.4333
+      ],
+      "bpb_cal": 2.74079,
+      "bpb_cal_ci": [
+       2.7352,
+       2.7463
+      ],
+      "sigma": 39262.3516
+     }
+    },
+    "56": {
+     "seq": 56,
+     "n_windows": 7658,
+     "n_tokens": 428848,
+     "target_bytes": 1000015,
+     "avg_bytes_per_token": 2.331864,
+     "sigma_own": 39225.5,
+     "sigma_raw": 39225.5,
+     "acc": 0.15954,
+     "acc_ci": [
+      0.1585,
+      0.1608
+     ],
+     "acc_pct": 15.954,
+     "acc_ci_pct": [
+      15.85,
+      16.08
+     ],
+     "seconds": 4.04,
+     "own": {
+      "ce_cal": 4.43331,
+      "ce_cal_ci": [
+       4.4297,
+       4.4366
+      ],
+      "bpb_cal": 2.74283,
+      "bpb_cal_ci": [
+       2.7375,
+       2.7483
+      ],
+      "sigma": 39225.5
+     }
+    },
+    "28": {
+     "seq": 28,
+     "n_windows": 15317,
+     "n_tokens": 428876,
+     "target_bytes": 1000085,
+     "avg_bytes_per_token": 2.331874,
+     "sigma_own": 38937.0547,
+     "sigma_raw": 38937.0547,
+     "acc": 0.15539,
+     "acc_ci": [
+      0.1542,
+      0.1565
+     ],
+     "acc_pct": 15.539,
+     "acc_ci_pct": [
+      15.42,
+      15.65
+     ],
+     "seconds": 8.11,
+     "own": {
+      "ce_cal": 4.45272,
+      "ce_cal_ci": [
+       4.4494,
+       4.456
+      ],
+      "bpb_cal": 2.75483,
+      "bpb_cal_ci": [
+       2.7499,
+       2.7597
+      ],
+      "sigma": 38937.0547
+     }
+    }
+   },
+   "deltas": {
+    "bpe128_vs_byte128": {
+     "bpb_delta": -0.86186,
+     "bpb_delta_ci_note": "bpb 95% CIs do not overlap => delta is interpretable",
+     "bpb_ci_bpe": [
+      2.7306,
+      2.7422
+     ],
+     "bpb_ci_byte": [
+      3.5946,
+      3.6021
+     ],
+     "bpb_bpe": 2.73642,
+     "bpb_byte": 3.59828,
+     "ce_bpe_nats_per_byte": 1.89674,
+     "acc_bpe_pct": 16.233,
+     "acc_byte_pct": 44.029,
+     "bpe_seq": 128,
+     "byte_seq": 128,
+     "match": "same tokens/window"
+    },
+    "bpe64_vs_byte128": {
+     "bpb_delta": -0.85749,
+     "bpb_delta_ci_note": "bpb 95% CIs do not overlap => delta is interpretable",
+     "bpb_ci_bpe": [
+      2.7352,
+      2.7463
+     ],
+     "bpb_ci_byte": [
+      3.5946,
+      3.6021
+     ],
+     "bpb_bpe": 2.74079,
+     "bpb_byte": 3.59828,
+     "ce_bpe_nats_per_byte": 1.89977,
+     "acc_bpe_pct": 16.05,
+     "acc_byte_pct": 44.029,
+     "bpe_seq": 64,
+     "byte_seq": 128,
+     "match": "matched byte context"
+    },
+    "bpe56_vs_byte128": {
+     "bpb_delta": -0.85545,
+     "bpb_delta_ci_note": "bpb 95% CIs do not overlap => delta is interpretable",
+     "bpb_ci_bpe": [
+      2.7375,
+      2.7483
+     ],
+     "bpb_ci_byte": [
+      3.5946,
+      3.6021
+     ],
+     "bpb_bpe": 2.74283,
+     "bpb_byte": 3.59828,
+     "ce_bpe_nats_per_byte": 1.90119,
+     "acc_bpe_pct": 15.954,
+     "acc_byte_pct": 44.029,
+     "bpe_seq": 56,
+     "byte_seq": 128,
+     "match": "matched byte context"
+    },
+    "bpe28_vs_byte64": {
+     "bpb_delta": -0.80571,
+     "bpb_delta_ci_note": "bpb 95% CIs do not overlap => delta is interpretable",
+     "bpb_ci_bpe": [
+      2.7499,
+      2.7597
+     ],
+     "bpb_ci_byte": [
+      3.557,
+      3.564
+     ],
+     "bpb_bpe": 2.75483,
+     "bpb_byte": 3.56054,
+     "ce_bpe_nats_per_byte": 1.9095,
+     "acc_bpe_pct": 15.539,
+     "acc_byte_pct": 44.949,
+     "bpe_seq": 28,
+     "byte_seq": 64,
+     "match": "matched byte context"
+    }
+   },
+   "cross_sigma": {
+    "bpe128_under_byte_sigma": 2.6473,
+    "bpe128_under_own_sigma": 2.73642,
+    "byte128_under_bpe_sigma": 3.96329,
+    "byte128_under_own_sigma": 3.59828,
+    "delta_under_byte_sigma": -0.95098,
+    "delta_under_bpe_sigma": -1.22687
+   },
+   "byte_under_bpe_calib": {
+    "calib_tokens": [
+     80,
+     388,
+     96,
+     61,
+     3
+    ],
+    "native_calib_tokens": [
+     116,
+     101,
+     115,
+     115,
+     101,
+     114,
+     97,
+     33
+    ],
+    "seq": 128,
+    "acc_pct": 23.601,
+    "ce_cal": 3.05678,
+    "bpb_cal": 4.41,
+    "bpb_vs_native": 0.81172,
+    "note": "byte model recalibrated with BPE ids (id 388 >= 256 hits untrained emb rows) -- documents that calibration ids are tokenizer-specific"
+   }
+  }
+ },
+ "int4_reference": {
+  "old": {
+   "bpe_int4_128": {
+    "acc_pct": 12.215,
+    "ce_cal": 4.63194,
+    "bpb_cal": 2.86797
+   },
+   "byte_v16_128": {
+    "acc_pct": 42.784,
+    "ce_cal": 2.54312,
+    "bpb_cal": 3.66894
+   },
+   "delta_bpb": -0.80097,
+   "note": "12/15 reference (script v1): BPE-int4 student (trained_bpe.npz) vs byte v16 (trained_distill.npz), int4 grid + byte-prompt calibration, own sigma"
+  },
+  "new": {
+   "bpe_int4_128": {
+    "acc_pct": 14.409,
+    "ce_cal": 4.51701,
+    "bpb_cal": 2.79464
+   },
+   "byte_v16_128": {
+    "acc_pct": 43.264,
+    "ce_cal": 2.50587,
+    "bpb_cal": 3.61521
+   },
+   "delta_bpb": -0.82057,
+   "note": "12/15 reference (script v1): BPE-int4 student (trained_bpe.npz) vs byte v16 (trained_distill.npz), int4 grid + byte-prompt calibration, own sigma"
+  }
+ },
+ "gen": {
+  "prompts": [
+   "It was the best of times, it was the ",
+   "The door opened and ",
+   "In the beginning "
+  ],
+  "bpe_int8": [
+   {
+    "prompt": "It was the best of times, it was the ",
+    "text": "most marked in his heard of so me.  It was the moother came of so, the most marked in\nthe heard of so mean, but the marge of soo, the pions of so me.  It was the most most most side the marge of so me.  It was a fave the marks of so me.  It was the m",
+    "bytes": 250,
+    "tokens": 124,
+    "token_ids": [
+     73,
+     486,
+     73,
+     109,
+     71,
+     108,
+     95,
+     207,
+     68,
+     187,
+     92,
+     106,
+     117,
+     75,
+     130,
+     65,
+     113,
+     2,
+     39,
+     93,
+     162,
+     121,
+     73,
+     75,
+     75,
+     366,
+     63,
+     330,
+     106,
+     117,
+     75,
+     98,
+     121,
+     73,
+     486,
+     73,
+     109,
+     71,
+     108,
+     95
+    ],
+    "stopped_eos": false
+   },
+   {
+    "prompt": "The door opened and ",
+    "text": "side of fave the bread, as the bread, as the corner, as the mootty of so me.  It was a days of his heard of soo, the marge of soo, though to about the most most side of father, the marge of so me.  It was the most most most side the marge of fave the ",
+    "bytes": 251,
+    "tokens": 122,
+    "token_ids": [
+     79,
+     193,
+     90,
+     149,
+     66,
+     61,
+     166,
+     121,
+     62,
+     114,
+     176,
+     98,
+     125,
+     121,
+     62,
+     114,
+     176,
+     98,
+     125,
+     121,
+     63,
+     105,
+     74,
+     96,
+     98,
+     125,
+     121,
+     73,
+     75,
+     75,
+     80,
+     80,
+     103,
+     106,
+     117,
+     75,
+     130,
+     65,
+     113,
+     2
+    ],
+    "stopped_eos": false
+   },
+   {
+    "prompt": "In the beginning ",
+    "text": "of so me.  It was the moother fave the moother in\nthe marks of so me.  It was not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not ",
+    "bytes": 250,
+    "tokens": 83,
+    "token_ids": [
+     106,
+     117,
+     75,
+     130,
+     65,
+     113,
+     2,
+     39,
+     93,
+     162,
+     121,
+     73,
+     75,
+     75,
+     366,
+     66,
+     61,
+     166,
+     121,
+     73,
+     75,
+     75,
+     366,
+     95,
+     1,
+     121,
+     73,
+     109,
+     71,
+     94,
+     106,
+     117,
+     75,
+     130,
+     65,
+     113,
+     2,
+     39,
+     93,
+     162
+    ],
+    "stopped_eos": false
+   }
+  ],
+  "byte_int8": [
+   {
+    "prompt": "It was the best of times, it was the ",
+    "ctx": 128,
+    "text": "so so so so so so so so so so so so so she so so so so so so so so so so so the herd and there heren theat herdect attint the soon thereathereathereathe soon there there there there there there the the sountentere there the rene t he and he athere th",
+    "bytes": 250
+   },
+   {
+    "prompt": "The door opened and ",
+    "ctx": 128,
+    "text": "the so so so so so so so so so so so so so so so so so so so so the see the some the see the see the sare the sattin there the soon thereathereathereathereathereathereathe soon the somererner atteent herened attintrent theme attintes asto her atteent",
+    "bytes": 250
+   },
+   {
+    "prompt": "In the beginning ",
+    "ctx": 128,
+    "text": "the see the so so so so so so so so so so so so so so so so so so so so so so so so so so so the see hat herener at at an the sen the soone thereathereathereathereathereathereathereathereathereathereathe soon the here aresened t at therenthe therento",
+    "bytes": 250
+   }
+  ]
+ },
+ "summary": {
+  "old": {
+   "byte_int8_128": {
+    "acc_pct": 44.254,
+    "ce_cal": 2.51953,
+    "bpb_cal": 3.63491
+   },
+   "bpe_int8_128": {
+    "acc_pct": 14.347,
+    "ce_cal": 4.5489,
+    "bpb_cal": 2.81655,
+    "avg_bytes_per_token": 2.330037
+   },
+   "delta_bpb_128": -0.81836,
+   "delta_bpb_64_vs_128": -0.81113
+  },
+  "new": {
+   "byte_int8_128": {
+    "acc_pct": 44.029,
+    "ce_cal": 2.49414,
+    "bpb_cal": 3.59828
+   },
+   "bpe_int8_128": {
+    "acc_pct": 16.233,
+    "ce_cal": 4.42291,
+    "bpb_cal": 2.73642,
+    "avg_bytes_per_token": 2.331847
+   },
+   "delta_bpb_128": -0.86186,
+   "delta_bpb_64_vs_128": -0.85749
+  }
+ }
+}

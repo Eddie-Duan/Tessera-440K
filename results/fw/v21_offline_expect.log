@@ -1,0 +1,38 @@
+# v21 冻结数据（mem 08:37:31-32 快照；tokenizer.json 不变）贪心预期
+# 生成口径: m.reset(); m.forward(enc, n_steps=47) -> 48 token；与 gen_board_prompts.py / 板 JTAG 同口径
+
+PROMPT 'It was the best of times, it was' np=12
+  [enc] ids=[39,93,162,121,62,409,149,287,355,170,83,135]
+  greedy 48 = [98, 121, 73, 486, 73, 486, 79, 193, 90, 149, 66, 61, 166, 121, 73, 75, 75, 63, 63, 96, 80, 215, 108, 107, 79, 193, 90, 121, 73, 75, 75, 80, 80, 103, 106, 117, 75, 130, 65, 113, 2, 39, 93, 162, 165, 64, 202, 94]
+  EOS_AT_TOKEN = none
+  [out] , the most most side of fave the mooccertained and side the mootty of so me.  It was a days 
+  golden_match: (该 prompt 不在 golden_board_prompts.json 中；JTAG 对拍需按本行 48 token)
+
+PROMPT 'tessera!' np=5
+  [enc] ids=[80,388,96,61,3]
+  greedy 48 = [0, 39, 93, 162, 79, 193, 90, 121, 73, 109, 67, 90, 106, 207, 68, 187, 92, 106, 117, 75, 130, 65, 113, 2, 39, 93, 162, 79, 193, 90, 121, 73, 486, 73, 486, 106, 117, 75, 130, 65, 113, 2, 39, 93, 162, 165, 66, 61]
+  EOS_AT_TOKEN = [1]
+  [out] It was side the marge of his heard of so me.  It was side the most most of so me.  It was a fa
+  golden_match: (该 prompt 不在 golden_board_prompts.json 中；JTAG 对拍需按本行 48 token)
+
+PROMPT 'zzzzzzzz' np=8
+  [enc] ids=[86,86,86,86,86,86,86,86]
+  greedy 48 = [108, 95, 1, 121, 73, 109, 67, 90, 106, 207, 68, 187, 92, 106, 117, 75, 130, 65, 113, 2, 39, 93, 162, 198, 198, 198, 198, 198, 198, 198, 198, 198, 198, 198, 198, 198, 198, 198, 198, 198, 198, 198, 198, 198, 198, 198, 198, 198]
+  EOS_AT_TOKEN = none
+  [out] ed in\nthe marge of his heard of so me.  It was not not not not not not not not not not not not not not not not not not not not not not not not not 
+  golden_match: tokens=True text=True
+
+PROMPT 'First:\\n\\n' np=6
+  [enc] ids=[36,152,155,27,1,1]
+  greedy 48 = [39, 117, 65, 90, 121, 66, 61, 166, 121, 66, 69, 65, 66, 2, 104, 116, 62, 231, 121, 66, 163, 340, 94, 106, 117, 75, 130, 65, 113, 2, 39, 93, 162, 121, 73, 75, 75, 366, 106, 117, 75, 130, 105, 90, 73, 483, 121, 66]
+  EOS_AT_TOKEN = none
+  [out] I see the fave the fief to about the friends of so me.  It was the moother of so more made the f
+  golden_match: tokens=True text=True
+
+PROMPT 'ROMEO:' np=6
+  [enc] ids=[48,45,43,35,45,27]
+  greedy 48 = [2, 39, 39, 39, 39, 2, 2, 2, 2, 2, 2, 2, 2, 2, 43, 109, 71, 74, 69, 100, 98, 39, 117, 65, 90, 121, 66, 61, 166, 121, 66, 61, 166, 121, 73, 75, 75, 366, 106, 117, 75, 130, 65, 113, 2, 39, 93, 162]
+  EOS_AT_TOKEN = none
+  [out]  IIII         Marknion, I see the fave the fave the moother of so me.  It was 
+  golden_match: tokens=True text=True
+

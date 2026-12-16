@@ -1,14 +1,16 @@
 # -*- coding: utf-8 -*-
-"""int8 权重口径的 bit-exact 交叉验证：ref_int.Tessera vs Torch TessNet(hard=True)。
+"""int8 权重口径的 bit-exact 交叉验证（v21 BPE 9-bit）：ref_int.Tessera vs Torch TessNet(hard=True)。
 
-口径（docs/66_int8.md §4）：
-  * 权重 = tools/tessera/trained_i8.npz（float ckpt，per-tensor int8 量化 qmax=127, qmin=-127）；
+口径（docs/66_int8.md §4 + results/exp/_v21_bpe_plan.md §6）：
+  * 权重 = tools/tessera/trained.npz（= trained_bpe_i8.npz 的副本；float ckpt，per-tensor
+    int8 量化 qmax=127, qmin=-127；可用 TESS_WEIGHTS 覆盖，Torch 侧默认读同一文件）；
   * Torch 侧用与 eval_modes.py / eval_i8_check.py 相同的 int8 patch：
       - q_ste(p, 127, -8) 的下界改成 -127；
       - quantize.W_QMAX = 127；
       - TessNet(hard=True)，再用 quantize.calibrate 标定出同一套 SH / per-channel 表；
-  * 比较：prefill 的 8×512 logits + 7 步贪心 decode 的 512 logits（共 8 步 × 512），
-    逐 logit 整数相等，并核对 int 权重 / SH / per-channel 表完全一致。
+  * prompt = gen_vectors.PROMPT（BPE 9-bit，默认 12 token）；比较 prefill 的 12×512 logits
+    + 7 步贪心 decode 的 512 logits（共 8 步 × 512），逐 logit 整数相等，并核对
+    int 权重 / SH / per-channel 表完全一致。
   * 通过打印 PASS，exit code 0；任何不一致打印 FAIL 并返回 1。
 
 用法：python tools/tessera/check_i8_torch.py [--ckpt 路径] [--steps 8]
@@ -30,10 +32,12 @@ if str(HERE) not in sys.path:
 
 import quantize as Q          # noqa: E402
 import ref_int as R           # noqa: E402
+import gen_vectors as G       # noqa: E402
 
-CKPT = HERE / "trained_i8.npz"
-PROMPT = list(b"First:\n\n")   # 8 token prompt（与 gen_vectors 的 8 步对拍口径对齐）
-N_STEPS = 8                    # prefill 后 8 个 logits 向量（每步 512 个）
+# 默认 ckpt 与 build_weights 同源：trained.npz = trained_bpe_i8.npz（TESS_WEIGHTS 可覆盖）
+CKPT = Q.TRAINED
+PROMPT = list(G.PROMPT)        # BPE 9-bit prompt（默认 12 token，与 gen_vectors 对拍口径对齐）
+N_STEPS = G.N_STEPS            # prefill 后 8 个 logits 向量（每步 512 个）
 
 
 def _mk_ref(weights, luts, sh, tables):
@@ -68,7 +72,7 @@ def run(weights=None, luts=None, sh=None, tables=None, ckpt=None,
         n_steps=N_STEPS, verbose=True):
     """对拍入口；返回 dict(ok=..., detail=..., ...)。weights/sh/tables 为 None 时自行标定。"""
     t0 = time.perf_counter()
-    ckpt = Path(ckpt) if ckpt else (CKPT if CKPT.exists() else Q.TRAINED)
+    ckpt = Path(ckpt) if ckpt else CKPT
     if weights is None or sh is None or tables is None:
         weights, _scales = Q.build_weights()
         luts = luts or R.default_luts()
@@ -114,12 +118,13 @@ def run(weights=None, luts=None, sh=None, tables=None, ckpt=None,
                     for a, b in zip(ref_steps, t_steps))
     ok = bool(pref_ok and steps_ok and w_same and sh_same and tbl_same and n_diff == 0)
     dt = time.perf_counter() - t0
-    detail = (f"ref_int vs Torch(hard=True,int8) ckpt={ckpt.name}："
+    detail = (f"ref_int vs Torch(hard=True,int8) ckpt={ckpt.name}，prompt {len(PROMPT)} token"
+              f"（BPE 9-bit {PROMPT}）："
               f"prefill {ref_pref.shape[0]}×{ref_pref.shape[1]}={'一致' if pref_ok else '不一致'}，"
-              f"{n_steps} 步 logits 逐 logit 相等={steps_ok}；比较 {n_cmp} 个 logits，"
+              f"后 {n_steps} 步 logits 逐 logit 相等={steps_ok}；比较 {n_cmp} 个 logits，"
               f"不等 {n_diff} 个，max|diff|={max_diff}；argmax {n_steps}/{n_steps} 一致={argmax_ok}；"
               f"int 权重一致={w_same}，SH 一致={sh_same}，per-channel 表一致={tbl_same}；"
-              f"8 步 argmax={[int(np.argmax(s)) for s in ref_steps]}（{dt:.1f}s）")
+              f"argmax={[int(np.argmax(s)) for s in ref_steps]}（{dt:.1f}s）")
     res = {"ok": ok, "detail": detail, "n_logits": n_cmp, "n_diff": n_diff,
            "max_diff": max_diff, "prefill_ok": bool(pref_ok), "steps_ok": bool(steps_ok),
            "w_same": bool(w_same), "sh_same": bool(sh_same), "tbl_same": bool(tbl_same),
@@ -132,7 +137,7 @@ def run(weights=None, luts=None, sh=None, tables=None, ckpt=None,
 
 def main(argv=None, **kw):
     ap = argparse.ArgumentParser(description="ref_int vs Torch int8 bit-exact 交叉验证")
-    ap.add_argument("--ckpt", default=str(CKPT if CKPT.exists() else Q.TRAINED))
+    ap.add_argument("--ckpt", default=str(CKPT))
     ap.add_argument("--steps", type=int, default=N_STEPS)
     a = ap.parse_args(argv)
     res = run(ckpt=a.ckpt, n_steps=a.steps, **kw)

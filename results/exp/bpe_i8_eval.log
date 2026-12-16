@@ -1,0 +1,31 @@
+[i8] W_QMAX=127 hard=True calib_tokens_bpe=[80, 388, 96, 61, 3] calib_tokens_byte_native=[116, 101, 115, 115, 101, 114, 97, 33] quantize.CALIB_PROMPT_at_import=[80, 388, 96, 61, 3]
+[i8] loaded+recalibrated nets in 1.0s
+[i8] eval=old bytes=100000 | bpe_tokens=42919 avg_bytes_per_token=2.3300
+[i8][byte] eval=old seq=128 acc=44.254% CE=2.5195 bpb=3.6349 sigma=34943.5 (1.9s)
+[i8][byte] eval=old seq=64  acc=45.199% CE=2.4980 bpb=3.6038 sigma=35116.0 (1.01s)
+[i8][bpe ] eval=old seq=128 acc=14.347% CE=4.5489 bpb=2.8165 sigma=39490.8 avgB=2.3300 (0.24s)
+[i8][bpe ] eval=old seq=64  acc=14.090% CE=4.5606 bpb=2.8238 sigma=39492.6 avgB=2.3300 (0.38s)
+[i8][bpe ] eval=old seq=56  acc=13.980% CE=4.5609 bpb=2.8240 sigma=39403.1 avgB=2.3300 (0.48s)
+[i8][bpe ] eval=old seq=28  acc=13.579% CE=4.5846 bpb=2.8387 sigma=39350.6 avgB=2.3300 (0.99s)
+[i8][cross] eval=old bpe@byte��=2.7395 byte@bpe��=3.9849
+[i8][sens] eval=old byte@BPE-pin seq128 acc=21.363% bpb=4.5016 (native calib: acc=44.254% bpb=3.6349)
+[i8] eval=new bytes=1000133 | bpe_tokens=428894 avg_bytes_per_token=2.3319
+[i8][byte] eval=new seq=128 acc=44.029% CE=2.4941 bpb=3.5983 sigma=34730.0 (4.87s)
+[i8][byte] eval=new seq=64  acc=44.949% CE=2.4680 bpb=3.5605 sigma=34779.3 (10.93s)
+[i8][bpe ] eval=new seq=128 acc=16.233% CE=4.4229 bpb=2.7364 sigma=39436.8 avgB=2.3318 (2.03s)
+[i8][bpe ] eval=new seq=64  acc=16.050% CE=4.4300 bpb=2.7408 sigma=39262.4 avgB=2.3319 (3.79s)
+[i8][bpe ] eval=new seq=56  acc=15.954% CE=4.4333 bpb=2.7428 sigma=39225.5 avgB=2.3319 (4.04s)
+[i8][bpe ] eval=new seq=28  acc=15.539% CE=4.4527 bpb=2.7548 sigma=38937.1 avgB=2.3319 (8.11s)
+[i8][cross] eval=new bpe@byte��=2.6473 byte@bpe��=3.9633
+[i8][sens] eval=new byte@BPE-pin seq128 acc=23.601% bpb=4.4100 (native calib: acc=44.029% bpb=3.5983)
+[i8][gen] prompt='It was the best of times, it was the '
+  BPE-int8 : 'most marked in his heard of so me.  It was the moother came of so, the most marked in\nthe heard of so mean, but the marge of soo, the pions of so me.  It was the most most most side the marge of so me.  It was a fave the marks of so me.  It was the m'
+  byte-int8: 'so so so so so so so so so so so so so she so so so so so so so so so so so the herd and there heren theat herdect attint the soon thereathereathereathe soon there there there there there there the the sountentere there the rene t he and he athere th'
+[i8][gen] prompt='The door opened and '
+  BPE-int8 : 'side of fave the bread, as the bread, as the corner, as the mootty of so me.  It was a days of his heard of soo, the marge of soo, though to about the most most side of father, the marge of so me.  It was the most most most side the marge of fave the '
+  byte-int8: 'the so so so so so so so so so so so so so so so so so so so so the see the some the see the see the sare the sattin there the soon thereathereathereathereathereathereathe soon the somererner atteent herened attintrent theme attintes asto her atteent'
+[i8][gen] prompt='In the beginning '
+  BPE-int8 : 'of so me.  It was the moother fave the moother in\nthe marks of so me.  It was not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not '
+  byte-int8: 'the see the so so so so so so so so so so so so so so so so so so so so so so so so so so so the see hat herener at at an the sen the soone thereathereathereathereathereathereathereathereathereathereathe soon the here aresened t at therenthe therento'
+[i8] wrote C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\exp\bpe_i8_eval.json
+[i8-summary] {"old": {"byte_int8_128": {"acc_pct": 44.254, "ce_cal": 2.51953, "bpb_cal": 3.63491}, "bpe_int8_128": {"acc_pct": 14.347, "ce_cal": 4.5489, "bpb_cal": 2.81655, "avg_bytes_per_token": 2.330037}, "delta_bpb_128": -0.81836, "delta_bpb_64_vs_128": -0.81113}, "new": {"byte_int8_128": {"acc_pct": 44.029, "ce_cal": 2.49414, "bpb_cal": 3.59828}, "bpe_int8_128": {"acc_pct": 16.233, "ce_cal": 4.42291, "bpb_cal": 2.73642, "avg_bytes_per_token": 2.331847}, "delta_bpb_128": -0.86186, "delta_bpb_64_vs_128": -0.85749}}

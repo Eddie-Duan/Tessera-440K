@@ -1,42 +1,54 @@
 /******************************************************************************
  * tess_main.c —— Tessera-440K PS 侧裸机程序（Vitis / Zynq-7000 裸机）
  *
- * 做什么：
+ * 做什么（v21：BPE 词表 + 9-bit token 协议）：
  *   1. 初始化 PS UART（默认 UART0，115200-8N1，MIO14/15）
- *   2. 从终端读入一行 prompt（最多 32 字节，回车结束，支持退格；空回车用默认 prompt）
- *   3. 把 prompt 长度写 NP、prompt 字节写 PROMPT、写 CTRL.start（默认采样 T=1）
- *   4. 边跑边从 TOKEN 弹出 token，直到 FIFO 空 + STATUS.done（FIFO 只有 16 深）
- *   5. 终端输出：每 token 一行 [tok]；跑完一行 [perf]（纯 ASCII）+ 一行 [out] 汇总文本
+ *   2. 从终端读入一行 prompt（最多 128 字节原文；回车结束，支持退格；空回车用默认
+ *      散文 prompt；输入里的 "\n" 两个字符会被展开成换行字节 0x0A，方便敲
+ *      "First:\n\n" 这种带换行的 prompt）
+ *   3. UART 原文 → BPE 编码（贪心 rank 优先，与 tools/tessera/bpe/bpe.py 一致）成
+ *      token id 序列（最多 32 个 token；表外字节降级为空格并提示）；写 NP = token
+ *      数、写 PROMPT（9-bit token id，0x200 清指针）、写 CTRL.start（默认贪心）
+ *   4. 边跑边从 TOKEN 弹出 token（9-bit：bit9=空，低 9 位=id；id 0=EOS），直到
+ *      FIFO 空 + STATUS.done；遇到 EOS 提前停（PL 还在跑时等它 done）
+ *   5. 用 sw/tess_tok.h 的 decode 表把 token 解回字节，终端输出：每个 token 一行
+ *      [tok]（id + 可打印文本/转义）、一行 [perf]（纯 ASCII）、一行 [out] 汇总文本
  *   6. 回到第 2 步，可以连续输入多条 prompt
  *
  * 终端输出格式（纯 ASCII，便于脚本采集/演示；旧版逐字节回显已去掉）：
- *   [1] uart init ok                 串口就绪
- *   [2] axi probe ok, STATUS=0x..    AXI-Lite 读写通路正常
- *   [tick] N s alive                 空闲时每 10 s 一行；只在前 30 s（3 行）打印
- *   [3] enter pressed, n=N           收到回车；空回车时默认 prompt 已回显在上一行
- *   [4] start, CTRL=0x.. mode=..     启动一次推理（mode=greedy / sample T=1 / sample T=2）
- *   [tok] i 'c' (d)                  第 i 个 token 的字符与十进制值（非可打印打十六进制）
- *   [eos] 0x02 at token i            遇到 EOS 提前结束（某些 token 低 8 位恰为 0x02）
- *   [5] done, cycles=...             推理完成 + 周期数
+ *   [1] uart init ok                      串口就绪
+ *   [2] axi probe ok, STATUS=0x..         AXI-Lite 读写通路正常
+ *   [tick] N s alive                      空闲时每 10 s 一行；只在前 30 s（3 行）打印
+ *   prompt (<= 32 BPE tokens, ...):       输入提示
+ *   > <回显>                              用户输入（空回车时默认 prompt 自动回显）
+ *   [warn] byte 0x.. not in ...           表外字节降级为空格（每个不同字节提示一次）
+ *   [3] enter pressed, n=N token(s), prompt=M byte(s)   收到回车：N=token 数(NP)，M=原始字节数
+ *   [enc] ids=[39,93,...]                 BPE 编码结果（与 NP 一一对应，便于核对）
+ *   [4] start, CTRL=0x.. mode=..          启动一次推理（mode=greedy / sample T=1 / sample T=2）
+ *   [tok] i id=NNN 'text' (L B)           第 i 个 token：id + 解码文本（换行/控制字节转义）
+ *   [eos] id=0 at token i, generation stops   遇到 EOS（id 0）提前结束
+ *   [5] done, cycles=...                  推理完成 + 周期数
  *   [perf] TTFT=..ms TPOT=..ms decode=..tok/s e2e=..tok/s (N tok, X ms)
- *   [out] <生成文本>                 可直接阅读的一行（只含可打印字符）
- *   [tok] N token(s) popped, ...     本次共弹出多少 token
+ *   [out] <生成文本>                      可直接阅读的一行（换行写成 "\n" 两个字符）
+ *   [tok] N token(s) popped, ...          本次共弹出多少 token（含 EOS 那个）
  *
  * 注意：
- *   * 逐字符回显已去掉：只有用户输入的可打印字符会回显，退格用 "\b \b" 擦除；
- *     超长（> NP_MAX）的输入直接忽略，不回显。
- *   * LCD 由 PL 自己画：写 NP 时 PL 把 "> prompt" 画到第 1 行，之后每出一个
- *     token 追加到第 2 行起；PS 侧不再需要（也不应该）整屏刷 LCD。
- *     下面的 lcd_put()/lcd_clear_body() 只写 LCDTXT 兼容影子寄存器，保留不动。
+ *   * 输入只回显可打印 ASCII；退格用 "\b \b" 擦除；超长（> TESS_IN_MAX 字节）忽略。
+ *   * LCD 全部由 PL 自己画：写 NP 时 PL 用 RTL detok 把 prompt 画到第 1 行（换行
+ *     处理成换行/'.'），之后每出一个 token 追加到第 2 行起；PS 不写 LCDTXT。
+ *   * BPE 表在 tess_tok.h（由 tools/tessera/bpe/emit_fw_tables.py 从 tokenizer.json
+ *     生成）；主机端自测见 sw/tess_tok_selftest.c / sw/tess_tok_selftest.py。
  *
- * 寄存器映射（与 rtl/tess_axil.sv 一致，32 位）：
+ * 寄存器映射（v21，与 rtl/tess_axil.sv 一致，32 位）：
  *   0x00 CTRL    bit0=start，bit1=soft_reset，bit2=采样使能，bit3=温度 T=2（否则 T=1）
- *   0x04 NP      prompt 长度 1..32
- *   0x08 PROMPT  写低 8 位 = 一个字节，指针自增；写 0x100 清指针；读=指针
+ *   0x04 NP      prompt token 数 1..32
+ *   0x08 PROMPT  写：w_data[9:0]==0x200 清指针；否则存 w_data[8:0] = 一个 9-bit token，
+ *                指针自增（0..31 回卷）；读=指针
  *   0x0C STATUS  bit0=busy，bit1=done
- *   0x10 TOKEN   读：弹出 FIFO 头（低 8 位）；bit8=1 表示 FIFO 空
+ *   0x10 TOKEN   读：bit9=1 表示 FIFO 空（此时低 9 位无意义）；否则 bits[8:0] = token id
+ *                （0=EOS；pop FIFO 头）
  *   0x14/0x18 CYCLES 最近一次推理周期数低/高 16 位
- *   0x40..0xC7F LCDTXT 兼容窗口（只写影子寄存器，读回 0）
+ *   0x40..0xC7F LCDTXT 兼容影子窗口（v21 起 PS 不再写；PL 自己画屏）
  *
  * 使用前提：
  *   本文件自己定义了 outbyte()，把 xil_printf 的输出直接写到
@@ -44,7 +56,12 @@
  *   所以**不需要**改 BSP 的 stdin/stdout（Vitis 默认是 ps7_uart_0）。
  *   如果板上那根 USB 线其实接在 MIO48/49（UART1），把 TESS_CONSOLE_UART 改成 1。
  *
- * 编译：随平台工程一起编译即可（只需要 xil_printf / xil_io / xuartps / xtime_l）
+ * 编译：随平台工程一起编译即可（需要 xil_printf / xil_io / xuartps / xtime_l，以及
+ *       同目录的 tess_tok.h）。无头构建（Vitis 2020.2 自带 gcc/make）：
+ *   $env:PATH = "D:\Xilinx\Vitis\2020.2\gnu\aarch32\nt\gcc-arm-none-eabi\bin;" +
+ *               "D:\Xilinx\Vitis\2020.2\gnuwin\bin;D:\Xilinx\Vitis\2020.2\bin;" + $env:PATH
+ *   cd prj\vitis_gui\tess_app\Debug; make all
+ *   （改 sw/ 后先把 sw/tess_main.c、sw/tess_tok.h 拷到 prj/vitis_gui/tess_app/src/）
  ******************************************************************************/
 
 #include "xparameters.h"
@@ -55,22 +72,19 @@
 #include "xuartps.h"
 #include "xtime_l.h"
 
+#include "tess_tok.h"   /* BPE 表：字节↔token 映射、merge 表、encode/decode */
+
 /* ============================ 可调项 ============================ */
 /* 控制台串口：1 = UART1 (MIO48/49)，0 = UART0 (MIO14/15)
  * 必须与 Vitis BSP 的 stdin/stdout 设置一致。 */
 #define TESS_CONSOLE_UART   0
 
-#define NP_MAX              32
-#define TESS_NGEN           48   /* 单次推理生成 token 上限（硬件 NGEN=48，TMAX=128）。
-                                  * 语料训练时每篇文档末尾有 EOS=0x02，正常情况下远到不了
-                                  * 这个上限；它只是"没遇到 EOS"时的兜底，防止死循环。 */
-#define TESS_EOS            0x02 /* 文档结束符：读到就停（bytes 级词表内，不是英文字符） */
-#define LCD_EN              0   /* 0 = 暂不写 LCD，先用串口验证模型链路 */
-#define LCD_COLS            100
-#define LCD_ROWS            30
-/* LCDTXT 窗口 = 0x40..0xC7F 共 3072 B，覆盖 100×30 = 3000 个字符；
- * 偏移按 3000 取模（写 +3000..+3071 回卷到 0..71），所以 30 行可以整屏清。 */
-#define LCD_ROWS_AXI        1    /* 暂时禁用 PS 侧 LCD 写（该 AXI 写路径会挂死，待 RTL 修复） */
+#define NP_MAX              32     /* prompt 最多 32 个 BPE token（PL 的 NP 范围 1..32） */
+#define TESS_NGEN           48     /* 单次推理生成 token 上限（硬件 NGEN=48，TMAX=128）。
+                                    * 遇到 EOS（id 0）会提前停；这个上限只是兜底。 */
+#define TESS_IN_MAX         128    /* 一行原文最多 128 字节；编码后 token 数 <= 字节数 */
+/* [out] 摘要缓冲：每 token 最多 7 B，转义（"\n" 等）最多让长度翻倍，再留 NUL。 */
+#define TESS_OUT_MAX        (TESS_NGEN * TESS_TOK_MAX_BYTES * 2)
 #define POLL_TIMEOUT        20000000UL    /* done 轮询上限（≈ 数秒） */
 #define POLL_IDLE_LOOPS     2000          /* 空转轮询的延时，压一下 CPU 占用 */
 
@@ -97,7 +111,6 @@
 #define TESS_TOKEN          0x10u
 #define TESS_CYC_LO         0x14u
 #define TESS_CYC_HI         0x18u
-#define TESS_LCDTXT         0x40u
 
 #define CTRL_START          0x1u   /* bit0：写 1 触发一次 prefill */
 #define CTRL_SOFT_RST       0x2u   /* bit1：写 1 软复位 */
@@ -105,12 +118,21 @@
 #define CTRL_TEMP2          0x8u   /* bit3：采样时 1=T≈2（更散），0=T=1 */
 #define STATUS_BUSY         0x1u
 #define STATUS_DONE         0x2u
-#define TOKEN_EMPTY         0x100u
 
-/* 默认生成模式：v16 权重在贪心（CTRL=0x1）下会塌缩成 "the seemether the say ..."，
- * 采样 T=1（CTRL=0x5）才读得像英文，且 LFSR 固定种子 → 同一 prompt 逐位可复现。
- * 想回到贪心：把 TESS_GEN_CTRL 改成 CTRL_START 即可（其余代码不用动）。 */
-#define TESS_GEN_CTRL       (CTRL_START | CTRL_SAMPLE)
+/* v21 9-bit 协议：PROMPT 写 0x200 清指针；TOKEN 读 bit9=空、bits[8:0]=id。 */
+#define PROMPT_CLR          0x200u
+#define TOKEN_EMPTY         0x200u
+#define TOKEN_ID_MASK       0x1FFu
+
+/* 默认生成模式：v21（BPE 词表）默认**贪心**（CTRL=0x1）。
+ * 理由：与板上 golden 口径一致（tools/tessera/gen_board_prompts.py 用贪心、确定性
+ * 生成 zzzzzzzz / First:\n\n / ROMEO: 的 48 token；同一个 prompt 的 [enc] + [tok]
+ * 可与 Python 参考实现/板上对拍脚本逐 token 对照）。默认 prompt 在 v21 权重下的
+ * 贪心 golden 见 results/fw/v21_report.md。
+ * 想换成采样（v18 起 PL 支持 bit2=采样、bit3=T=2）：把下面改成
+ *   (CTRL_START | CTRL_SAMPLE)  或  (CTRL_START | CTRL_SAMPLE | CTRL_TEMP2)
+ * 即可，其余代码不用动。（v16 字节词表贪心会塌缩，那时固件默认采样 T=1；v21 不同。） */
+#define TESS_GEN_CTRL       CTRL_START
 #if (TESS_GEN_CTRL & CTRL_SAMPLE)
 #  if (TESS_GEN_CTRL & CTRL_TEMP2)
 #    define TESS_GEN_MODE "sample T=2"
@@ -156,35 +178,6 @@ static void delay_loops(u32 n)
     }
 }
 
-/* LCD 写字符（带节流）：每写一次插一次寄存器读，拉开 AXI 事务间隔。
- * 注意：v18 起 LCDTXT 只写影子寄存器（PL 自己画屏），这些调用只是兼容保留。
- * 原因（历史）：PS 背靠背连写 3000 字节会让 AXI-Lite 从机的写响应排队溢出，
- *       表现为 CPU 卡死在写指令上（实测 [2] 之后就没有输出了）。*/
-static void lcd_wr(u32 idx, char ch)
-{
-    static u32 n = 0;
-    tess_wr(TESS_LCDTXT + idx, (u32)(u8)ch);
-    ++n;
-    (void)tess_rd(TESS_STATUS);
-}
-
-static void lcd_put(u32 row, u32 col, char ch)
-{
-    if (row < LCD_ROWS_AXI && col < LCD_COLS) {
-        lcd_wr(row * LCD_COLS + col, ch);
-    }
-}
-
-static void lcd_clear_body(void)
-{
-    u32 r, c;
-    for (r = 1; r < LCD_ROWS_AXI; r++) {
-        for (c = 0; c < LCD_COLS; c++) {
-            lcd_wr(r * LCD_COLS + c, ' ');
-        }
-    }
-}
-
 static int uart_start(void)
 {
     XUartPs_Config *cfg = XUartPs_LookupConfig(UART_DEV);
@@ -200,7 +193,7 @@ static int uart_start(void)
     return XST_SUCCESS;
 }
 
-/* ************** 改动：原来的 uart_getc 是阻塞读，现在改成超时轮询 **************
+/* ************** 原来的 uart_getc 是阻塞读，现在改成超时轮询 **************
  * 先查 SR.RXEMPTY，FIFO 空就立刻返回 -1，绝不把自己卡死在等字节里。 */
 static int uart_try_getc(void)
 {
@@ -235,73 +228,121 @@ static void hb_poll(void)
     }
 }
 
-/* ============================ 收 token ============================ */
-/* 排空当前 TOKEN FIFO：把能读到的 token 全部弹出、打印、记时间。
- * 主循环在"FIFO 空"和"看到 done"之后再各调一次（见 main 里的注释）。 */
-static void tok_drain(u32 *toks, u32 *eos, u32 *outn, char *outbuf,
-                      u32 *row, u32 *col, XTime *t_first, XTime *t_last)
+/* ============================ 输入处理 ============================ */
+/* 把输入行里的 "\n" 两字符转义展开成换行字节 0x0A（其余原样拷贝）。
+ * 这样终端里可以直接敲 First:\n\n 得到 "First:" + 换行 + 换行，与
+ * tools/tessera/bpe 里 prompt 文本的记法一致；BPE 的 base 词表本来就含 0x0A。 */
+static u32 expand_escapes(const char *raw, u32 rn, u8 *out)
 {
-    u32 v, c;
+    u32 i = 0, o = 0;
+    while (i < rn) {
+        if (raw[i] == '\\' && i + 1u < rn && raw[i + 1u] == 'n') {
+            out[o++] = (u8)'\n';
+            i += 2u;
+        } else {
+            out[o++] = (u8)raw[i];
+            i++;
+        }
+    }
+    return o;
+}
+
+/* ============================ 收 token ============================ */
+/* 排空当前 TOKEN FIFO：把能读到的 token 全部弹出、解码、打印、记时间。
+ * 主循环在"FIFO 空"和"看到 done"之后再各调一次（见 main 里的注释）。
+ * v21 协议：读 TESS_TOKEN，bit9=1 → FIFO 空；否则低 9 位是 token id（0=EOS）。 */
+static void tok_drain(u32 *toks, u32 *eos, u32 *outn, char *outbuf,
+                      XTime *t_first, XTime *t_last)
+{
+    u32 v, id;
+    u8  dec[TESS_TOK_MAX_BYTES];
+    int len, j;
+
     for (;;) {
         v = tess_rd(TESS_TOKEN);
         if (v & TOKEN_EMPTY) {
             break;
         }
-        c = v & 0xFFu;
+        id = v & TOKEN_ID_MASK;
         (*toks)++;
         if (*toks == 1) {
             XTime_GetTime(t_first);       /* 首个 token = TTFT 终点 */
         }
         XTime_GetTime(t_last);            /* 持续刷新 = decode 段终点 */
 
-        /* EOS：打印后停止，不再往终端/LCD 追加字符，也不写进 [out] */
-        if (c == TESS_EOS) {
+        /* EOS：打印后停止，不再往终端/[out] 追加字符 */
+        if (id == TESS_TOK_EOS_ID) {
             *eos = 1;
-            xil_printf("[eos] 0x02 at token %u, generation stops\r\n",
+            xil_printf("[eos] id=0 at token %u, generation stops\r\n",
                        (unsigned)*toks);
             break;
         }
 
-        /* 终端：每个 token 一行（字符 + 十进制）；非可打印只打十六进制 */
-        if (c >= 0x20 && c < 0x7F) {
-            xil_printf("[tok] %u '%c' (%u)\r\n", (unsigned)*toks, (char)c,
-                       (unsigned)c);
-            if (*outn < TESS_NGEN) {
-                outbuf[(*outn)++] = (char)c;
-            }
-        } else {
-            xil_printf("[tok] %u 0x%02x (non-printable)\r\n",
-                       (unsigned)*toks, (unsigned)c);
-        }
+        /* 解码成字节串（BPE token 可能是 0 字节？只有 EOS 才是 0 字节，已处理） */
+        len = tess_tok_decode((u16)id, dec);
 
-        /* LCD：第 2 行起，满行换行（PL 自己画屏；这里仅兼容保留） */
-        lcd_put(*row, *col, (c >= 0x20 && c < 0x7F) ? (char)c : '.');
-        (*col)++;
-        if (*col >= LCD_COLS) {
-            *col = 0;
-            (*row)++;
-            if (*row >= LCD_ROWS_AXI) {
-                *row = 2;                   /* 屏写满就回到第 2 行覆盖 */
+        /* 终端：每个 token 一行（id + 可打印文本；换行/控制字节转义） */
+        xil_printf("[tok] %u id=%u '", (unsigned)*toks, (unsigned)id);
+        for (j = 0; j < len; j++) {
+            u8 b = dec[j];
+            if (b == '\n') {
+                xil_printf("\\n");
+            } else if (b == '\r') {
+                xil_printf("\\r");
+            } else if (b == '\t') {
+                xil_printf("\\t");
+            } else if (b >= 0x20 && b < 0x7F) {
+                xil_printf("%c", (char)b);
+            } else {
+                xil_printf("\\x%02x", (unsigned)b);
+            }
+        }
+        xil_printf("' (%d B)\r\n", len);
+
+        /* [out] 汇总：换行/控制字节写成两字符转义（保持 [out] 单行、纯 ASCII）；
+         * 其余可打印原样，不可打印兜底打 '?'（BPE 词表里正常不会出现）。 */
+        for (j = 0; j < len; j++) {
+            u8 b = dec[j];
+            if (b == '\n') {
+                if (*outn + 2u <= TESS_OUT_MAX) {
+                    outbuf[(*outn)++] = '\\';
+                    outbuf[(*outn)++] = 'n';
+                }
+            } else if (b == '\r' || b == '\t') {
+                if (*outn + 2u <= TESS_OUT_MAX) {
+                    outbuf[(*outn)++] = '\\';
+                    outbuf[(*outn)++] = (b == '\r') ? 'r' : 't';
+                }
+            } else if (b >= 0x20 && b < 0x7F) {
+                if (*outn < TESS_OUT_MAX) {
+                    outbuf[(*outn)++] = (char)b;
+                }
+            } else {
+                if (*outn < TESS_OUT_MAX) {
+                    outbuf[(*outn)++] = '?';
+                }
             }
         }
     }
 }
 
 /* ============================ 主流程 ============================ */
-/* 默认 prompt：32 字节正好占满 NP_MAX；v16 权重 + 采样 T=1 下实测可读
- * （48 个 token：" and the state of the sear the light and the see"），
- * 空回车即可一键复现。贪心模式下默认 prompt 也会塌缩，属权重行为。 */
+/* 默认 prompt：空回车时使用。BPE 编码后恰好 12 个 token：
+ *   [39, 93, 162, 121, 62, 409, 149, 287, 355, 170, 83, 135]
+ * （sw/tess_tok_selftest.c 的 "default prompt" 向量锁定了这个结果）。 */
 static const char DEFAULT_PROMPT[] = "It was the best of times, it was";
 
 int main(void)
 {
-    char  buf[NP_MAX];
-    char  outbuf[TESS_NGEN + 1];             /* [out] 汇总：只收可打印字符 */
+    char  raw[TESS_IN_MAX];                  /* 一行原文：用户敲的字节（含 \n 转义两字符） */
+    u8    bytes[TESS_IN_MAX];                /* 展开 \n、表外字节降级后的原始字节串 */
+    u16   ids[TESS_IN_MAX];                  /* BPE 编码结果（token 数 <= 字节数） */
+    char  outbuf[TESS_OUT_MAX + 1];          /* [out] 汇总：转义后的可打印文本 */
     char  c;
     int   rc;
     int   skip_lf = 0;                       /* 吃掉 CRLF 里的 LF，避免当成空回车 */
-    u32   np, i, v, cyc_lo, cyc_hi, cycles;
-    u32   row, col, toks, eos, outn;
+    u32   rn, nb, ntok, i, v, cyc_lo, cyc_hi, cycles;
+    u32   toks, eos, outn;
     XTime t_start, t_first, t_last, t_end;   /* TTFT / TPOT 计时（Global Timer） */
 
     if (uart_start() != XST_SUCCESS) {
@@ -314,7 +355,7 @@ int main(void)
     xil_printf("\r\n");
     xil_printf("========================================\r\n");
     xil_printf(" Tessera-440K  (PL: 2 layer INT4 transformer)\r\n");
-    xil_printf(" AXI-Lite base 0x%08x\r\n", (unsigned)TESS_BASE);
+    xil_printf(" AXI-Lite base 0x%08x  tokens: 9-bit BPE (0=EOS)\r\n", (unsigned)TESS_BASE);
     xil_printf("========================================\r\n");
 
     /* AXI 探针：读一次 STATUS（0x0C），确认 AXI-Lite 读写通路是通的 */
@@ -324,17 +365,16 @@ int main(void)
     /* 软复位一次，保证 NP / prompt 指针 / done 都是干净的 */
     tess_wr(TESS_CTRL, CTRL_SOFT_RST);
     delay_loops(50000);
-    lcd_clear_body();
-    lcd_put(1, 0, '>');
 
     for (;;) {
-        /* ---------------- 1. 读 prompt ---------------- */
-        xil_printf("\r\nprompt (<= %d chars, Enter to run):\r\n> ", NP_MAX);
-        np = 0;
+        /* ---------------- 1. 读 prompt（一行原文，回车结束） ---------------- */
+        xil_printf("\r\nprompt (<= %d BPE tokens, Enter to run; \\n = newline):\r\n> ",
+                   NP_MAX);
+        rn = 0;
         for (;;) {
             rc = uart_try_getc();
             if (rc < 0) {
-                if (np == 0) {
+                if (rn == 0) {
                     hb_poll();              /* 空闲时每 10 s 一行：没数据也看得出还活着 */
                 }
                 delay_loops(POLL_IDLE_LOOPS);
@@ -359,62 +399,95 @@ int main(void)
 
             /* 退格：擦掉上一个字符，并用 "\b \b" 把它从终端上抹掉 */
             if (c == 0x08 || c == 0x7F) {
-                if (np > 0) {
-                    np--;
+                if (rn > 0) {
+                    rn--;
                     xil_printf("\b \b");
                 }
                 continue;
             }
 
-            /* 只接受可打印 ASCII；超过 NP_MAX 的输入直接忽略（不回显） */
-            if (c >= 0x20 && c < 0x7F && np < NP_MAX) {
-                buf[np++] = c;
+            /* 只接受可打印 ASCII；超过 TESS_IN_MAX 的输入直接忽略（不回显） */
+            if (c >= 0x20 && c < 0x7F && rn < TESS_IN_MAX) {
+                raw[rn++] = c;
                 xil_printf("%c", c);        /* 回显用户输入 */
             }
         }
 
-        /* 空回车 → 用默认散文 prompt；先回显到当前行，再报 n */
-        if (np == 0) {
+        /* 空回车 → 用默认散文 prompt；先回显到当前行，再报 token/字节数 */
+        if (rn == 0) {
             for (i = 0; i < (u32)(sizeof(DEFAULT_PROMPT) - 1); i++) {
-                buf[i] = DEFAULT_PROMPT[i];
+                raw[i] = DEFAULT_PROMPT[i];
             }
-            np = (u32)(sizeof(DEFAULT_PROMPT) - 1);
+            rn = (u32)(sizeof(DEFAULT_PROMPT) - 1);
             xil_printf("%s", DEFAULT_PROMPT);
         }
-        xil_printf("\r\n[3] enter pressed, n=%u\r\n", (unsigned)np);
 
-        /* ---------------- 2. 写 NP / PROMPT ---------------- */
-        tess_wr(TESS_NP, np);
-        tess_wr(TESS_PROMPT, 0x100u);               /* 指针清零 */
-        for (i = 0; i < np; i++) {
-            tess_wr(TESS_PROMPT, (u32)(u8)buf[i]);
+        /* 展开 "\n" 转义 → 原始字节串 */
+        nb = expand_escapes(raw, rn, bytes);
+
+        /* 表外字节（base 词表之外的字节）降级为空格；每个不同字节只提示一次。
+         * 可打印 ASCII 里不在词表的是：# < > @ \ ^ ~（其余字母数字常见标点都在）。 */
+        {
+            u32 seen[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+            for (i = 0; i < nb; i++) {
+                u8 b = bytes[i];
+                if (tess_tok_byte_to_id(b) == TESS_TOK_BAD) {
+                    u32 w = (u32)b >> 5;
+                    u32 bit = 1u << ((u32)b & 31u);
+                    if (!(seen[w] & bit)) {
+                        seen[w] |= bit;
+                        xil_printf("\r\n[warn] byte 0x%02x not in tokenizer alphabet,"
+                                   " mapped to space\r\n", (unsigned)b);
+                    }
+                    bytes[i] = (u8)0x20;
+                }
+            }
         }
 
-        /* prompt 上屏：第 1 行 = "> " + prompt。
-         * v18 起 PL 在写 NP 时会自己把 prompt 画到第 1 行；这里只是兼容保留
-         * （LCD_ROWS_AXI=1 时 lcd_put 实际不写 AXI，不会挂总线）。 */
-        lcd_put(1, 0, '>');
-        lcd_put(1, 1, ' ');
-        for (i = 0; i < np && (i + 2) < LCD_COLS; i++) {
-            lcd_put(1, i + 2, buf[i]);
+        /* BPE 编码：原始字节串 → token id 序列（rank 优先，与 bpe.py 一致） */
+        ntok = (u32)tess_bpe_encode(bytes, (int)nb, ids);
+        if (ntok == 0) {
+            /* 正常不会走到（空回车走默认 prompt；表外字节变空格、空格在词表里）；
+             * 万一出现就退化为单个空格 token，保证 NP >= 1。 */
+            ntok = 1;
+            ids[0] = (u16)tess_tok_byte_to_id((u8)0x20);
+        }
+
+        xil_printf("\r\n[3] enter pressed, n=%u token(s), prompt=%u byte(s)\r\n",
+                   (unsigned)ntok, (unsigned)nb);
+        if (ntok > NP_MAX) {
+            xil_printf("[warn] prompt encodes to %u tokens (> %d), truncated to first %d\r\n",
+                       (unsigned)ntok, (int)NP_MAX, (int)NP_MAX);
+            ntok = NP_MAX;
+        }
+        xil_printf("[enc] ids=[");
+        for (i = 0; i < ntok; i++) {
+            xil_printf("%s%u", i ? "," : "", (unsigned)ids[i]);
+        }
+        xil_printf("]\r\n");
+
+        /* ---------------- 2. 写 NP / PROMPT（v21：9-bit token id） ---------------- */
+        tess_wr(TESS_NP, ntok);
+        tess_wr(TESS_PROMPT, PROMPT_CLR);           /* 0x200：指针清零 */
+        for (i = 0; i < ntok; i++) {
+            tess_wr(TESS_PROMPT, (u32)ids[i]);      /* 低 9 位 = token id */
         }
 
         /* ---------------- 3. 启动（TTFT 从 START 写入前开始计时） ---------------- */
         XTime_GetTime(&t_start);
-        /* start 前先排空 TOKEN FIFO（上一次运行残留会被误当成本次前几个 token） */
+        /* start 前先排空 TOKEN FIFO（上一次运行残留会被误当成本次前几个 token）；
+         * v21：bit9=1 表示空 */
         for (i = 0; i < 64u; i++) {
-            if (tess_rd(TESS_TOKEN) & 0x100u) { break; }
+            if (tess_rd(TESS_TOKEN) & TOKEN_EMPTY) { break; }
         }
-        tess_wr(TESS_CTRL, TESS_GEN_CTRL);          /* 采样位随 START 一起锁进 ctrl_shadow */
+        tess_wr(TESS_CTRL, TESS_GEN_CTRL);
         xil_printf("[4] start, CTRL=0x%08x mode=%s\r\n",
                    (unsigned)tess_rd(TESS_CTRL), TESS_GEN_MODE);
 
         /* ---------------- 4. 边跑边收 token ----------------
-         * 旧版是"等 done 再读 FIFO"：硬件 FIFO 只有 16 深、sched 一轮产 48 个，
-         * 等 done 的 ~260 ms 里后 32 个会被丢掉（板上实测只能看到前 16 个 token）。
-         * 改成并发轮询：FIFO 一有就取，同时记录每个 token 的时刻 → TTFT / TPOT。 */
-        row = 2;
-        col = 0;
+         * 硬件 FIFO 只有 16 深、sched 一轮产 48 个，等 done 的 ~260 ms 里后 32 个
+         * 会被丢掉。所以并发轮询：FIFO 一有就取，同时记录每个 token 的时刻 →
+         * TTFT / TPOT。 */
         toks = 0;
         eos = 0;
         outn = 0;
@@ -422,8 +495,7 @@ int main(void)
         t_last  = t_start;
         for (i = 0; i < POLL_TIMEOUT; i++) {
             /* 4a. 排空当前 FIFO（最多 16 个） */
-            tok_drain(&toks, &eos, &outn, outbuf, &row, &col,
-                      &t_first, &t_last);
+            tok_drain(&toks, &eos, &outn, outbuf, &t_first, &t_last);
             if (eos) {
                 break;
             }
@@ -434,8 +506,7 @@ int main(void)
                  * 尾 token 会留在 FIFO 里，被下一轮开跑前的预排空丢掉。
                  * done_sticky 只在最后一个 token 入队之后才置位（rtl/sched.sv
                  * 的 S_FIN→S_DONE），所以这里一定能读全。 */
-                tok_drain(&toks, &eos, &outn, outbuf, &row, &col,
-                          &t_first, &t_last);
+                tok_drain(&toks, &eos, &outn, outbuf, &t_first, &t_last);
                 break;
             }
         }
@@ -465,7 +536,7 @@ int main(void)
         /* ---------------- 5. TTFT / TPOT / token 吞吐 ----------------
          * 时间戳来自 Global Timer（COUNTS_PER_SECOND 由 BSP 给出）。
          * xil_printf 不支持浮点，ms / token·s^-1 都用"整数 + 小数位"拼字符串。
-         * 输出保持纯 ASCII（旧版中文会被 xil_printf 打成 '?'），一行给全。 */
+         * 输出保持纯 ASCII（中文会被 xil_printf 打成 '?'），一行给全。 */
         outbuf[outn] = '\0';
         if (toks == 0) {
             xil_printf("[perf] no tokens received (check PL bitstream)\r\n");

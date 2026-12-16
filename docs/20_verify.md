@@ -249,3 +249,31 @@ GEMM 输出上，救不了起点精度；emb 占参数量的 16.6%，留 int8 �
   `"It was the best of times, it was"`（32 B，T=1）→ 48 token 388.019 ms；`[perf] TTFT=114.382ms TPOT=5.822ms decode=171.7 tok/s e2e=123.7 tok/s`；
   `[out]  and the stermortated the poor in the more the s`；`[tok]`/`[out]`/`>` 提示符与 LCD 文本路径正常。
 - 完整账：`docs/90_experiment_report.md` §12；设计/探针 `docs/66_int8.md`。
+
+## 10. v21（BPE 9-bit + int8-BPE 权重 + PL 去 token 化）构建与上板（12/16 08:44–09:05，生产）
+
+- 构建：`bd.tcl -tclargs bitstream`（`results/bd_vivado_v21.log`，08:44:12→08:58:15 = 843 s，exit 0，0 error / 0 critical warning；
+  `$readmem check PASSED` 含 `detok.mem`）：**post-synth WNS +6.123 ns**；post-impl **WNS +2.260 ns / WHS +0.065 ns**（TNS 0、THS 0、0 违例）；
+  Slice LUT **13,095/53,200（24.61%；LUT as Logic 12,797 / LUT as Memory 298）**、FF 5,516（5.18%）、
+  **BRAM 118.5/140（84.64%；RAMB36E1 118 + RAMB18E1 1）**、DSP 36（16.36%）。
+  比 v20（117.5）多的 1 块 = 去 token 化 ROM（detok 512×64 = 1 块 RAMB36）；FFN 仍 320（3×32-bit ROM 每组 32,768 字已满）。
+  bit `prj/tessera_ps/tessera_ps_v21.bit`（4,045,674 B，SHA256 `59498DAFEA5044D5709EC2174DA38BA094555320301B703A3C9F392838B5A519`）、
+  xsa `prj/tessera_ps/tessera_ps_v21.xsa`（1,168,736 B，SHA256 `78948E228A86CC956EB2429AA1840B2255A7823AEF7BF35627DC752644965AE7`）；
+  报告 `results/synth_ps/`、`results/exp/int8_v21_synth/`。
+- 仿真（`results/exp/deploy_v21_sim.log`，08:38:36–08:43:46）：**10/10 tb ALL PASS**（tb_axil 113/113、tb_model E2E 8 步×512 logits 逐值、
+  tb_gemm_row 144/144、tb_gemm_simple 16/16、tb_kv 2048/2048、tb_lcd_text 16/16、tb_norm 71/71、tb_sample 7/7、tb_softmax 16/16、tb_uart 5/5）。
+- 上板（`results/_v21_board_all.tcl` → `results/hw_v21_all.log`；`results/_v21_verify_board.py` 自动比对）：
+  **贪心 5/5 prompt × 48/48 token 全等于 golden/fw 预期**（`It was the best of times, it was`、`zzzzzzzz`、`First:\n\n`、`ROMEO:`、`tessera!`）；
+  采样 T=1 两次逐位一致；T=1/T=2 前 8 token 分别 = `tb_sample` RUN 1 / RUN 3（`[108,95,207,68,187,92,149,66]` / `[135,27,2,39,119,201,226,79]`）；
+  token 全在 0..511；`tessera!` 贪心首 token = EOS（JTAG 仍读满 48，固件早停）。
+- 拍数（0x14 低 16 + 0x18 高 16 拼接；与 v20 同 prompt 长度对比）：`ROMEO:`(6)+48 = **14,568,873**、`zzzzzzzz`(8)+48 = **14,932,089**
+  —— 与 v20 逐拍相同（9-bit 协议/去 token 化 **0 拍开销**）；`It was the best of times, it was`(12)+48 = 15,660,585；
+  `tessera!`(5)+48 = 14,387,505。平均 decode ≈ 285.9k 拍（5.72 ms → 174.9 tok/s @50 MHz）。
+- **v21 bit + v21 ELF（COM11 串口，`results/_program_v21.tcl` → `results/hw_v21_fw_uart.log`；`results/_v21_verify_fw_uart.py` ALL OK）**：
+  空回车默认 prompt（12 token）→ `[enc] ids=[39,93,162,121,62,409,149,287,355,170,83,135]`、`[tok]` 48 行全对、`[perf] TTFT=43.839ms TPOT=5.731ms decode=174.4 tok/s e2e=153.2 tok/s (48 tok, 313.221ms)`、
+  `[out] , the most most side of fave the mooccertained and side the mootty of so me.  It was a days `；
+  `ROMEO:` → `[enc] ids=[48,45,43,35,45,27]`、`[out]  IIII         Marknion, I see the fave the fave the moother of so me.  It was `；
+  `tessera!` → `[enc] ids=[80,388,96,61,3]`、`[eos] id=0 at token 1, generation stops`（早停）。
+  LCD 文本路径同帧（tb_axil/LCD 文本对拍已过；COM11 `[out]` 文本与 golden 文本逐字节一致）。
+- 完整账：`docs/90_experiment_report.md` §13；设计 `docs/66` §13、`docs/70` §18、`CONTRACT` §8。
+- 回退：v20 = `tessera_ps_v20.bit` + `results/fw/_tess_main_v20_backup.c`（重编 ELF）+ `tools/tessera/trained_i8.npz`（v20 mem 未单独备份，用 v20 权重重跑 `run_all`）；v16 = `trained_v16.npz` + `results/mem_v16_backup/mem/`。

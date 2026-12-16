@@ -3,7 +3,7 @@
 
 流程：
   1. 权重来源二选一：
-     * 若存在 tools/tessera/trained.npz（int8 训练 ckpt，见 docs/66），加载训练权重；
+     * 若存在 tools/tessera/trained.npz（v21 BPE-int8 训练 ckpt），加载训练权重；
      * 否则退回固定 seed=20261207 生成 N(0, 0.02) 随机权重（向后兼容旧流程）。
      两种来源都做 per-tensor 对称量化（docs/66 §2）：
        - emb + 全部线性权重：**int8**（scale=max|w|/127，q=clamp(round(w/scale), -127, 127)），
@@ -23,15 +23,24 @@ from __future__ import annotations
 
 import os
 import re
+import sys
 from pathlib import Path
 
 import numpy as np
+
+# BPE 辅助（prompt 口径唯一来源）：tools/tessera/bpe/emit_rtl_tables.py
+_BPE_DIR = Path(__file__).resolve().parent / "bpe"
+if str(_BPE_DIR) not in sys.path:
+    sys.path.insert(0, str(_BPE_DIR))
+import emit_rtl_tables as BPE  # noqa: E402
 
 import ref_int as R
 
 SEED = 20261207
 W_SIGMA = 0.02
-CALIB_PROMPT = b"tessera!"          # 标定用 prompt（8 个字节级 token）
+# 标定用 prompt（BPE 9-bit 协议）：b"tessera!" → [80, 388, 96, 61, 3]
+CALIB_PROMPT = BPE.encode_text(BPE.CALIB_TEXT)
+assert CALIB_PROMPT == [80, 388, 96, 61, 3], CALIB_PROMPT
 # 残差加数额外右移的选取准则：残差流 rms 上限。
 # Pow2-RMSNorm 的指数取半之后（k=(bitlen-7)>>1，CONTRACT §2.4），norm 输出幅度 ≈ γ，
 # 后级 per-channel 表又把分支输出归一化到满量程，所以残差 add 仍然需要一点压缩：
@@ -219,8 +228,8 @@ def write_svh(sh, maxabs, iters, extra=0, tables=None, path=SVH):
         "// Tessera-440K 量化参数 —— 由 tools/tessera/quantize.py 自动生成，勿手改",
         "`ifndef TESS_PARAMS_SVH",
         "`define TESS_PARAMS_SVH",
-        f"// {WEIGHT_SOURCE or f'seed={SEED}'}, 标定 prompt={CALIB_PROMPT!r} "
-        f"({len(CALIB_PROMPT)} token), 标定前向 {iters} 趟",
+        f"// {WEIGHT_SOURCE or f'seed={SEED}'}, 标定 prompt={BPE.CALIB_TEXT!r} "
+        f"(BPE {CALIB_PROMPT}, {len(CALIB_PROMPT)} token), 标定前向 {iters} 趟",
         "// 语义（有 per-channel 表时）：y_q[n] = sat8(rs(y32[n]*MUL[n], 7+SH[n]))",
         "// 语义（无表 / 兜底）：y_q = sat8(rs(y32, SH))；SH = max(0, bitlen(max|y32|) - 7)",
         "// 残差：r = sat8(x + rs(y_q, SH_ADD))，加数就是上一步的 y_q",

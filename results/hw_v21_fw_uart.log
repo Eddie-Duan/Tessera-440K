@@ -1,0 +1,133 @@
+
+[tick] 10 s alive
+> It was the best of times, it was
+[3] enter pressed, n=12 token(s), prompt=32 byte(s)
+[enc] ids=[39,93,162,121,62,409,149,287,355,170,83,135]
+[4] start, CTRL=0x00000001 mode=greedy
+[tok] 1 id=98 ', ' (2 B)
+[tok] 2 id=121 'the ' (4 B)
+[tok] 3 id=73 'm' (1 B)
+[tok] 4 id=486 'ost ' (4 B)
+[tok] 5 id=73 'm' (1 B)
+[tok] 6 id=486 'ost ' (4 B)
+[tok] 7 id=79 's' (1 B)
+[tok] 8 id=193 'id' (2 B)
+[tok] 9 id=90 'e ' (2 B)
+[tok] 10 id=149 'of ' (3 B)
+[tok] 11 id=66 'f' (1 B)
+[tok] 12 id=61 'a' (1 B)
+[tok] 13 id=166 've ' (3 B)
+[tok] 14 id=121 'the ' (4 B)
+[tok] 15 id=73 'm' (1 B)
+[tok] 16 id=75 'o' (1 B)
+[tok] 17 id=75 'o' (1 B)
+[tok] 18 id=63 'c' (1 B)
+[tok] 19 id=63 'c' (1 B)
+[tok] 20 id=96 'er' (2 B)
+[tok] 21 id=80 't' (1 B)
+[tok] 22 id=215 'ain' (3 B)
+[tok] 23 id=108 'ed ' (3 B)
+[tok] 24 id=107 'and ' (4 B)
+[tok] 25 id=79 's' (1 B)
+[tok] 26 id=193 'id' (2 B)
+[tok] 27 id=90 'e ' (2 B)
+[tok] 28 id=121 'the ' (4 B)
+[tok] 29 id=73 'm' (1 B)
+[tok] 30 id=75 'o' (1 B)
+[tok] 31 id=75 'o' (1 B)
+[tok] 32 id=80 't' (1 B)
+[tok] 33 id=80 't' (1 B)
+[tok] 34 id=103 'y ' (2 B)
+[tok] 35 id=106 'of' (2 B)
+[tok] 36 id=117 ' s' (2 B)
+[tok] 37 id=75 'o' (1 B)
+[tok] 38 id=130 ' m' (2 B)
+[tok] 39 id=65 'e' (1 B)
+[tok] 40 id=113 '. ' (2 B)
+[tok] 41 id=2 ' ' (1 B)
+[tok] 42 id=39 'I' (1 B)
+[tok] 43 id=93 't ' (2 B)
+[tok] 44 id=162 'was ' (4 B)
+[tok] 45 id=165 'a ' (2 B)
+[tok] 46 id=64 'd' (1 B)
+[tok] 47 id=202 'ay' (2 B)
+[tok] 48 id=94 's ' (2 B)
+[5] done, cycles=15660585 (313.211 ms @50MHz)
+[perf] TTFT=43.839ms TPOT=5.731ms decode=174.4 tok/s e2e=153.2 tok/s (48 tok, 313.221ms)
+[out] , the most most side of fave the mooccertained and side the mootty of so me.  It was a days 
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 BPE tokens, Enter to run; \n = newline):
+> 
+[tick] 20 s alive
+> ROMEO:
+[3] enter pressed, n=6 token(s), prompt=6 byte(s)
+[enc] ids=[48,45,43,35,45,27]
+[4] start, CTRL=0x00000001 mode=greedy
+[tok] 1 id=2 ' ' (1 B)
+[tok] 2 id=39 'I' (1 B)
+[tok] 3 id=39 'I' (1 B)
+[tok] 4 id=39 'I' (1 B)
+[tok] 5 id=39 'I' (1 B)
+[tok] 6 id=2 ' ' (1 B)
+[tok] 7 id=2 ' ' (1 B)
+[tok] 8 id=2 ' ' (1 B)
+[tok] 9 id=2 ' ' (1 B)
+[tok] 10 id=2 ' ' (1 B)
+[tok] 11 id=2 ' ' (1 B)
+[tok] 12 id=2 ' ' (1 B)
+[tok] 13 id=2 ' ' (1 B)
+[tok] 14 id=2 ' ' (1 B)
+[tok] 15 id=43 'M' (1 B)
+[tok] 16 id=109 'ar' (2 B)
+[tok] 17 id=71 'k' (1 B)
+[tok] 18 id=74 'n' (1 B)
+[tok] 19 id=69 'i' (1 B)
+[tok] 20 id=100 'on' (2 B)
+[tok] 21 id=98 ', ' (2 B)
+[tok] 22 id=39 'I' (1 B)
+[tok] 23 id=117 ' s' (2 B)
+[tok] 24 id=65 'e' (1 B)
+[tok] 25 id=90 'e ' (2 B)
+[tok] 26 id=121 'the ' (4 B)
+[tok] 27 id=66 'f' (1 B)
+[tok] 28 id=61 'a' (1 B)
+[tok] 29 id=166 've ' (3 B)
+[tok] 30 id=121 'the ' (4 B)
+[tok] 31 id=66 'f' (1 B)
+[tok] 32 id=61 'a' (1 B)
+[tok] 33 id=166 've ' (3 B)
+[tok] 34 id=121 'the ' (4 B)
+[tok] 35 id=73 'm' (1 B)
+[tok] 36 id=75 'o' (1 B)
+[tok] 37 id=75 'o' (1 B)
+[tok] 38 id=366 'ther ' (5 B)
+[tok] 39 id=106 'of' (2 B)
+[tok] 40 id=117 ' s' (2 B)
+[tok] 41 id=75 'o' (1 B)
+[tok] 42 id=130 ' m' (2 B)
+[tok] 43 id=65 'e' (1 B)
+[tok] 44 id=113 '. ' (2 B)
+[tok] 45 id=2 ' ' (1 B)
+[tok] 46 id=39 'I' (1 B)
+[tok] 47 id=93 't ' (2 B)
+[tok] 48 id=162 'was ' (4 B)
+[5] done, cycles=14568873 (291.377 ms @50MHz)
+[perf] TTFT=22.940ms TPOT=5.711ms decode=175.0 tok/s e2e=164.7 tok/s (48 tok, 291.387ms)
+[out]  IIII         Marknion, I see the fave the fave the moother of so me.  It was 
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 BPE tokens, Enter to run; \n = newline):
+> 
+[tick] 30 s alive
+> tessera!
+[3] enter pressed, n=5 token(s), prompt=8 byte(s)
+[enc] ids=[80,388,96,61,3]
+[4] start, CTRL=0x00000001 mode=greedy
+[eos] id=0 at token 1, generation stops
+[5] done, cycles=14387505 (287.750 ms @50MHz)
+[perf] TTFT=19.469ms, only 1 token (TPOT n/a)
+[tok] 1 token(s) popped (EOS seen), FIFO now empty
+
+prompt (<= 32 BPE tokens, Enter to run; \n = newline):
+> 

@@ -1,0 +1,23 @@
+[ok] sw/tess_tok.h == emit_fw_tables.render(tokenizer.json) (sha16 8E232556B8930674)
+[ok] prj/vitis_gui/tess_app/src/tess_tok.h == emit_fw_tables.render(tokenizer.json) (sha16 8E232556B8930674)
+[ok] sw/tess_tok.h sha16 仍为 8E232556B8930674（08:15 建 ELF 时所用，未变）
+[ok] mem/hex/detok.mem sha16=5DE857E639E18787 == 5DE857E639E18787
+[ok] detok.mem(512 行) == detok_words(tokenizer)(512 行) 逐行一致
+[ok] 默认 prompt 编码 = [39, 93, 162, 121, 62, 409, 149, 287, 355, 170, 83, 135]
+[ok] mem/hex/prompt.mem 3-hex 12 行 == 默认 prompt（sha16 73771248280AF293）
+[ok] mem/prompt.mem 十进制 12 行 == 默认 prompt
+[ok] results/vectors/prompt.mem 十进制 12 行 == 默认 prompt
+[ok] mem/hex/prompt.mem sha16=73771248280AF293 == 73771248280AF293
+[ok] golden 键 = ['First:\\n\\n', 'ROMEO:', 'zzzzzzzz']
+[ok] golden['zzzzzzzz'] tokens 48 个 == 重算（首 8 个 [108, 95, 1, 121, 73, 109, 67, 90]）
+[ok] golden['zzzzzzzz'] text == decode_display(重算)
+[ok] golden['First:\\n\\n'] tokens 48 个 == 重算（首 8 个 [39, 117, 65, 90, 121, 66, 61, 166]）
+[ok] golden['First:\\n\\n'] text == decode_display(重算)
+[ok] golden['ROMEO:'] tokens 48 个 == 重算（首 8 个 [2, 39, 39, 39, 39, 2, 2, 2]）
+[ok] golden['ROMEO:'] text == decode_display(重算)
+DEFAULT_ENC [39, 93, 162, 121, 62, 409, 149, 287, 355, 170, 83, 135]
+DEFAULT_GEN [98, 121, 73, 486, 73, 486, 79, 193, 90, 149, 66, 61, 166, 121, 73, 75, 75, 63, 63, 96, 80, 215, 108, 107, 79, 193, 90, 121, 73, 75, 75, 80, 80, 103, 106, 117, 75, 130, 65, 113, 2, 39, 93, 162, 165, 64, 202, 94]
+DEFAULT_GEN_LEN 48 HAS_EOS False
+DEFAULT_OUT ', the most most side of fave the mooccertained and side the mootty of so me.  It was a days '
+DEFAULT_HAS_NONASCII False
+[verify_freeze] 17 passed, 0 failed

@@ -386,3 +386,71 @@ Shakespeare 口径 1/154 B vs 新语料 1/483 B）上不如旧模型。**要跟�
   见 `docs/20_verify.md` §9、`docs/90` §12.6。
 - 瓶颈：换成 int8 权重后「量化误差」已不是主要限制（权重 vs fp32 余弦 0.9997–0.99999）；
   剩余收益主要靠容量/架构/数据（见 `docs/90` §9–§10、`docs/70` §15）。
+
+## 10. BPE-int8（v21，12/16 08:00–08:45）：BPE 词表真正上线
+
+> v21 生产口径 = int8 格点重训的 BPE 学生 + 同尺评测 + 集成（9-bit 协议 + PL detok + 固件 tokenizer）。
+> 完整版 `results/exp/bpe_i8_eval.md` / `.json`；执行计划 `results/exp/_v21_bpe_plan.md`；`docs/90` §13。
+
+- **为什么重训**：12/15 的 `trained_bpe.npz`（sha 前缀 `76d548c7`）是 **int4 格点**（`W_QMAX=7`）训的；v20 部署是 int8
+  （`W_QMAX=127`），int4 学生直接切 int8 格点导出会掉到 ~37–39%（diag_i8 教训）→ 必须重训。本次 `exp_bpe_i8.py`
+  在 `Q.W_QMAX=127` + `T.q_ste` 下界 −8→−127 下重训，calib pin `[80,388,96,61,3]`；v16 配方：teacher `teacher_bpe.npz`
+  （sha `aa38666169a5…`，v1 10.8M）、seq128×batch32（4096 tok/步）、30k 步 = 122.88M tok、lr 3e-4、warmup 500、
+  recal 250、T=1.0、α=0.5、seed 20261210、`phase float`（STE int8 前向）。形状不变：FFN=320、393,728 参数、V=512、D=128/2 层/H=4。
+- **训练结果**（`results/exp/bpe_i8_train.log`）：**30k 步完成无中断**、1618.9 s（~18.5 it/s）；**best_step=27500**，
+  8-batch val best `4.1824 / 16.53%`；**全量 val 4.1793 / 16.53%**（T=1 同）；`[distill] best val loss 4.1793  acc 16.53%
+  （T=1 裸 logits acc 16.53%）  30000 步 / 1619s`；val 4.80@500→4.35@2k→4.23@3k→4.18@27.5k（~10k 后平台 4.18–4.25；
+  12/15 int4 学生 8k 时 4.31、best 4.2864 → int8 侧略好）。ckpt `tools/tessera/bpe/trained_bpe_i8.npz`，1,579,544 B，
+  sha256 `a0bc635908c5c16a99d80740c4ed3575574182a94a0415ce00f8b4acb64cedbc`。
+- **bpb 主表**（own-σ、全量窗口、hard=True 部署口径；`results/exp/bpe_i8_eval.json`）：
+
+| 集 | 字节-int8 128（`trained_i8.npz`） | BPE-int8 128（`trained_bpe_i8.npz`） | Δbpb（byte−BPE） | 相对 |
+|---|---|---|---|---|
+| `eval_old_100k` | acc 44.254% · CE 2.5195 · **3.6349**（CI 3.6241–3.6462）· σ 34943.5 | acc 14.347% · CE 4.5489 · **2.8165**（CI 2.7982–2.8343）· σ 39490.8 · avgB 2.3300 | **+0.8184** | −22.5% |
+| `eval_new_1m` | acc 44.029% · CE 2.4941 · **3.5983**（CI 3.5946–3.6021）· σ 34730.0 | acc 16.233% · CE 4.4229 · **2.7364**（CI 2.7306–2.7422）· σ 39436.8 · avgB 2.3319 | **+0.8619** | −24.0% |
+
+  基线 `trained_i8.npz` = v20 生产 int8-味权重（sha 前缀 `2EAA3E4B8F21`；与 `trained.npz`/`trained_v20.npz`/`trained_distill.npz`
+  字节相同，mtime 12-15 15:17）。**per-token acc 不可横比**（512 类 vs 256 类）：统一到字节，BPE 1.952/1.897 nats/B
+  vs 字节 2.520/2.494 nats/B（old/new）。Δ 是阈值 0.05 的 16–17 倍；old/new bpb 的 95% CI 均不重叠。
+- **8/8 配对**（Δbpb = byte−BPE，阈值 0.05）：同 token 预算 BPE128 vs 字节128 **+0.8184/+0.8619**；同字节上下文 BPE64
+  （~149 B）vs 字节128 **+0.8111/+0.8575**；BPE56（~130 B）vs 字节128 **+0.8109/+0.8555**；短上下文 BPE28（~65 B）
+  vs 字节64 **+0.7652/+0.8057**（old/new）→ 不是「BPE 上下文更长」的伪影。
+- **跨 σ 稳健**（seq128）：BPE@字节σ 2.7395/2.6473；字节@BPEσ 3.9849/3.9633 → 任一 σ 下 BPE 仍优 0.90–1.23 bpb。
+- **int4 参照**（12/15，`results/bpe/bpe_vs_byte.json`，seq128 own-σ）：字节 v16 3.6689/3.6152 → BPE-int4 2.8680/2.7946，
+  Δ **+0.8010/+0.8206**；int8 相对 int4：字节 −0.034/−0.017、BPE −0.051/−0.058 → **Δ 不依赖格点**。旧 int4 数字
+  本次只引用 12/15 记录；复核用 `eval_v2.set_grid(7)`（`I8_TENSORS=('emb',)`），裸 `ref_int`/`train` 是 int8 全张量口径、
+  直接评 int4 ckpt 会静默按 int8 评。
+- **归因诚实说明**：Δ 仍是「BPE 词表 + corpus_v2 数据」合并效应（字节基线 corpus_en 21.5MB vs BPE corpus_v2 67.6MB；
+  teacher 自然温度同上下文净效应仅 +0.07–0.17）；byte-on-corpus_v2 对照未补。不影响「端到端 BPE+corpus_v2 更优」的集成决策。
+- **标定口径脚注（lead 08:24 拍板，必读）**：主表**各自原生标定**——字节基线 `[116,101,115,115,101,114,97,33]`
+  （= `b"tessera!"`，其训练/12-15 评测口径）；BPE 用 pin `[80,388,96,61,3]`（= `quantize.CALIB_PROMPT`，与其 recal 对齐）。
+  **「同尺」= 同评测协议（窗口/σ 规则/n-boot/切分），不是同一条标定 id 串。** 反例（仅警示、不进主表）：把 BPE pin 喂给
+  字节模型（id 388 ≥ 256 落在未训练 emb 行）→ 标定崩：old128 acc **21.363% / bpb 4.5017**、new128 **23.601% / 4.4100**
+  （JSON `evals.*.byte_under_bpe_calib`）。⚠️ `eval_i8_check.py` 未改直接跑现在也得 **21.363%**（默认 `CALIB_PROMPT` 已是
+  BPE ids）；复现字节基线必须显式传字节 tokens（`calibrate(tokens=[116,101,115,115,101,114,97,33])` 或
+  `eval_bpe_i8.py --byte-calib-tokens …`），才复现 44.254%。
+- **生成**（贪心，同 prompt，250 B；`bpe_i8_eval.json → gen`）：
+  - BPE-int8（ctx=128 tok；124/122/83 tok）：`most marked in his heard of so me.  It was the moother came of so, the most
+    marked in\nthe heard of so mean, but the marge of soo, the pions of so me.  It was the most most most side the marge of so
+    me. …`；`side of fave the bread, as the bread, as the corner, as the mootty of so me. …`；`of so me.  It was the moother
+    fave the moother in\nthe marks of so me.  It was not not not not not …`（长循环）。
+  - 字节-int8（ctx=128 tok）：`so so so so …` / `the so so … the see the some …` / `the see the so so …`（塌缩，与 12/15
+    字节 v16 `seemether the say…` 同病）。
+  - → BPE-int8 出**词级英文**（真实词、标点/换行），明显优于字节-int8；与 12/15 int4 BPE 生成同档，但**对 prompt 响应弱**、
+    有重复循环/词法错误，仍远弱于 teacher。板端 T=1 采样/实拍未验证；同 NGEN=48 步 BPE 出字 ~96–112 B（~2.0–2.3 B/tok）
+    vs 字节 48 B。
+- **风险**：① 生成/上板验收未做（bpb 结论不依赖生成，可读性收益需上板实拍）；② 学生容量瓶颈（0.39M，val 平台 4.18–4.20
+  vs teacher token acc 34.6%；bpb 是学生侧下界；加宽会改形状，不做）；③ 归因含 corpus_v2 数据效应；④ 标定误用陷阱（上条）；
+  ⑤ int4 旧 ckpt 裸跑会按 int8 误评（需 `eval_v2.set_grid(7)`）；⑥ RTL/固件非零改动（见下）。
+- **集成增量**（`_v21_bpe_plan.md`、`docs/90` §13）：换权重 `trained_bpe_i8.npz` → `trained.npz`/`trained_distill.npz`
+  （v20 备份 = `trained_i8.npz`；形状/尺寸不变，复用导出布局）；`quantize.CALIB_PROMPT=[80,388,96,61,3]`；
+  协议契约：token 9-bit 0..511、0=EOS、PROMPT clear=`0x200`（旧 0x100 与 token 256 冲突）、TOKEN 读
+  `{fifo_empty, tok[8:0]}`（bit9=空）、FIFO 16×9-bit、prompt_ram 9-bit、`sched:746 etok` 去截断、默认 prompt
+  `"It was the best of times, it was"`→12 token `[39,93,162,121,62,409,149,287,355,170,83,135]`；PL detok：
+  `mem/hex/detok.mem`（512×64-bit，`emit_rtl_tables.py`）+ `rtl/tok_detok.sv`（≈+1 BRAM36）；固件：`sw/tess_tok.h`
+  （`emit_fw_tables.py`：512 decode + 422 merge + base 表）+ `sw/tess_main.c`；golden/tb/tools 按 BPE 口径重做
+  （`gen_vectors.py` PROMPT、`prompt.mem` 9-bit、`tb_model/tb_axil/tb_sample`、`golden*.json`、`run_all.py`）；
+  `docs/66_int8.md` v21 节 + `CONTRACT`/`README` 同步。**计算/权重/量化数学零改动；RTL 仍有小改（9-bit 外壳 + detok）。**
+- **证据**：`results/exp/bpe_i8_eval.md`、`bpe_i8_eval.json`/`.log`、`bpe_i8_train.log`、`trained_bpe_i8.meta.json`；
+  `tools/tessera/bpe/{exp_bpe_i8,eval_bpe_i8}.py`；`results/exp/deploy_v21_sim*.log`（仿真 ALL PASS，08:43）；
+  训练/评测/上板记录见 `docs/90` §13、`docs/20_verify.md` §10。

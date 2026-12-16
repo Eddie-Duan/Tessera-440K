@@ -1,0 +1,27 @@
+PASS encode default prompt
+PASS decode default prompt
+PASS encode tessera!
+PASS decode tessera!
+PASS encode First:\n\n
+PASS decode First:\n\n
+PASS encode ROMEO:
+PASS decode ROMEO:
+PASS encode zzzzzzzz
+PASS decode zzzzzzzz
+PASS encode the 
+PASS decode the 
+PASS encode Hello world!
+PASS decode Hello world!
+PASS roundtrip #0 (44 B -> 23 tok)
+PASS roundtrip #1 (22 B -> 15 tok)
+PASS roundtrip #2 (24 B -> 10 tok)
+PASS roundtrip #3 (18 B -> 11 tok)
+PASS roundtrip #4 (23 B -> 23 tok)
+PASS printable 0x20..0x7E single-char (in-alphabet verbatim, else -> space)
+PASS EOS id 0 decodes to 0 bytes
+PASS out-of-range id decodes to 0 bytes
+PASS unknown byte '#' degrades to space before encoding
+PASS empty input -> 0 tokens
+
+[selftest] 24 passed, 0 failed
+[selftest.py] 1133 passed, 0 failed (encode cases 410, decode cases 712)

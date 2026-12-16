@@ -1,15 +1,17 @@
-"""生成板上对拍用的 golden：results/vectors/golden_board_prompts.json
+"""生成板上对拍用的 golden：results/vectors/golden_board_prompts.json（v21 BPE 9-bit）
 
 从 mem/ 回读（R.Tessera.from_mem），贪心生成三组 prompt 的 token 序列：
-  - "zzzzzzzz" : prompt 8×'z'(122)，48 tokens（板上 NP=8）
-  - "First:\n\n" : prompt [70,105,114,115,116,58,10,10]，48 tokens（板上 NP=8）
-  - "ROMEO:"   : prompt [82,79,77,69,79,58]，48 tokens（板上 NP=6）
-输出格式与 v16 的 golden_board_prompts.json 一致（含 prompt/tokens/text）。
+  - "zzzzzzzz" : prompt [86]*8（8×'z' 的 BPE token），48 tokens（板上 NP=8）
+  - "First:\n\n" : prompt [36,152,155,27,1,1]，48 tokens（板上 NP=6）
+  - "ROMEO:"   : prompt [48,45,43,35,45,27]，48 tokens（板上 NP=6）
+token 为 9-bit（0..511，0=EOS）；text 为 detok 解码（id 0 输出 0 字节）。
+输出格式与 v20 一致（含 prompt/tokens/text）。
 
 用法：python tools/tessera/gen_board_prompts.py [--n 48] [--out 路径]
 """
 import argparse
 import json
+import sys
 from pathlib import Path
 
 import ref_int as R
@@ -17,11 +19,17 @@ import ref_int as R
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "results" / "vectors" / "golden_board_prompts.json"
 
-PROMPTS = {
-    "zzzzzzzz": [122] * 8,
-    "First:\\n\\n": list(b"First:\n\n"),
-    "ROMEO:": list(b"ROMEO:"),
-}
+# BPE 辅助（prompt 口径唯一来源）：tools/tessera/bpe/emit_rtl_tables.py
+_BPE_DIR = Path(__file__).resolve().parent / "bpe"
+if str(_BPE_DIR) not in sys.path:
+    sys.path.insert(0, str(_BPE_DIR))
+import emit_rtl_tables as BPE  # noqa: E402
+
+# 三个板上 prompt：名字（= JSON 键）→ BPE 编码后的 9-bit token 列表
+PROMPTS = {name: BPE.encode_text(text) for name, text in BPE.BOARD_PROMPTS.items()}
+assert PROMPTS["zzzzzzzz"] == [86] * 8
+assert PROMPTS["First:\\n\\n"] == [36, 152, 155, 27, 1, 1]
+assert PROMPTS["ROMEO:"] == [48, 45, 43, 35, 45, 27]
 
 
 def greedy(m, prompt, n):
@@ -42,7 +50,7 @@ def main(n=48, out=None):
         res[name] = {
             "prompt": prompt,
             "tokens": toks,
-            "text": "".join(chr(t) if 32 <= t < 127 else "." for t in toks),
+            "text": BPE.decode_display(toks),
         }
         print(f"[board_prompts] {name}: {toks[:8]} ... text={res[name]['text']!r}")
     out.parent.mkdir(parents=True, exist_ok=True)

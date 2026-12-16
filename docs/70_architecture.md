@@ -1,7 +1,7 @@
 # Tessera-440K 模型架构详解
 
-> ver2026-12-15（v20：int8 权重；FFN=320）
-> 所有数值取自 `rtl/tess_pkg.svh`、`mem/params.json` 与当前部署权重（`trained_i8.npz`，int8）的实测标定结果。
+> ver2026-12-16（v21：BPE 512 词表 + 9-bit token；int8 权重；FFN=320；v20 及以前的字节级描述见 §2 历史注记与 git 历史）
+> 所有数值取自 `rtl/tess_pkg.svh`、`mem/params.json` 与当前部署权重（`trained.npz`，= `trained_bpe_i8.npz`，BPE-int8）的实测标定结果。v21 的架构变化见 §18。
 
 ---
 
@@ -10,18 +10,21 @@
 | 项 | 值 | 出处 |
 |---|---|---|
 | 参数量 | **393,728** | `params.json:total` |
-| 词表 `VOCAB` | **512**（字节级，实际用到 256 + EOS） | `tess_pkg.svh` |
+| 词表 `VOCAB` | **512**（v21：BPE = 90 基础字节 + 422 merge，9-bit token id；v20 及以前是字节级） | `tess_pkg.svh` / `tools/tessera/bpe/tokenizer.json` |
 | d_model `D` | **128** | 同上 |
 | 层数 `NLAYER` | **2** | 同上 |
 | 注意力头 | **8 头 × 16 维**（q）；**2 头 × 16 维**（k/v，GQA） | `NHEAD/HDIM/KVHEAD` |
 | FFN 中间维 `FFN` | **320**（SwiGLU，2 个矩阵） | 同上 |
 | 上下文 `TMAX` | **128** | 同上 |
-| 单次生成上限 `NGEN` | **48**（遇 EOS 提前停） | `tess_axil`/`sw` |
+| 单次生成上限 `NGEN` | **48**（遇 EOS 提前停；v21：EOS = token id 0） | `tess_axil`/`sw` |
 | 权重精度 | **int8**（per-tensor /127；每行一组 `MUL/SH` 重量化缩放） | `quantize.py` |
 | 激活精度 | **int8**，累加 **int32** | — |
 | 权重 ROM | **393,728 B**（`w.mem` 393,216 B = 3×32,768 个 32 位字；γ 512 B 走 64×64 位 gram） | `params.json:wmem_words` |
-| BRAM 占用 | **117.5 / 140** 块（v20 实现报告） | `docs/20_verify.md` §9 |
-| 时钟 | **50 MHz**，post-impl WNS **+1.954 ns**（WHS +0.065，0 违例） | `docs/20_verify.md` §9 |
+| token 反查 ROM | **512×64-bit**（`mem/hex/detok.mem`，1 块 BRAM；EOS len=0，最长 token 7 字节） | `tok_detok.sv` |
+| BRAM 占用 | **118.5 / 140** 块（v21：v20 的 117.5 + detok ROM 1 块 512×64） | `docs/20_verify.md` §10 / `results/bd_vivado_v21.log` |
+| 时钟 | **50 MHz**，post-impl WNS **+2.260 ns** / WHS +0.065（v21，0 违例；post-synth +6.123） | `docs/20_verify.md` §10 |
+| 默认 prompt | 12 token `It was the best of times, it was` = `[39,93,162,121,62,409,149,287,355,170,83,135]` | `mem/hex/prompt.mem` |
+| token 传输 | **9-bit**：PROMPT/TOKEN 寄存器 + FIFO 16×9（v21 协议） | `docs/66` §13.3 / §18.2 |
 
 权重布局（`params.json:layout`，偏移 = 字节偏移 = 元素偏移；`w.mem` 每字节 1 个 int8；
 线序 4 字节/字 → 32 位字地址 = 字节 ÷ 4；`w0/w1/w2` 三个 32,768 字数组按 `waddr[16:15]` 分片）：
@@ -75,22 +78,27 @@ prompt 字节串
 
 **注意：这不是 MoE 模型。** 见 §12 的说明。
 
+> **v21**：上图的「字节 → token id」改为 BPE 编码（9-bit token id，0..511），输出 token 经 `tok_detok` 解码成文本；其余数据流与数值语义不变，见 §18。
+
 ---
 
-## 2. Tokenizer：字节级，没有 BPE
+## 2. Tokenizer：v21 起 BPE 512 词表（v20 及以前字节级）
+
+**v21（当前生产）**：9-bit token id（0..511），BPE 词表 `tools/tessera/bpe/tokenizer.json`：
 
 | 项 | 值 |
 |---|---|
-| 编码方式 | **UTF-8 字节直接当 token id** |
-| 有效词表 | 0x00–0xFF（256 个） |
-| 特殊符 | **EOS = 0x02**（训练时每篇文档结尾插入） |
-| 未使用区间 | 256–511（占位，权重接近随机/抑制） |
+| 词表大小 | **512** = 90 个基础字节（语料实际出现的字节，升序：id0=EOS `0x02`、id1=LF `0x0a`…id89=`}`）+ **422 条 merge**（id 90..511，2..7 字节，最长 7） |
+| 特殊符 | **EOS = id 0**（解码为空串 `len=0`；生成时遇 0 即停） |
+| token id | **9-bit**（0..511） |
+| 编解码 | `tools/tessera/bpe/bpe.py`（`encode_text` / `decode_display`）；RTL 反查 `tok_detok.sv` → `mem/hex/detok.mem` |
+| 默认 prompt | `It was the best of times, it was` = `[39,93,162,121,62,409,149,287,355,170,83,135]`（12 token） |
+| 校准 prompt | `tessera!` = `[80,388,96,61,3]` |
+| 词表为何还是 512 | `emb` 是查表 ROM，512×128 已占 65,536 B（1/3 ROM）；v21 在**不扩词表 ROM**的前提下把 256 个字节槽换成「90 基础字节 + 422 merge」，再大（如 32k）装不下 |
 
-**为什么不用 BPE：** 硬件侧 `emb` 是查表 ROM，词表大小直接决定 ROM 体积。512×128 已经占了 65,536 B（1/3 的 ROM）；若用 32k BPE 词表，光 embedding 就是 **4 MB**，远超 612 KB 的 BRAM。字节级是"能装进 FPGA"的必要妥协。
+**为什么 v21 才上 BPE**：v20 及以前是字节级（UTF-8 字节直接当 token id，EOS=0x02，256–511 占位）——先保证「能装进 FPGA + 数值逐位可验证」，代价是模型只能在字符级学词形（同一个词的大小写/时态都要单独学）。v21 用 BPE-int8 蒸馏（`docs/65_distill.md`）重训，权重为 `trained.npz`（= `trained_bpe_i8.npz`）；协议与 PL 去 token 化见 §18。
 
-**代价：** 模型要在字符级别学词形，比 BPE 难得多；同一个词的不同大小写、不同时态都要单独学。
-
-**实测影响：** 中文输入会按 UTF-8 拆成 3 字节/字，模型只见过英文，输出全是高位乱码字节（屏幕上显示成 `.`）。
+**v20 及以前（历史）**：字节级 256 字节 + EOS 0x02 + 256–511 占位；中文按 UTF-8 拆 3 字节/字，模型只见过英文，输出高位乱码显示成 `.`。旧 8-bit 协议与字节模型见 git 历史与 `results/_v20_board_all.tcl`。
 
 ---
 
@@ -340,7 +348,7 @@ next = argmax_v logits[v]
 | logits 精度 | int32（512 个） |
 | LM Head 权重 | **= emb**（转置复用，不额外存） |
 | 采样 | **argmax（贪心）** |
-| 停止 | 生成 `0x02`（EOS）或达到 `NGEN=48` |
+| 停止 | 生成 EOS（v21：token id **0**；v20 及以前 `0x02`）或达到 `NGEN=48` |
 
 **为什么用贪心：** 硬件里做温度采样需要随机数发生器 + 除法，代价不小。贪心的副作用是**一旦进入循环就出不来**（你会看到 `the the the`），但这在 v3 之后已经明显减轻。
 
@@ -402,6 +410,8 @@ y8       = sat8( rsh(y32 · MUL, 7 + SH) )
 | 部署口径评测（eval_v2 四格 old64/old128/new64/new128） | v16 int4 43.859/42.784/44.289/43.264 → **int8 45.199/44.254/44.949/44.029**（+1.34/+1.47/+0.66/+0.77） |
 | 8 步 argmax 与 golden 一致（tb_model E2E） | **8/8**，512 logits 逐值相等 |
 
+**v21（BPE-int8，12/16 实测）**：沿用同一 int8 权重 + 每行 `MUL/SH` 重量化；int8 权重 vs fp32 余弦 **0.9997–0.9998**，argmax 与 fp32 一致 **11/12**；重标定后的 `SH_*` 见 `docs/66` §13.6（`SH_ADD` 仍 2、残差 rms 60.4 / 饱和 1.1%）。BPE 词表带来的质量变化见 `docs/90`。
+
 量化已经不是瓶颈——**目前的质量上限来自模型容量（44 万参数）和架构近似（Pow2-RMSNorm、int8 激活）**。
 int8→int4 的收益与代价（v20 构建、cycles、板级复核）见 `docs/90_experiment_report.md` §12 与 `docs/20_verify.md` §9。
 
@@ -425,7 +435,7 @@ int8→int4 的收益与代价（v20 构建、cycles、板级复核）见 `docs/
 
 | 参数 | 值 | 为什么是这个值 |
 |---|---|---|
-| `VOCAB=512` | 512 | 字节级 256 + EOS + 余量；再大 ROM 装不下 |
+| `VOCAB=512` | 512 | v21：BPE 512 = 90 基础字节 + 422 merge（9-bit）；v20 及以前：字节级 256 + EOS + 余量；再大 emb ROM 装不下 |
 | `D=128` | 128 | BRAM 预算下的最大宽度 |
 | `NLAYER=2` | 2 | 3 层 ROM 超 612 KB |
 | `NHEAD=8, HDIM=16` | 8×16 | 头维 16 是 RoPE 表与点积流水线的折中 |
@@ -438,7 +448,84 @@ int8→int4 的收益与代价（v20 构建、cycles、板级复核）见 `docs/
 
 ---
 
-## 18. 已知的架构级近似（以及它们的影响）
+## 18. v21：BPE 9-bit token 与 PL 去 token 化
+
+> 2026-12-16 数据/工具链冻结（T3 `sim.ps1` 10/10 ALL PASS、T4 固件复核 17/17）；**v21 已上板验收**（贪心 5/5×48/48、采样一致、串口 3 组 + EOS、拍数与 v20 相同；`results/hw_v21_all.log`、`hw_v21_fw_uart.log`；`docs/90` §13.8）。权重/工具链细节见 `docs/66_int8.md` §13。
+> 模型数值语义（§4–§13 的 BFP、Pow2-RMSNorm、RoPE、softmax、SwiGLU、int8 重量化）**全部不变**；变的是「token 是什么、怎么进出芯片、文本由谁画」。
+
+### 18.1 Tokenizer 与数据（V=512，9-bit）
+
+| 项 | 值 |
+|---|---|
+| 词表 | 512 = **90 个基础字节**（语料实际出现的字节，升序：id0=EOS `0x02`、id1=LF `0x0a` … id89=`}`）+ **422 条 merge**（id 90..511，2..7 字节；最长 7） |
+| token id | **9-bit**（0..511）；id0 = EOS（RTL detok 输出空串 `len=0`，生成遇 0 即停） |
+| 编解码 | `tools/tessera/bpe/bpe.py`（`encode_text`/`decode_display`/`detok_words`）；词表 `tools/tessera/bpe/tokenizer.json` |
+| 默认 prompt | `It was the best of times, it was` = `[39,93,162,121,62,409,149,287,355,170,83,135]`（12 token） |
+| 校准 prompt | `tessera!` = `[80,388,96,61,3]` |
+| board prompts | `First:\n\n` = `[36,152,155,27,1,1]`；`ROMEO:` = `[48,45,43,35,45,27]`；`zzzzzzzz` = `[86]*8` |
+| 反查表 | `mem/hex/detok.mem`：512 行×64-bit（16 hex），`word = {b6..b0, len}`；`len=word[7:0]`（0..7），字节 i 在 `word[8*(i+1)+:8]`（i=0 先出）；id0 `len=0`；sha16 `5DE857E639E18787` |
+| prompt 表 | `mem/hex/prompt.mem`：12 行×3 hex（9-bit）；`mem/prompt.mem` 与 `results/vectors/prompt.mem` 同值十进制 |
+
+- 训练：BPE-int8 蒸馏（`tools/tessera/bpe/exp_bpe_i8.py`，teacher `teacher_bpe.npz`，30k 步，best val loss 4.1793 / acc 16.53%）；权重 `trained.npz`（= `trained_bpe_i8.npz`），仍是 FFN=320、393,728 参数、int8 权重 + 每行 `MUL/SH`。
+- 词表大小仍由 emb ROM 决定（512×128 = 65,536 B）；v21 在不动 ROM 的前提下用「90 基础字节 + 422 merge」替代 v20 的「256 字节 + 占位」。
+
+### 18.2 AXI-Lite 协议（与 `docs/66_int8.md` §13.3 一致）
+
+| 偏移 | 名 | 写 | 读 |
+|---|---|---|---|
+| `0x00` | CTRL | bit0=start（`1`=贪心；`5`=T1；`13`=T2）；bit1=软复位（`2`）；bit2=SAMPLE_EN；bit3=SAMPLE_T2 | — |
+| `0x04` | NP | prompt token 数 1..32（0→1、>32→32 钳位） | 当前 NP |
+| `0x08` | PROMPT | **`w_data[9:0]==10'h200` → 清写指针**；否则写入 9-bit token（`w_data[8:0]`），指针 0..31 自增回卷 | 当前写指针 |
+| `0x10` | TOKEN | — | `{22'd0, fifo_empty, tok_head[8:0]}`（低 9 位 token id；bit9=1 表示 FIFO 空）；读即弹出 |
+
+- FIFO **16×9**（`tess_axil`）：`token_valid` 时写入（满则丢），PS 读 `0x10` 弹出。
+- `NP` 范围 1..32；默认 prompt 12 token（`tess_top` 自动运行固定 `NP=12`；`tess_axil` 的 `np_reg` 复位值 8，由 PS 显式写实际 token 数）。
+- **清指针 = 写 `0x200`**（数据值为 `0x200`，地址仍是 `0x08`）：只清写指针、不擦 `prompt_ram`；写 NP / CTRL.start 只触发 PL 重画第 1 行，不动指针、不清已写 token。旧 `0x100` 清指针作废（与 token 256 冲突）。
+- 旧 8-bit 协议（v20 及以前：PROMPT[7:0]、`0x100` 清指针、TOKEN[7:0]）见 `results/_v20_board_all.tcl` 与 git 历史。
+- `mem/hex/prompt.mem`（12×9-bit）供 `tess_top` 上电自动跑一次（20 ms 后 start），与 PS 写 `PROMPT` 无关。
+
+### 18.3 `tok_detok.sv`（新增，512×64-bit 反查 ROM）
+
+- 接口：`start`（单拍，仅 IDLE 接受）、`tok[8:0]` → `out_byte[7:0]`、`out_valid`、`busy`、`done`。
+- 表：`(* rom_style="block" *) logic [63:0] detok_rom [0:511]`，`$readmemh("mem/hex/detok.mem", ...)`；**1 块 BRAM**（512×64）。
+- 时序（T0 = 采样到 `start=1` 的 posedge）：T0+1/T0+2 `busy=1`（同步读表 1 拍 + 装填）；**T0+3 起 `out_valid=1` 输出首字节**，之后逐字节背靠背（共 `len` 拍，中间不插空拍）；`len>=1` 时最后一字节后一拍 `busy` 落 0、`done` 单拍（T0+3+len 处 `busy=0`）；`len==0`（EOS）无 `out_valid`，T0+1 `busy=1`、T0+2 `busy=0`。调用方以 `busy` 1→0 为 token 完成。
+- 实例：`tess_axil` 与 `tess_top` 各一个；`tess_axil` 的 prompt 回显与 token 文本**分时复用**同一个 detok（`pst==P_REQ` 时给 prompt token，否则给 token 缓冲；两者只在 `!dt_busy` 启动，token FSM 等 prompt 画完）。
+
+### 18.4 `tess_axil`：LCD 双 FSM
+
+字符缓冲 **100×30**（0 基行 0..29 × 列 0..99）；行 0 标题 `TESSERA-440K`（12 字符）复位后由 PL 画、之后不再改写；纯文本写口仲裁：标题 > token 字节 > prompt 前缀/回显。
+
+| FSM | 触发 | 行为 |
+|---|---|---|
+| prompt（`P_*`） | 写 NP、写 CTRL.start（bit0）、复位 | 重画第 1 行（0 基行 1 = 物理第 2 行）：先 `"> "` 前缀（`P_GT`/`P_SP`），再对 `prompt_ram[0..NP-1]` 逐个经 detok 输出（`P_REQ`/`P_WAIT`）；`NP` 取 `np_new`/`np_reg` 钳位值 |
+| token（`T_*`） | `token_valid`（锁存 9-bit） | 等 prompt 画完且 `!dt_busy` 后，经同一 detok 逐字节追加到**0 基行 2..29**（物理第 3..30 行）；写满 100 列换行；行 2..29 循环覆盖 |
+
+- 字节→光标规则（与 v20 一致）：**LF（`0x0A`）只推光标、不写字符**；可打印 `0x20..0x7E` 原样；其余 → `'.'`（`txt_sanitize`）；写满 100 列自动换行（`pcol==99` → `pcol=0`、`prow=txt_next_row`）；`txt_next_row`：≥29 回 2（prompt 从行 1 起，之后同样是行 2…）。
+- 写口仲裁保证 PS 在 token 解码中途写 NP 也不丢 token 字节（token 字节优先于 prompt 前缀/回显）；写 PROMPT 不影响显示，写 NP 后由 prompt FSM 重画；`tess_top` 的 `prompt.mem` 不参与该路径。
+
+### 18.5 `tess_top`：PL 去 token 化（上电自动运行）
+
+- `NP=12`（`prompt_rom[0:127]` 9-bit，读 `mem/hex/prompt.mem`）；上电 ~20 ms 后 `start_pulse` 自动跑一次，`n_gen=48`。
+- `sched` 产出 9-bit `token_out`/`token_valid` → `tok_pend` + `tok_tok[8:0]` 锁存；`W_TOK_REQ` 启动 `tok_detok`；`W_TOK` 期间每个 `out_valid` 字节：① 写 LCD（可打印原样，其余含 LF → `'.'`，`dt_ch`；**tess_top 不做换行**），从 0 基行 1（物理第 2 行）起、满 100 列换行、行 1..29 循环；② 压入 `tx_buf[0:7]`（最长 token 7 字节，`tx_n` 计数）。
+- 解码结束（`!dt_busy`）：若 `tx_n!=0` 进 `W_TX`，**把本 token 的整串字节逐字节经 `uart_tx` 发出**（先压缓冲、解码完再整串发）；`len=0` 无字节直接回 `W_IDLE`。
+- 行 0 右侧每 ~21 ms 刷新 8 位十六进制 `cycle` 计数；`done` 后在行 2 列 0 写 `DONE`（`cw_addr=200`）。
+- 该路径**不依赖 PS**：PS 只读 `TOKEN`/状态；`tess_axil`（PS 写 prompt + 读 FIFO）与 `tess_top`（ROM prompt + 自打印）共用同一套 `tok_detok` 与 `detok.mem`。
+
+### 18.6 `sched` 与内存
+
+- `sched`：`etok` / `token_out` / `tok_cur` 均 **9-bit**；`etok <= (gen_cnt==0) ? pdata : tok_cur`（prefill 用 prompt token，decode 用上一 token）；emb 行 = `AEW + etok*32` 字（`etok≤511 → 511*32+31 = 16,351 < AN_L0_WQ=16,384`，不越界）；其余（1 拍 ROM 读、gemm_row、KV、softmax、perf）不变。
+- 内存映射 / `amem` 布局（§16）**不变**；prompt 只改用 32×9-bit 小 RAM（`tess_axil`）或 12×9-bit ROM（`tess_top`，`mem/hex/prompt.mem`）。
+- BRAM 变化：新增 `tok_detok` 的 detok ROM **1 块**（512×64-bit）；其余同 v20（v20 = 117.5/140）。**v21 实构 118.5/140**、LUT 13,095、FF 5,516、DSP 36、WNS +2.260（`results/bd_vivado_v21.log`、`docs/20` §10）。
+
+### 18.7 自检与对拍
+
+- `run_all.py` 11 项（含 BPE 9-bit 协议：`detok.mem` 512 行逐项、board 三组 48 token+text、`prompt.mem` 三处一致）；`check_i8_torch` 10,240 logits 逐 logit 相等（max|diff|=0）。
+- `tb_model` 8 步×512 logits 逐值相等（`TOKEN=[98,121,73,486,73,486,79,193]`）；`tb_axil` First/ROMEO 首 token 39/2；`tb_sample` `zzzzzzzz` 前 8 = `[108,95,1,121,73,109,67,90]`；`sim.ps1` **10/10 ALL PASS**。
+- 板上对拍注意：`tessera!`（校准 prompt，不在 board golden 三组内）贪心首 token 就是 EOS id 0；默认 prompt 48 token 无 EOS。详见 `results/fw/v21_report.md` §5。
+
+---
+
+## 19. 已知的架构级近似（以及它们的影响）
 
 | 近似 | 影响 | 改进成本 |
 |---|---|---|
@@ -446,10 +533,10 @@ int8→int4 的收益与代价（v20 构建、cycles、板级复核）见 `docs/
 | int8 激活 | 每层 8 位有效位 | 提到 int16：+1~2 BRAM，乘法器翻倍 |
 | 8 位 softmax | 长上下文失真 | 32 位 LUT + 更宽 `p` |
 | 贪心采样（默认） | 容易循环（`the the the`） | v18 已加 LFSR 温度采样（shift 11/12，T=1/T=2 可读）；改默认需一次 bit 构建 |
-| 字节级词表 | 学词形难 | 需要更大 ROM（装不下） |
+| 词表固定 512（v21 起 BPE：90 基础字节 + 422 merge；v20 及以前字节级） | v21 已把词形学习从字节级提升到 merge 级；再大（如 32k）受 emb ROM（512×128）限制装不下 | 换更大 ROM 不可行；只能靠更好训练/蒸馏 |
 
 ---
 
-## 19. 一句话总结
+## 20. 一句话总结
 
-**Tessera-440K 是一个"把 GPT 结构的每个环节都压到 int8 权重 + int8 激活、把权重固化进 3×32,768×32 位 BRAM ROM、用 8 路并行点积在一个 50 MHz 的小 FPGA 上跑完整 prefill+decode"的稠密 Transformer。** 它的价值不在模型质量（44 万参数的字节级模型只能拼词），而在**每个数值语义都被逐位验证过**：RTL 与 Python 参考的 512 个 logits 逐步相等，权重 int8 逐张量余弦 0.9997–0.99999，8 步 argmax 完全一致。
+**Tessera-440K 是一个"把 GPT 结构的每个环节都压到 int8 权重 + int8 激活、把权重固化进 3×32,768×32 位 BRAM ROM、用 8 路并行点积在一个 50 MHz 的小 FPGA 上跑完整 prefill+decode"的稠密 Transformer。** v21 起 token 为 9-bit BPE id（512 词表），文本进出由 PL 的 `tok_detok` 与 LCD/UART 状态机完成，PS 只负责写 prompt / 读 token。它的价值不在模型质量（44 万参数的模型仍偏小），而在**每个数值语义都被逐位验证过**：RTL 与 Python 参考的 512 个 logits 逐步相等，权重 int8 逐张量余弦 0.9997–0.99999（v21 BPE-int8 0.9997–0.9998），8 步 argmax 完全一致。

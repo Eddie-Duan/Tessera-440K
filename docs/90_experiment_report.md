@@ -616,7 +616,14 @@ v16 判平（old 略正、new 略负）；且 F448_30k 不及 F448_8k（new128 �
 | 26 | int8 实现 + 仿真（22:0x–22:47） | T1 工具 / T2 RTL / T3 tb 并行 | run_all 11/11、`check_i8_torch` 8192 exact、sim **10/10 ALL PASS**；tb_sample 首轮 FAIL = 旧编译单元假象（删 xsim.dir 即过） | 采纳 | §12.3–12.4、`results/_rtl_final_sim.log` |
 | 27 | v20a 构建（22:34–22:38） | `bd.tcl bitstream`（3×32-bit 数组，三路读） | 综合 WNS +5.541；**LUT 69,775/53,200（131%）**、BRAM 21.5；三条 32K×32 被推成 LUT → `place_design` DRC UTLZ-1 → 无 bit | 修复：独立同步读 + 寄存 mux | §12.5、`results/bd_vivado_v20.log` |
 | 28 | v20b 构建 + 上板（22:50–23:1x） | 修复后 `bd.tcl`（972 s）；JTAG 烧 v20 复核 | WNS **+1.954** / WHS +0.065；LUT **13,483（25.34%）**、FF 5,439、BRAM **117.5/140**、DSP 36；bit `AB4FFCBF…`；**板上 48/48×3 + 采样 T=1/T=2 与 tb 一致**；cycles +10.1~10.4%（174.9 tok/s） | **采纳（生产 v20）** | §12.5–12.6、`results/hw_v20_all.log`、`results/hw_v20_cycles.log` |
-| — | **未执行/未做** | ① S0-30k 对照（大概率复现 v16）；② byte-on-corpus_v2 对照（BPE 归因）；③ BPE 集成（改 9-bit 外壳+固件）；④ 更强 seq128 teacher；⑤ FFN>320（需重排 ROM/外挂存储，int8 下 3×32-bit 已用满 32,768 字）；⑥ `docs/50_technique.md` E0–E7 板级测量 ladder（板已连，未按该协议跑）；⑦ per-group/更细粒度 int8 缩放、int8+FFN 组合 | — | 留给下一轮，按需授权 | `docs/50_technique.md`、`docs/65` §3.6、§9.6 |
+| 29 | 无头固件构建（12/16 08:07–08:15） | `make clean && make all`（GNU 工具链，不依赖 Vitis GUI） | exit 0、0 warning；ELF 286,244 B、sha256 `48FE74B1…AF145`；C 自测 24/24、Python 1133/1133 | **采纳（流程）** | `docs/30` §12、`results/fw/v21_report.md` §4 |
+| 30 | BPE-int8 重训（08:00–08:44） | BPE 512 词表、int8 格点 qmax=127、FFN=320、30k 步，teacher_bpe seq128 | 30k 完训 best 4.1793@27500；bpb old100k **3.6349→2.8165**、new1m **3.5983→2.7364**；8/8 配对 CI 不含 0、跨 σ 一致；int4 参照同向 | **采纳（v21）** | §13.5、`docs/65` §10、`results/exp/bpe_i8_eval.md` |
+| 31 | 标定口径陷阱（08:1x–08:3x） | 字节-int8 权重吃 BPE pin `[80,388,96,61,3]` | old128 acc **21.36%**/bpb 4.50 假数字（id 388 落未训练 emb 行）；改回各原生标定复现 12/15 记录 | **判读纪律**：交叉标定仅作警示、不得跨模型比 | §13.3、`docs/65` §10 |
+| 32 | v21 仿真（08:26 interim / 08:38–08:43 final） | 9-bit 协议 + detok + 固件路径；10 tb | **10/10 ALL PASS**（tb_axil 113/113、tb_model E2E 8×512 logits 逐值、tb_sample 7/7）；首轮 tb_sample 失败=旧编译单元假象 | 采纳 | §13.7、`results/exp/deploy_v21_sim.log` |
+| 33 | v21 构建（08:44–08:58） | `bd.tcl -tclargs bitstream` | 843 s、0 error；post-synth WNS +6.123；**WNS +2.260 / WHS +0.065**；LUT **13,095**、FF 5,516、**BRAM 118.5/140**、DSP 36；bit `59498DAF…` | **采纳** | §13.8、`docs/20` §10、`results/bd_vivado_v21.log` |
+| 34 | v21 上板（08:59–09:05） | JTAG 5 prompt 贪心 48 + T=1/T=2；COM11 串口固件 | **5/5×48/48** 对 golden/预期；T=1 两次一致；T=1/T=2 = `tb_sample` RUN1/RUN3；串口 3 prompt + EOS 早停；拍数与 v20 **逐拍相同** | **采纳（生产 v21）** | §13.8、`results/hw_v21_all.log`、`results/hw_v21_fw_uart.log` |
+| 35 | 评测榜并入 + int4 重评修复（09:02） | v20 字节-int8 全量重评 + B.3；修 `eval_v2` int4 重评 bug | v20 = 45.199/44.254/44.949/44.029（vs v16 +1.34/+1.47/+0.66/+0.77，CI 不含 0）；加 `set_grid(7)`；CE_uni σ 口径写明 | 采纳 | `results/eval_v2/leaderboard.md` C.6 |
+| — | **未执行/未做** | ① S0-30k 对照（大概率复现 v16）；② byte-on-corpus_v2 对照（BPE 归因）；③ 更强 seq128 teacher / 更大模型；④ FFN>320（int8 下 3×32-bit 已用满 32,768 字，需重排 ROM/外挂存储）；⑤ `docs/50_technique.md` E0–E7 板级吞吐 ladder（板已连，未按该协议跑；本轮只测了固定拍数）；⑥ 16-lane int4 双 nibble / 4-token prefill / 双缓冲（吞吐实验设计在 `docs/50`）；⑦ 板级采样温度复核（v21 沿用 v18 shift 11/12，tb/板已一致） | — | 留给下一轮，按需授权 | `docs/50_technique.md`、`docs/65` §3.6 |
 
 ---
 
@@ -747,3 +754,142 @@ tb_axil 的 xvlog 不支持对函数调用结果直接位选 → 先暂存。
 - 证据：`results/eval_i8_check.log`、`results/probe3.log`、`results/synth_int8rom3/util.rpt`、`results/bd_vivado_v20{,b}.log`、
   `results/exp/int8_v20_synth/`、`results/_rtl_final_sim.log`、`results/vectors/golden_board_prompts.json`、
   `results/hw_v20_all.log`、`results/hw_v20_cycles.log`、`results/_v20_board_all.tcl`、`results/_v20_cycles.tcl`。
+
+---
+
+## 13. v21：BPE 词表真正上线（12/15 17:00 立项 → 12/16 08:45 冻结，BPE 9-bit + int8-BPE 权重）
+
+> 一句话：**把「字节级 512 词表」换成「BPE 512 词表（base 90 + 422 merges）」**——权重按 BPE 语料重训（int8 格点 qmax=127），
+> 传输外壳升级为 9-bit token，PL 增加去 token 化 ROM（`tok_detok.sv`），固件带 BPE encode/decode；同尺 bpb **−22.5% / −24.0%**（8/8 配对 CI 不含 0），
+> 代价：每 token 的 9-bit 协议/固件表/ROM/Golden/tb 全部重做（~1 天，多代理并行）。
+
+### 13.1 为什么要做（12/15 的判读）
+
+- 12/15 晚已证明：**字节级 512 词表是质量瓶颈**（char/byte 级模型永远在拼字；BPE 实验 bpb 2.79–2.88 vs 字节 3.56–3.67）。
+- 12/15 的 BPE 实验是 **int4 格点**：int4 的 -7..7 量化下 BPE 模型掉点 ~37–39%（字节 int4 对 int8 也掉 ~1.3 pt），
+  不能直接上板；且集成需要改 9-bit 外壳（`docs/90` §9 台账 #15/#16 记「本轮未集成」）。
+- 12/15 晚 **int8 权重**（v20）已上板验收：45.199/44.254/44.949/44.029，评测尺/成稿/上板链路都通了 ⇒ 此时做 BPE-int8 是「只换权重+外壳」的干净改动。
+
+### 13.2 BPE tokenizer 与 v21 接口（设计见 `docs/66` §13 / `docs/70` §18）
+
+- tokenizer：90 个 base 字节（保留 id 0=EOS 对应 `0x02`）+ 422 merges = **512**；工具 `tools/tessera/bpe/`（`train_bpe.py`、emit 脚本）；`trained_bpe_i8.npz`（FFN=320、393,728 参数与 v20 同）。
+- **9-bit 协议**（硬件/固件唯一真值）：
+  - `PROMPT` 写：`w_data[9:0]==10'h200` → 清指针；否则 `[8:0]` 入 9-bit prompt_ram；
+  - `TOKEN` 读：`{22'd0,fifo_empty,tok_head[8:0]}`；FIFO 16×9；`NP` 1..32（默认 12）；`CTRL`：1=贪心 / 5=T1 / 13=T2 / 2=软复位；
+  - `NP` 写触发 LCD 红显（12 token ≈ 81 拍内完成）。
+- **PL 去 token 化** `rtl/tok_detok.sv`：512×64-bit ROM（`mem/hex/detok.mem`，`{b6..b0,len}`；id0 len=0；sha16 `5DE857E639E18787`），
+  `tess_axil` 用它把 token 变成字节文本（第 2 行起、`> ` 前缀、LF 只推光标、非打印 → `.`、列满换行、行 2..29 循环）；
+  `tess_top` 逐字节写 LCD 同时发 UART；sched `etok`/KV 仍 9-bit。
+- **固件** `sw/tess_main.c` + `sw/tess_tok.h`：BPE encode（`TESS_BYTE_TO_ID`/`TESS_MERGE_A/B`）与 decode（`TESS_TOK_BYTES`），
+  默认 prompt `It was the best of times, it was` = 12 token；空回车 → 默认 prompt；`REPL` 输入按行 encode；`[enc]`/`[tok]`/`[out]`/`[perf]` 纯 ASCII；
+  EOS：串口侧遇 id 0 早停，JTAG 仍读满 48 token。`results/fw/v21_report.md`；C 自测 24/24、Python 1133/1133。
+- **工具链**：`quantize.CALIB_PROMPT=[80,388,96,61,3]`；`gen_vectors.py`/`gen_board_prompts.py`/`check_i8_torch.py`/`run_all.py`/`make_hexmem.py` 全切 9-bit；
+  `mem/hex/prompt.mem` 12 行 9-bit（`[39,93,162,121,62,409,149,287,355,170,83,135]`，sha16 `73771248280AF293`）；`mem/prompt.mem`/`results/vectors/prompt.mem` 同值。
+
+### 13.3 标定口径（本轮的判读纪律：必须记下）
+
+- 字节-int8 基线用**字节原生** calib `[116,101,115,115,101,114,97,33]`：old128 = 44.254%/CE 2.5195/σ 34943.5/bpb 3.6349，
+  与 12/15 记录逐项一致；
+- BPE-int8 用**BPE pin** `[80,388,96,61,3]`（q_ste −127 / qmax=127 格点）；
+- **交叉标定只作警示**：字节权重吃 BPE pin → old128 acc 21.36%/bpb 4.50（id 388 落未训练 emb 行）；BPE 权重吃字节 pin → 23.60%/bpb 4.41；
+  因此**不得**用错配标定比较两模型；`eval_i8_check.py` 默认已带 BPE pin，复现字节基线须显式传字节 tokens（脚注见 `docs/65` §10）。
+- 评测尺不变：eval_v2 窗口 + 全量 + paired bootstrap CI + `hard=True` 部署口径（`results/exp/bpe_i8_eval.md`）。
+
+### 13.4 数据冻结（12/16 08:37–08:42，py；本报告数字均来自冻结值）
+
+- 权重：`trained_bpe_i8.npz` 30k 步（~27 min，1618.9 s，18.5 it/s；lr 3e-4/warmup 500/recal 250/T=1.0/α=0.5/seed 20261210；
+  teacher_bpe sha16 `aa38666169a5fada`），**best_step=27500**（val loss 4.1793/acc 16.53%），sha256 `a0bc6359…`；
+  已拷 `trained.npz`/`trained_distill.npz`（sha `A0BC635908C5C16A`），v20 `trained_i8.npz` 未动、备份 `trained_v20.npz`。
+- SH（部署）：WQ_L0 10 / WK_L0 11 / WV_L0 10 / WO_L0 10 / GATE_L0 13 / UP_L0 13 / DOWN_L0 7；WQ_L1 11 / WK_L1 12 / WV_L1 11 / WO_L1 10 / GATE_L1 13 / UP_L1 13 / DOWN_L1 11；AV 7/7；ADD 2/2。
+  fp32 余弦 0.9997/0.9998；residual rms 60.4、饱和 1.1%。
+- `run_all.py`（`TESS_FFN=320`）exit 0、**11 项 PASS**（10.1 s）；`check_i8_torch`：**10,240 logits 逐 logit 相等，max|diff|=0**，argmax 8/8（`results/exp/deploy_v21_run_all.log`、`results/python_selftest.log`）。
+- golden：`golden.json`（sha16 `4A390379F484F695`）prompt=12 token，8 步 argmax `[98,121,73,486,73,486,79,193]`、step0 logits[:6]=[17579,87230,70222,35659,8082,-99023]；
+  `golden_board_prompts.json`（sha16 `725BDEC26BA6329B`）：First `[39,117,65,90,121,66,61,166]`、ROMEO `[2,39,39,39,39,2,2,2]`、zzzzzzzz `[108,95,1,121,73,109,67,90]`。
+- 指纹：`w.mem` 1,698,966 B/393,216 行 `9AE3A3124C576CB8`；`w0/w1/w2` `4DED442642BFB156`/`FA92B1DF04EDFCB1`/`D507C8EE2538FBA9`；`gram` `436563015254F9DA`；
+  `params.json` 11,800 B `DE21D8D190154CC8`；`params.svh` 6,260 B `98E9C19885D43B71`；`prompt.mem` `73771248280AF293`；`detok.mem` `5DE857E639E18787`。
+
+### 13.5 评测结果：同尺 bpb（`results/exp/bpe_i8_eval.md|.json|.log`）
+
+| 格 | 字节-int8 128（原生 calib） | BPE-int8 128（BPE pin） | Δbpb | 相对 |
+|---|---|---|---|---|
+| old 100k（100,000 B / 42,919 BPE tok） | acc 44.254% / CE 2.5195 / **bpb 3.6349**（CI 3.6241–3.6462） | acc 14.347% / CE 4.5489 / **bpb 2.8165**（CI 2.7982–2.8343，avgB 2.3300） | **+0.8184** | −22.5% |
+| new 1M（1,000,133 B / 428,894 BPE tok） | acc 44.029% / CE 2.4941 / **bpb 3.5983** | acc 16.233% / CE 4.4229 / **bpb 2.7364** | **+0.8619** | −24.0% |
+
+- **8/8 配对对照**（old64/old128/new64/new128 × σ）全部正向、CI 不含 0；跨 σ：BPE@字节σ 2.7395/2.6473、字节@BPEσ 3.9849/3.9633（结论稳）；
+  int4 参照 Δ +0.8010/+0.8206；per-token acc 不可横向比较（词表不同）。
+- 生成样例（贪心）：BPE 出词级英文（`most marked in his heard of so me.  It was the moother came of so…`），字节塌缩 `so so so…`；**BPE prompt 响应仍弱、有循环**（44 万参数上限）。
+- **判读：BPE 集成值得做 → v21 采纳**。归因：Δbpb 含 corpus_v2 效应（BPE 实验与字节基线同用 corpus_v2，但 BPE 重训用 BPE 词表训练的 teacher；`results/bpe/report.md` §3.5）。
+
+### 13.6 v21 的改动清单（相对 v20）
+
+| 层 | 改动 |
+|---|---|
+| 权重/ROM | `trained_bpe_i8.npz`；ROM 布局不变（3×32-bit 数组 + gram）；新增 `detok.mem` 512×64-bit |
+| RTL | 新 `rtl/tok_detok.sv`；`tess_axil.sv`（9-bit prompt_ram/FIFO/TOKEN、0x200 清指针、LCD 双 FSM 去 token 化/文本）；`tess_top.sv`（NP=12、9-bit tok_pend、逐字节 LCD+UART）；`sched.sv`（`etok` 9-bit） |
+| 固件 | `sw/tess_main.c` 重写（9-bit 协议、BPE encode/decode、默认 12 token、`[enc]/[tok]/[out]/[perf]`）+ `sw/tess_tok.h`（生成物，34,838 B）；ELF 286,244 B sha `48FE74B1…` |
+| tb | `tb_axil` 重写（113 项，9-bit 协议 + LCD 文本对拍）、`tb_gemm_row`（新 MUL/SH 表可适配）、`tb_model`（9-bit prompt 12 token）、`tb_sample`（新 golden） |
+| 工具 | `bpe/` 全家桶（train/emit/评测）、`quantize.py`（CALIB_PROMPT）、`gen_vectors/gen_board_prompts/check_i8_torch/run_all/make_hexmem`、`docs/66/70/CONTRACT` 契约 |
+| 文档 | `docs/65` §10、`docs/66` §13、`docs/70` §18、`docs/30` §12、README、本 §13 |
+
+### 13.7 仿真（12/16 08:38:36–08:43:46，`results/exp/deploy_v21_sim.log`）→ **10/10 ALL PASS**
+
+| tb | 结果 | 关键证据 |
+|---|---|---|
+| tb_axil | **113/113** | CYCLES=1,428,719；TOKEN#0=39/#1=117 == First golden；ROM 槽 0x4001=0x02f1；emb 0xf9070802；DBG count=108；b2b/wrap/soft_reset/LCD 文本（93/86/1/121/0 等）全过 |
+| tb_gemm_row | 144/144 | cycles=9008（trow=0 MUL=74 SH=3；neg 48/48=0x81、pos 48/48=0x7F、rand 48/48） |
+| tb_gemm_simple | 16/16 | cycles=176 |
+| tb_kv | 2048/2048 | DEPTH 字全量 + 256 次随机字节使能 |
+| tb_lcd_text | 16/16 | 一帧时序 + 字模像素 |
+| tb_model | E2E PASS | 8 步 × 512 logits 逐值相等；TOKEN=[98,121,73,486,73,486,79,193]；cycle=4,174,625、wbytes=3,150,848、macs=6,762,368 |
+| tb_norm | 71/71 | cycles=336 |
+| tb_sample | PASS | 贪心 = golden zzzzzzzz[0..7]=[108,95,1,121,73,109,67,90]；T=1/T=2 独立且 ≠ 贪心、范围 0..511 |
+| tb_softmax | 16/16 | cycles=272 |
+| tb_uart | 5/5 | 434 拍/位 |
+
+另：tb 在 interim 权重（08:26–08:31）也跑过一次 10/10（`results/exp/deploy_v21_sim_interim.log`）；首轮 tb_sample 失败是旧编译单元假象，清 `xsim.dir/snap_*` 即过（教训：tb 必须清 snapshot 再跑）。
+
+### 13.8 构建与上板验收（12/16 08:44–09:05，全部实测）
+
+**构建**（`scripts/bd.tcl -tclargs bitstream`，`results/bd_vivado_v21.log`，08:44:12→08:58:15 = 843 s，exit 0，0 error / 0 critical warning，`$readmem check PASSED`）：
+
+| 指标 | v21 | v20 | 变化 |
+|---|---|---|---|
+| post-synth WNS | **+6.123 ns** | +5.541 | — |
+| post-impl WNS / WHS | **+2.260 / +0.065 ns**（TNS 0、THS 0、0 违例） | +1.954 / +0.065 | +0.31 ns |
+| Slice LUT | **13,095 / 53,200（24.61%）** | 13,483（25.34%） | −388 |
+| FF | 5,516（5.18%） | 5,439 | +77 |
+| BRAM | **118.5 / 140（84.64%；RAMB36 118 + RAMB18 1）** | 117.5（RAMB36 117 + RAMB18 1） | **+1**（detok 512×64 ROM） |
+| DSP | 36（16.36%） | 36 | 0 |
+
+- bit `prj/tessera_ps/tessera_ps_v21.bit`：4,045,674 B，SHA256 `59498DAFEA5044D5709EC2174DA38BA094555320301B703A3C9F392838B5A519`；
+  xsa `prj/tessera_ps/tessera_ps_v21.xsa`：1,168,736 B，SHA256 `78948E228A86CC956EB2429AA1840B2255A7823AEF7BF35627DC752644965AE7`。
+- FFN 仍 320：3×32-bit ROM 每组已用满 32,768 字（再加宽即 96→128 块，超 140）；BPE 只换权重与外壳，不扩宽模型。
+- 构建坑：无新坑（与 v20b 同结构）；free RAM 0.05–0.3 GB 下仍 843 s 正常出 bit（Vivado 4 GB 峰值）。
+
+**上板**（BOOT MODE=JTAG；`results/_v21_board_all.tcl` → `results/hw_v21_all.log`，`results/_v21_verify_board.py` **ALL OK**；`results/_program_v21.tcl` 烧 bit+ELF，`results/hw_v21_fw_uart.log`，`results/_v21_verify_fw_uart.py` **ALL OK**）：
+
+- **贪心 5/5 prompt × 48/48 token 全等于 golden/fw 预期**：`It was the best of times, it was`（12 token）、`zzzzzzzz`、`First:\n\n`、`ROMEO:`、`tessera!`（首 token=EOS；JTAG 读满 48，串口固件早停）。
+- **采样**：T=1 两次 48 token 逐位一致；T=1/T=2 前 8 token = `tb_sample` RUN 1/RUN 3（`[108,95,207,68,187,92,149,66]` / `[135,27,2,39,119,201,226,79]`）；T1/T2 ≠ 贪心；token 全在 0..511。
+- **拍数**（0x14 低 16 + 0x18 高 16 拼接）：`ROMEO:`(6)+48 = **14,568,873**、`zzzzzzzz`(8)+48 = **14,932,089** → 与 v20 同 prompt **逐拍相同**（9-bit 协议 + 去 token 化 **0 拍开销**）；
+  `It was the best of times, it was`(12)+48 = 15,660,585；`tessera!`(5)+48 = 14,387,505；平均 decode ≈ 285.9k 拍（5.72 ms → 174.9 tok/s）。
+- **COM11 串口（v21 bit + v21 ELF）**：默认 prompt → `[enc] ids=[39,93,162,121,62,409,149,287,355,170,83,135]`、`[tok]` 48 行全对、
+  `[perf] TTFT=43.839ms TPOT=5.731ms decode=174.4 tok/s e2e=153.2 tok/s (48 tok, 313.221ms)`、
+  `[out] , the most most side of fave the mooccertained and side the mootty of so me.  It was a days `；
+  `ROMEO:` → `[out]  IIII         Marknion, I see the fave the fave the moother of so me.  It was `；
+  `tessera!` → `[eos] id=0 at token 1, generation stops`（早停）。
+- 上板证据链：`hw_v21_all.log`（JTAG）、`hw_v21_fw_uart.log`（COM11）、`_v21_verify_board.py`、`_v21_verify_fw_uart.py`；tb 侧 `results/exp/deploy_v21_sim.log`。
+
+### 13.9 决策与遗留
+
+- **生产 = v21**：BPE 512 词表 + int8-BPE 权重（`trained_bpe_i8.npz` → `trained.npz`/`trained_distill.npz`/`mem/`/`rtl/params.svh`）+ 9-bit 外壳 + `tok_detok.sv` + 固件 BPE 编解码；
+  ELF `48FE74B1…`；bit `59498DAF…`。v20/v18/v16 bit、`trained_i8.npz`/`trained_v20.npz`、`trained_v16.npz`、固件旧源 `results/fw/_tess_main_v20_backup.c` 保留可回退。
+- **质量结论**：同尺 bpb **−22.5% / −24.0%**（8/8 配对、跨 σ、int4 参照方向一致；归因 = BPE 词表 + corpus_v2 合并效应，byte-on-corpus_v2 对照仍未做）。
+  **生成文本仍偏弱/循环**（44 万参数上限），这是下一轮的关键瓶颈而非 bug（见 §13.10）。
+- **评测尺更新**：`results/eval_v2/leaderboard.md`（458 行）已并入 v20 字节-int8 重评（45.199/44.254/44.949/44.029；vs v16 +1.34/+1.47/+0.66/+0.77，CI 不含 0）
+  与附录 B.3（BPE-int8 bpb 对照）；修复 1 个 int4 重评 bug（`eval_v2.set_grid(7)`）并写明 CE_uni 的 σ_uni 口径差异（C.6 更正 4/5）。
+- **遗留/下一轮**（按性价比，实验方案已备）：① **吞吐**：decode 285.9k 拍/token（5.72 ms @50 MHz，174.9 tok/s）；顺序执行、每 8 MAC 3 拍、无多 token/双缓冲/16-lane；`docs/50_technique.md` E0–E7 协议未跑
+  （16-lane int4 双 nibble / 4-token prefill / 双缓冲，需权重口径与板级测量）；② **容量**：FFN=448 因 ROM 32,768 字悬崖装不下，
+  同 512 词表下换 FFN=448 是最大单点收益（需重排 ROM 或外挂存储）；③ **质量**：更大模型 / 更强 teacher（seq128、corpus_v2）；
+  ④ byte-on-corpus_v2 归因对照；⑤ 板级温度/采样标定复核（v21 沿用 v18 映射；`tb_sample`/板上已一致）。
+- 证据汇总：`docs/20_verify.md` §10、`docs/30_build.md` §12、`results/exp/_v21_bpe_plan.md`、`results/fw/v21_report.md`、
+  `results/exp/bpe_i8_eval.md`、`results/eval_v2/leaderboard.md`、`results/hw_v21_all.log`、`results/hw_v21_fw_uart.log`。

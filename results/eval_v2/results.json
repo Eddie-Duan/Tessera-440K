@@ -2,7 +2,22 @@
  "tool": "tools/tessera/eval_v2.py",
  "protocol": {
   "hard": true,
-  "wqmax": 7,
+  "grids": {
+   "int4": 7,
+   "int8": 127
+  },
+  "wqmax": "per-ckpt: entries[*].wqmax (int4=7 for v16/legacy; int8=127 for trained_i8/v20 & v21 BPE)",
+  "calib_tokens_default": [
+   116,
+   101,
+   115,
+   115,
+   101,
+   114,
+   97,
+   33
+  ],
+  "calib_tokens_note": "pinned to byte-native b'tessera!' (not BPE pin [80,388,96,61,3]); BPE ckpts are refused here & evaluated via tools/tessera/bpe/eval_bpe_i8.py",
   "windows": "full non-overlapping: x=tok[i:i+seq], y=tok[i+1:i+seq+1], i=0,seq,...; n_win=(N-1)//seq",
   "acc": "argmax(raw logits) vs y",
   "temp": "sigma_own = mean over first 32 windows of per-token z.std(vocab), z=lg-mean(lg,-1), clamp>=1",
@@ -30,6 +45,17 @@
    "n_tokens": 99968,
    "hard": true,
    "wqmax": 7,
+   "grid": "int4",
+   "calib_tokens": [
+    116,
+    101,
+    115,
+    115,
+    101,
+    114,
+    97,
+    33
+   ],
    "temp_own": 35171.52,
    "temp_own_raw": 35171.52,
    "temp_uni": 35171.52,
@@ -79,8 +105,8 @@
    "n_boot": 1000,
    "boot_seed": 1234,
    "device": "cuda",
-   "seconds": 0.41,
-   "ts": "2026-12-15 20:00:06"
+   "seconds": 0.21,
+   "ts": "2026-12-16 08:58:45"
   },
   "trained_v2c|eval_old_100k|64": {
    "label": "trained_v2c",
@@ -156,63 +182,74 @@
    "eval_path": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\data\\eval_old_100k.bin",
    "eval_sha16": "8be97b618c91b921",
    "eval_bytes": 100000,
-   "deployable": false,
+   "deployable": true,
    "seq": 64,
    "n_windows": 1562,
    "n_tokens": 99968,
    "hard": true,
-   "wqmax": 7,
-   "temp_own": 35589.32,
-   "temp_own_raw": 35589.32,
+   "wqmax": 127,
+   "grid": "int8",
+   "calib_tokens": [
+    116,
+    101,
+    115,
+    115,
+    101,
+    114,
+    97,
+    33
+   ],
+   "temp_own": 35115.95,
+   "temp_own_raw": 35115.95,
    "temp_uni": 35171.52,
    "temp_uni_source": "trained_distill (v16 生产)",
-   "acc": 0.21185779449423817,
+   "acc": 0.45199463828425096,
    "acc_ci": [
-    0.20919694302176697,
-    0.21465944102112675
+    0.4490209366997439,
+    0.4552771887003841
    ],
-   "acc_boot_mean": 0.21189220550576188,
-   "ce_cal": 3.2305787162683552,
+   "acc_boot_mean": 0.45204888564340584,
+   "ce_cal": 2.497993188250748,
    "ce_cal_ci": [
-    3.2241384465414638,
-    3.236324595199542
+    2.4904183910387956,
+    2.505462823971726
    ],
-   "ce_cal_boot_mean": 3.2304411071977803,
-   "bpb_cal": 4.66073989316179,
+   "ce_cal_boot_mean": 2.497827533575111,
+   "bpb_cal": 3.603842384863765,
    "bpb_cal_ci": [
-    4.651448547964816,
-    4.669029444201361
+    3.592914262490342,
+    3.6146187912756673
    ],
-   "bpb_cal_boot_mean": 4.66054136523809,
-   "ce_uni": 3.2151385793091536,
+   "bpb_cal_boot_mean": 3.6036033956847233,
+   "ce_uni": 2.500975836234742,
    "ce_uni_ci": [
-    3.208626276381116,
-    3.2209416527577726
+    2.4934133719284417,
+    2.5084353008004032
    ],
-   "ce_uni_boot_mean": 3.214999437187821,
-   "bpb_uni": 4.638464484140103,
+   "ce_uni_boot_mean": 2.5008103650777502,
+   "bpb_uni": 3.6081454363189907,
    "bpb_uni_ci": [
-    4.629069217001057,
-    4.64683654942634
+    3.5972351065673913,
+    3.618907168855557
    ],
-   "bpb_uni_boot_mean": 4.638263744491678,
-   "ce_t1": 38858.50522458431,
+   "bpb_uni_boot_mean": 3.6079067119013883,
+   "ce_t1": 21286.48464778331,
    "ce_t1_ci": [
-    38606.09399818078,
-    39073.06190306219
+    21081.41574721564,
+    21483.789984231582
    ],
-   "ce_t1_boot_mean": 38852.96310817261,
-   "bpb_t1": 56060.97278386566,
+   "ce_t1_boot_mean": 21284.255029960063,
+   "bpb_t1": 30709.905839316034,
    "bpb_t1_ci": [
-    55696.82035926859,
-    56370.51263989531
+    30414.053953426504,
+    30994.557269750887
    ],
-   "bpb_t1_boot_mean": 56052.977200002475,
+   "bpb_t1_boot_mean": 30706.68918073936,
    "n_boot": 1000,
    "boot_seed": 1234,
    "device": "cuda",
-   "seconds": 0.5,
-   "ts": "2026-12-15 17:20:52"
+   "seconds": 0.52,
+   "ts": "2026-12-16 08:58:45"
   },
   "trained_float|eval_old_100k|64": {
    "label": "trained_float",
@@ -360,6 +397,17 @@
    "n_tokens": 99968,
    "hard": true,
    "wqmax": 7,
+   "grid": "int4",
+   "calib_tokens": [
+    116,
+    101,
+    115,
+    115,
+    101,
+    114,
+    97,
+    33
+   ],
    "temp_own": 35044.38,
    "temp_own_raw": 35044.38,
    "temp_uni": 35044.38,
@@ -409,8 +457,8 @@
    "n_boot": 1000,
    "boot_seed": 1234,
    "device": "cuda",
-   "seconds": 0.27,
-   "ts": "2026-12-15 20:00:09"
+   "seconds": 0.21,
+   "ts": "2026-12-16 08:58:45"
   },
   "trained_v2c|eval_old_100k|128": {
    "label": "trained_v2c",
@@ -486,63 +534,74 @@
    "eval_path": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\data\\eval_old_100k.bin",
    "eval_sha16": "8be97b618c91b921",
    "eval_bytes": 100000,
-   "deployable": false,
+   "deployable": true,
    "seq": 128,
    "n_windows": 781,
    "n_tokens": 99968,
    "hard": true,
-   "wqmax": 7,
-   "temp_own": 35888.77,
-   "temp_own_raw": 35888.77,
+   "wqmax": 127,
+   "grid": "int8",
+   "calib_tokens": [
+    116,
+    101,
+    115,
+    115,
+    101,
+    114,
+    97,
+    33
+   ],
+   "temp_own": 34943.54,
+   "temp_own_raw": 34943.54,
    "temp_uni": 35044.38,
    "temp_uni_source": "trained_distill (v16 生产)",
-   "acc": 0.20638604353393086,
+   "acc": 0.4425416133162612,
    "acc_ci": [
-    0.20387498999679898,
-    0.20900788252240718
+    0.4393403389084507,
+    0.44590293894046096
    ],
-   "acc_boot_mean": 0.20639524647887322,
-   "ce_cal": 3.267276961689698,
+   "acc_boot_mean": 0.4426496979033291,
+   "ce_cal": 2.5195261810902654,
    "ce_cal_ci": [
-    3.2607680885858623,
-    3.273576597154776
+    2.511671285348659,
+    2.5269549696486973
    ],
-   "ce_cal_boot_mean": 3.267233152441318,
-   "bpb_cal": 4.7136842698404875,
+   "ce_cal_boot_mean": 2.5193581150477815,
+   "bpb_cal": 3.6349079268488342,
    "bpb_cal_ci": [
-    4.704293950891808,
-    4.722772722685364
+    3.623575707715719,
+    3.6456254032618967
    ],
-   "bpb_cal_boot_mean": 4.713621066455104,
-   "ce_uni": 3.2368648945402816,
+   "bpb_cal_boot_mean": 3.634665458802801,
+   "ce_uni": 2.524882676358312,
    "ce_uni_ci": [
-    3.230197041500023,
-    3.243287680626557
+    2.517046578831925,
+    2.532292959322138
    ],
-   "ce_uni_boot_mean": 3.236820060365865,
-   "bpb_uni": 4.6698089313808415,
+   "ce_uni_boot_mean": 2.5247149713360804,
+   "bpb_uni": 3.64263571600859,
    "bpb_uni_ci": [
-    4.660189252866284,
-    4.679075053016202
+    3.63133061696735,
+    3.6533264944920862
    ],
-   "bpb_uni_boot_mean": 4.6697442493397485,
-   "ce_t1": 40254.158837938914,
+   "bpb_uni_boot_mean": 3.6423937688046846,
+   "ce_t1": 21997.00665747506,
    "ce_t1_ci": [
-    40004.48880083746,
-    40468.988786373215
+    21782.821741971144,
+    22195.87397210119
    ],
-   "ce_t1_boot_mean": 40253.540397738485,
-   "bpb_t1": 58074.47533065111,
+   "ce_t1_boot_mean": 21994.928154543846,
+   "bpb_t1": 31734.972419140784,
    "bpb_t1_ci": [
-    57714.27760626628,
-    58384.409431891705
+    31425.96890371006,
+    32021.877307746807
    ],
-   "bpb_t1_boot_mean": 58073.58311004087,
+   "bpb_t1_boot_mean": 31731.97377326945,
    "n_boot": 1000,
    "boot_seed": 1234,
    "device": "cuda",
-   "seconds": 0.34,
-   "ts": "2026-12-15 17:20:55"
+   "seconds": 0.21,
+   "ts": "2026-12-16 08:58:45"
   },
   "trained_float|eval_old_100k|128": {
    "label": "trained_float",
@@ -822,6 +881,17 @@
    "n_tokens": 1000128,
    "hard": true,
    "wqmax": 7,
+   "grid": "int4",
+   "calib_tokens": [
+    116,
+    101,
+    115,
+    115,
+    101,
+    114,
+    97,
+    33
+   ],
    "temp_own": 34721.4,
    "temp_own_raw": 34721.4,
    "temp_uni": 34721.4,
@@ -871,8 +941,8 @@
    "n_boot": 1000,
    "boot_seed": 1234,
    "device": "cuda",
-   "seconds": 3.91,
-   "ts": "2026-12-15 20:00:15"
+   "seconds": 2.05,
+   "ts": "2026-12-16 08:58:51"
   },
   "trained_v2c|eval_new_1m|64": {
    "label": "trained_v2c",
@@ -948,63 +1018,74 @@
    "eval_path": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\data\\eval_new_1m.bin",
    "eval_sha16": "ea5ee5f1b92098a6",
    "eval_bytes": 1000133,
-   "deployable": false,
+   "deployable": true,
    "seq": 64,
    "n_windows": 15627,
    "n_tokens": 1000128,
    "hard": true,
-   "wqmax": 7,
-   "temp_own": 35258.8,
-   "temp_own_raw": 35258.8,
+   "wqmax": 127,
+   "grid": "int8",
+   "calib_tokens": [
+    116,
+    101,
+    115,
+    115,
+    101,
+    114,
+    97,
+    33
+   ],
+   "temp_own": 34779.29,
+   "temp_own_raw": 34779.29,
    "temp_uni": 34721.4,
    "temp_uni_source": "trained_distill (v16 生产)",
-   "acc": 0.2177951222243553,
+   "acc": 0.44949346483650093,
    "acc_ci": [
-    0.2169550547529916,
-    0.21865108766077943
+    0.4483259142829718,
+    0.4505816255519293
    ],
-   "acc_boot_mean": 0.21778184992320984,
-   "ce_cal": 3.1981330970257527,
+   "acc_boot_mean": 0.44946328669930247,
+   "ce_cal": 2.4679792810134544,
    "ce_cal_ci": [
-    3.1962565872337807,
-    3.200193217258182
+    2.465739256057086,
+    2.4703371022326968
    ],
-   "ce_cal_boot_mean": 3.198184897838627,
-   "bpb_cal": 4.613930759181915,
+   "ce_cal_boot_mean": 2.468058379980661,
+   "bpb_cal": 3.56054146973482,
    "bpb_cal_ci": [
-    4.611223527810858,
-    4.616902884424877
+    3.5573097968388,
+    3.563943086715124
    ],
-   "bpb_cal_boot_mean": 4.614005491957763,
-   "ce_uni": 3.1779985251051763,
+   "bpb_cal_boot_mean": 3.5606555854225483,
+   "ce_uni": 2.464863467807551,
    "ce_uni_ci": [
-    3.1760962736694425,
-    3.1800857470652972
+    2.462621568376754,
+    2.467224240654778
    ],
-   "ce_uni_boot_mean": 3.178050896790676,
-   "bpb_uni": 4.5848827121216775,
+   "ce_uni_boot_mean": 2.4649426412426543,
+   "bpb_uni": 3.556046301474327,
    "bpb_uni_ci": [
-    4.582138343408821,
-    4.587893936892779
+    3.5528119242833447,
+    3.559452176753687
    ],
-   "bpb_uni_boot_mean": 4.584958268492632,
-   "ce_t1": 38932.29375991941,
+   "bpb_uni_boot_mean": 3.5561605245965207,
+   "ce_t1": 21661.774585408864,
    "ce_t1_ci": [
-    38863.91975171093,
-    39005.54262496882
+    21602.05222083977,
+    21724.409737999133
    ],
-   "ce_t1_boot_mean": 38933.36252239014,
-   "bpb_t1": 56167.42713786807,
+   "ce_t1_boot_mean": 21663.34305677642,
+   "bpb_t1": 31251.334771223952,
    "bpb_t1_ci": [
-    56068.78429529999,
-    56273.10291222559
+    31165.173612029957,
+    31341.698195251254
    ],
-   "bpb_t1_boot_mean": 56168.96903618448,
+   "bpb_t1_boot_mean": 31253.597597087697,
    "n_boot": 1000,
    "boot_seed": 1234,
    "device": "cuda",
-   "seconds": 4.27,
-   "ts": "2026-12-15 17:21:12"
+   "seconds": 1.97,
+   "ts": "2026-12-16 08:58:48"
   },
   "trained_float|eval_new_1m|64": {
    "label": "trained_float",
@@ -1218,6 +1299,17 @@
    "n_tokens": 1000064,
    "hard": true,
    "wqmax": 7,
+   "grid": "int4",
+   "calib_tokens": [
+    116,
+    101,
+    115,
+    115,
+    101,
+    114,
+    97,
+    33
+   ],
    "temp_own": 34709.92,
    "temp_own_raw": 34709.92,
    "temp_uni": 34709.92,
@@ -1267,8 +1359,8 @@
    "n_boot": 1000,
    "boot_seed": 1234,
    "device": "cuda",
-   "seconds": 2.28,
-   "ts": "2026-12-15 20:00:42"
+   "seconds": 2.03,
+   "ts": "2026-12-16 08:58:56"
   },
   "trained_v2c|eval_new_1m|128": {
    "label": "trained_v2c",
@@ -1344,63 +1436,74 @@
    "eval_path": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\data\\eval_new_1m.bin",
    "eval_sha16": "ea5ee5f1b92098a6",
    "eval_bytes": 1000133,
-   "deployable": false,
+   "deployable": true,
    "seq": 128,
    "n_windows": 7813,
    "n_tokens": 1000064,
    "hard": true,
-   "wqmax": 7,
-   "temp_own": 35518.28,
-   "temp_own_raw": 35518.28,
+   "wqmax": 127,
+   "grid": "int8",
+   "calib_tokens": [
+    116,
+    101,
+    115,
+    115,
+    101,
+    114,
+    97,
+    33
+   ],
+   "temp_own": 34730.02,
+   "temp_own_raw": 34730.02,
    "temp_uni": 34709.92,
    "temp_uni_source": "trained_distill (v16 生产)",
-   "acc": 0.2126693891590938,
+   "acc": 0.4402878215794189,
    "acc_ci": [
-    0.2118043945187508,
-    0.21348141218961986
+    0.4392727615432612,
+    0.44138600129591704
    ],
-   "acc_boot_mean": 0.21266899518430818,
-   "ce_cal": 3.230515515029814,
+   "acc_boot_mean": 0.4403144118776398,
+   "ce_cal": 2.494135588343505,
    "ce_cal_ci": [
-    3.2284135298373338,
-    3.232574219936189
+    2.491547186889627,
+    2.49669946852402
    ],
-   "ce_cal_boot_mean": 3.2304797785216186,
-   "bpb_cal": 4.660648713048368,
+   "ce_cal_boot_mean": 2.4941086637991345,
+   "bpb_cal": 3.598277044607852,
    "bpb_cal_ci": [
-    4.657616189435155,
-    4.663618796407449
+    3.5945427706665125,
+    3.6019759418297146
    ],
-   "bpb_cal_boot_mean": 4.660597156165216,
-   "ce_uni": 3.2008948959953454,
+   "bpb_cal_boot_mean": 3.5982382007012106,
+   "ce_uni": 2.493063528267432,
    "ce_uni_ci": [
-    3.1987442425431163,
-    3.2029975906012744
+    2.490473938384889,
+    2.4956284652929246
    ],
-   "ce_uni_boot_mean": 3.2008582089687954,
-   "bpb_uni": 4.61791519285928,
+   "ce_uni_boot_mean": 2.493036582417799,
+   "bpb_uni": 3.596730388852566,
    "bpb_uni_ci": [
-    4.614812455789077,
-    4.620948739939757
+    3.592994400371085,
+    3.600430810779437
    ],
-   "bpb_uni_boot_mean": 4.617862264668011,
-   "ce_t1": 40263.47832048014,
+   "bpb_uni_boot_mean": 3.596691514208928,
+   "ce_t1": 22318.614304815037,
    "ce_t1_ci": [
-    40189.24064938368,
-    40337.048755398624
+    22253.074764019715,
+    22388.482727919993
    ],
-   "ce_t1_boot_mean": 40261.790062345804,
-   "bpb_t1": 58087.920501896995,
+   "ce_t1_boot_mean": 22317.041559376088,
+   "bpb_t1": 32198.954177070136,
    "bpb_t1_ci": [
-    57980.81818195898,
-    58194.06020350993
+    32104.400606582585,
+    32299.753004598388
    ],
-   "bpb_t1_boot_mean": 58085.484860258846,
+   "bpb_t1_boot_mean": 32196.685185024784,
    "n_boot": 1000,
    "boot_seed": 1234,
    "device": "cuda",
-   "seconds": 4.03,
-   "ts": "2026-12-15 17:21:44"
+   "seconds": 2.11,
+   "ts": "2026-12-16 08:58:54"
   },
   "trained_float|eval_new_1m|128": {
    "label": "trained_float",
@@ -6781,6 +6884,202 @@
    "boot_seed": 1234,
    "device": "cuda",
    "ts": "2026-12-15 20:00:56"
+  },
+  "trained_distill|trained_i8|eval_old_100k|64": {
+   "a": "trained_distill",
+   "b": "trained_i8",
+   "pair_order": 0,
+   "a_path": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\trained_v16.npz",
+   "b_path": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\trained_i8.npz",
+   "eval": "eval_old_100k",
+   "eval_sha16": "8be97b618c91b921",
+   "seq": 64,
+   "n_windows": 1562,
+   "n_tokens": 99968,
+   "temp_own_a": 35171.52,
+   "temp_own_b": 35115.95,
+   "temp_uni": 35171.52,
+   "delta": "b - a",
+   "d_acc": 0.013404289372599233,
+   "d_acc_ci": [
+    0.01129336387644046,
+    0.015406179977592829
+   ],
+   "d_acc_boot_mean": 0.013365977112676055,
+   "p_dacc_gt0": 1.0,
+   "d_ce_cal": -0.012497073910515112,
+   "d_ce_cal_ci": [
+    -0.015015418038234859,
+    -0.010032412942281896
+   ],
+   "p_dce_cal_lt0": 1.0,
+   "d_ce_uni": -0.00951442592652102,
+   "d_ce_uni_ci": [
+    -0.012043759803882134,
+    -0.007052849298274498
+   ],
+   "p_dce_uni_lt0": 1.0,
+   "d_bpb_uni": -0.013726415101097256,
+   "d_bpb_uni_ci": [
+    -0.017375472542718588,
+    -0.010175110706757824
+   ],
+   "d_ce_t1": -583.3932383597806,
+   "d_ce_t1_ci": [
+    -674.9900714705784,
+    -489.13145732801985
+   ],
+   "n_boot": 1000,
+   "boot_seed": 1234,
+   "device": "cuda",
+   "ts": "2026-12-16 08:58:45"
+  },
+  "trained_distill|trained_i8|eval_old_100k|128": {
+   "a": "trained_distill",
+   "b": "trained_i8",
+   "pair_order": 0,
+   "a_path": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\trained_v16.npz",
+   "b_path": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\trained_i8.npz",
+   "eval": "eval_old_100k",
+   "eval_sha16": "8be97b618c91b921",
+   "seq": 128,
+   "n_windows": 781,
+   "n_tokens": 99968,
+   "temp_own_a": 35044.38,
+   "temp_own_b": 34943.54,
+   "temp_uni": 35044.38,
+   "delta": "b - a",
+   "d_acc": 0.014704705505761844,
+   "d_acc_ci": [
+    0.01267305537772087,
+    0.016725602192701663
+   ],
+   "d_acc_boot_mean": 0.014680737836107556,
+   "p_dacc_gt0": 1.0,
+   "d_ce_cal": -0.023589999518129456,
+   "d_ce_cal_ci": [
+    -0.026584652560377297,
+    -0.02072646594741984
+   ],
+   "p_dce_cal_lt0": 1.0,
+   "d_ce_uni": -0.01823350425008279,
+   "d_ce_uni_ci": [
+    -0.021235149801218652,
+    -0.015379342317155464
+   ],
+   "p_dce_uni_lt0": 1.0,
+   "d_bpb_uni": -0.026305386159622277,
+   "d_bpb_uni_ci": [
+    -0.03063584531075241,
+    -0.022187700893093968
+   ],
+   "d_ce_t1": -926.8029184549109,
+   "d_ce_t1_ci": [
+    -1038.447329442347,
+    -818.9933251790006
+   ],
+   "n_boot": 1000,
+   "boot_seed": 1234,
+   "device": "cuda",
+   "ts": "2026-12-16 08:58:45"
+  },
+  "trained_distill|trained_i8|eval_new_1m|64": {
+   "a": "trained_distill",
+   "b": "trained_i8",
+   "pair_order": 0,
+   "a_path": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\trained_v16.npz",
+   "b_path": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\trained_i8.npz",
+   "eval": "eval_new_1m",
+   "eval_sha16": "ea5ee5f1b92098a6",
+   "seq": 64,
+   "n_windows": 15627,
+   "n_tokens": 1000128,
+   "temp_own_a": 34721.4,
+   "temp_own_b": 34779.29,
+   "temp_uni": 34721.4,
+   "delta": "b - a",
+   "d_acc": 0.006599155308120561,
+   "d_acc_ci": [
+    0.005943214268573622,
+    0.007237073654572215
+   ],
+   "d_acc_boot_mean": 0.006595111825686312,
+   "p_dacc_gt0": 1.0,
+   "d_ce_cal": -0.0001472630596153451,
+   "d_ce_cal_ci": [
+    -0.000952676386360136,
+    0.0006387303759373541
+   ],
+   "p_dce_cal_lt0": 0.63,
+   "d_ce_uni": -0.0032630762655185236,
+   "d_ce_uni_ci": [
+    -0.0040684698258609524,
+    -0.0024770122709126662
+   ],
+   "p_dce_uni_lt0": 1.0,
+   "d_bpb_uni": -0.004707623946306053,
+   "d_bpb_uni_ci": [
+    -0.005869561241775981,
+    -0.0035735733194668133
+   ],
+   "d_ce_t1": -237.93172315837717,
+   "d_ce_t1_ci": [
+    -269.8880384001978,
+    -207.71648318498248
+   ],
+   "n_boot": 1000,
+   "boot_seed": 1234,
+   "device": "cuda",
+   "ts": "2026-12-16 08:58:51"
+  },
+  "trained_distill|trained_i8|eval_new_1m|128": {
+   "a": "trained_distill",
+   "b": "trained_i8",
+   "pair_order": 0,
+   "a_path": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\trained_v16.npz",
+   "b_path": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\trained_i8.npz",
+   "eval": "eval_new_1m",
+   "eval_sha16": "ea5ee5f1b92098a6",
+   "seq": 128,
+   "n_windows": 7813,
+   "n_tokens": 1000064,
+   "temp_own_a": 34709.92,
+   "temp_own_b": 34730.02,
+   "temp_uni": 34709.92,
+   "delta": "b - a",
+   "d_acc": 0.007651510303340586,
+   "d_acc_ci": [
+    0.006966554140535006,
+    0.00840753691763727
+   ],
+   "d_acc_boot_mean": 0.007661690651798285,
+   "p_dacc_gt0": 1.0,
+   "d_ce_cal": -0.0117338014083906,
+   "d_ce_cal_ci": [
+    -0.012697748520820888,
+    -0.010677568248900326
+   ],
+   "p_dce_cal_lt0": 1.0,
+   "d_ce_uni": -0.012805861484463917,
+   "d_ce_uni_ci": [
+    -0.013769501453017847,
+    -0.011749861570461427
+   ],
+   "p_dce_uni_lt0": 1.0,
+   "d_bpb_uni": -0.018474952857947074,
+   "d_bpb_uni_ci": [
+    -0.019865191461782224,
+    -0.01695146701883651
+   ],
+   "d_ce_t1": -584.7264682478067,
+   "d_ce_t1_ci": [
+    -621.7652422542776,
+    -550.877619152805
+   ],
+   "n_boot": 1000,
+   "boot_seed": 1234,
+   "device": "cuda",
+   "ts": "2026-12-16 08:58:56"
   }
  },
  "old24_recheck": {
@@ -6845,34 +7144,54 @@
    "ts": "2026-12-15 17:20:10"
   },
   "trained_i8|64": {
-   "acc_pct": 21.151,
-   "loss_scaled": 3.2289,
-   "sigma": 35512.6,
+   "acc_pct": 45.317,
+   "loss_scaled": 2.4928,
+   "sigma": 34990.6,
    "n_tokens": 49152,
    "ckpt": "trained_i8",
    "ckpt_path": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\trained_i8.npz",
    "ckpt_sha16": "2eaa3e4b8f219d54",
    "seq": 64,
    "hard": true,
-   "wqmax": 7,
+   "wqmax": 127,
+   "calib_tokens": [
+    116,
+    101,
+    115,
+    115,
+    101,
+    114,
+    97,
+    33
+   ],
    "protocol": "24x32 random windows seed 1234 on corpus_en.txt tail 100k; T.val_eval; sigma from first-batch z-std",
    "eval": "corpus_en.txt tail 100k (= eval_old_100k 同源)",
-   "ts": "2026-12-15 17:20:11"
+   "ts": "2026-12-16 08:53:33"
   },
   "trained_i8|128": {
-   "acc_pct": 20.736,
-   "loss_scaled": 3.26,
-   "sigma": 35757.7,
+   "acc_pct": 44.051,
+   "loss_scaled": 2.5208,
+   "sigma": 34923.2,
    "n_tokens": 98304,
    "ckpt": "trained_i8",
    "ckpt_path": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\trained_i8.npz",
    "ckpt_sha16": "2eaa3e4b8f219d54",
    "seq": 128,
    "hard": true,
-   "wqmax": 7,
+   "wqmax": 127,
+   "calib_tokens": [
+    116,
+    101,
+    115,
+    115,
+    101,
+    114,
+    97,
+    33
+   ],
    "protocol": "24x32 random windows seed 1234 on corpus_en.txt tail 100k; T.val_eval; sigma from first-batch z-std",
    "eval": "corpus_en.txt tail 100k (= eval_old_100k 同源)",
-   "ts": "2026-12-15 17:20:12"
+   "ts": "2026-12-16 08:53:33"
   },
   "trained_float|64": {
    "acc_pct": 16.248,
@@ -7511,7 +7830,126 @@
     ]
    ],
    "recheck_old24": true
+  },
+  {
+   "ts": "2026-12-16 08:53:31",
+   "tag": "",
+   "ckpts": {
+    "trained_i8": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\trained_i8.npz"
+   },
+   "ckpt_sha16": {
+    "trained_i8": "2eaa3e4b8f219d54"
+   },
+   "grids": {
+    "trained_i8": 127
+   },
+   "calib_tokens": [
+    116,
+    101,
+    115,
+    115,
+    101,
+    114,
+    97,
+    33
+   ],
+   "evals": [
+    "eval_old_100k",
+    "eval_new_1m"
+   ],
+   "seqs": [
+    64,
+    128
+   ],
+   "n_boot": 1000,
+   "seed": 1234,
+   "batch": 128,
+   "device": "cuda",
+   "cmp": [],
+   "recheck_old24": true
+  },
+  {
+   "ts": "2026-12-16 08:57:46",
+   "tag": "",
+   "ckpts": {
+    "trained_i8": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\trained_i8.npz"
+   },
+   "ckpt_sha16": {
+    "trained_i8": "2eaa3e4b8f219d54"
+   },
+   "grids": {
+    "trained_i8": 127
+   },
+   "calib_tokens": [
+    116,
+    101,
+    115,
+    115,
+    101,
+    114,
+    97,
+    33
+   ],
+   "evals": [
+    "eval_old_100k",
+    "eval_new_1m"
+   ],
+   "seqs": [
+    64,
+    128
+   ],
+   "n_boot": 1000,
+   "seed": 1234,
+   "batch": 128,
+   "device": "cuda",
+   "cmp": [],
+   "recheck_old24": true
+  },
+  {
+   "ts": "2026-12-16 08:58:42",
+   "tag": "",
+   "ckpts": {
+    "trained_i8": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\trained_i8.npz",
+    "trained_distill": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\trained_v16.npz"
+   },
+   "ckpt_sha16": {
+    "trained_i8": "2eaa3e4b8f219d54",
+    "trained_distill": "c4a36f807aeb169d"
+   },
+   "grids": {
+    "trained_i8": 127,
+    "trained_distill": 7
+   },
+   "calib_tokens": [
+    116,
+    101,
+    115,
+    115,
+    101,
+    114,
+    97,
+    33
+   ],
+   "evals": [
+    "eval_old_100k",
+    "eval_new_1m"
+   ],
+   "seqs": [
+    64,
+    128
+   ],
+   "n_boot": 1000,
+   "seed": 1234,
+   "batch": 128,
+   "device": "cuda",
+   "cmp": [
+    [
+     "trained_distill",
+     "trained_i8"
+    ]
+   ],
+   "recheck_old24": true
   }
  ],
- "updated": "2026-12-15 20:00:56"
+ "updated": "2026-12-16 08:58:56"
 }

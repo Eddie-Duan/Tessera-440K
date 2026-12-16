@@ -1,33 +1,49 @@
 `timescale 1ns/1ps
 // ============================================================================
-//  tb_axil.sv —— tess_axil 的 AXI4-Lite 从机测试（最小 AXI master 模型）
+//  tb_axil.sv —— tess_axil 的 AXI4-Lite 从机测试（v21 BPE 9-bit token + detok 文本）
 //
 //  覆盖：
 //    1. NP 寄存器写入 / 回读（含 0→1、>32→32 的钳位）
-//    2. PROMPT 写口 + 指针自增 + 写 0x100 清指针（写 4 字节、再写 8 字节）
-//    3. PL 文本追加器（PS 不再写 LCD）：
-//       - 写 NP=4 → 第 1 行前 2 字符 "> "，第 3/4 字符 == prompt 前两字节
-//       - 不可打印字节（0x01 / 0x7F）显示成 '.'
-//       - 8 字节 prompt "First:\n\n" 的 '\n' 把光标推到第 3 行
-//       - 推理产出 token 后，第 2 行出现 token 字符（'T'）
-//    4. LCDTXT 线性窗口（0x40..0xC7F）现在只落内部影子寄存器：
-//       - 写不再改 lcd_text.char_mem（第 0 行标题保持完好）
-//       - +0 / +1984 / +2999 / +3072(按 3000 回卷到 72) 都有响应、影子地址正确
-//       - 窗口外未映射偏移（0xC80）仍然回 bvalid、读回 0；LCDTXT 读回 0
-//       - 背靠背两笔写且第一笔的 B 故意延迟接收：确认不丢 B 响应（旧实现会挂总线）
+//    2. PROMPT 写口（9-bit token）：
+//       - 写 0x200（w_data[9:0]==10'h200）清指针；旧清码 0x100 现在是普通 token 256
+//       - 指针自增 0..31 回卷；写 4/5/6 个 token 后回读 prompt_ram
+//    3. PL 文本追加器（PS 不再写 LCD；prompt 与 token 文本都经 tok_detok 逐字节输出）：
+//       - 写 NP=4 + "test"  → 第 1 行 "> test"
+//       - 写 NP=5 + "was the \nFir" → 多字节 detok（"was "=162, "the "=121, "ir"=152）
+//         与 0x0A 换行：第 1 行 "> was the "，第 2 行 "Fir"，光标 (row=2,col=3)
+//       - 8 字节 "First:\n\n" → 第 1 行 "> First:"，两个 '\n' 把光标推到第 3 行，
+//         不写第 2/3 行（上一轮残留内容保持不变）
+//       - 写 NP 只触发重画，不动 prompt 指针 / prompt_ram / 已有字符
+//    4. LCDTXT 线性窗口（0x40..0xC7F）只落内部影子寄存器（与 v20 相同）：
+//       - 写不改 lcd_text.char_mem（第 0 行标题保持完好）
+//       - +0 / +1984 / +2999 / +3072(按 3000 回卷到 72) 影子地址正确
+//       - 窗口外未映射偏移（0xC80）仍回 bvalid、读回 0；LCDTXT 读回 0
+//       - 背靠背两笔写且第一笔 B 延迟接收：必须正好收到 2 个 B
 //    5. CTRL.start → STATUS.busy 拉高 → STATUS.done 拉高（轮询）
-//    6. CYCLES 低/高字段 == sched.perf_cycle
-//    7. TOKEN 弹出：先空（bit8=1），跑完读出一个 token == tb_model 对拍过的首 token
-//       （prompt "First:\n\n" / NP=8 → token 0x20 空格，v19 S3_30k 权重下不变），再读一次回到空（bit8=1）
-//    8. CTRL.soft_reset 清 done / NP 回默认值 / prompt 指针回 0
-//    9. 背靠背 posted 写（上板 bug 复现）：AWVALID/WVALID 不撤、不等 B 地连写
-//       NP=6 + 清指针 + "ROMEO:" 六个字节（与 sw/tess_main.c 的 Xil_Out32 时序一致），
-//       然后回读 prompt 指针 / NP / prompt_ram[0..5]。旧 tb 的 axw 每笔之间都插
-//       idle 并且等 B，掩盖了真实 PS 的写时序。
+//    6. CYCLES 低/高字段 == sched.perf_cycle；NGEN=2 → 产生 2 个 token
+//    7. TOKEN 弹出（9-bit）：先弹 2 个 token == 新 golden First[0..1]，再读回空（bit9=1）
+//    8. 片上抓取缓冲（TESS_DBG）：0x100 索引 / 0x104 状态 / 0x108 第二窗口
+//       - 条数 / 触发状态（arm、done 停、无溢出）
+//       - ROM 槽 0..3（首条 gemm 仍 layer0 WQ，AN_L0_WQ=0x4000；17-bit 地址经 f_wmem 取低 16 位）
+//       - emb 槽 16/17 = 首 prompt token 'F'=36 的 emb 行前 8 字节（f_wmem64(36*16)）
+//       - logits 槽 32..39：NGEN=2 → step0/step1 各 4 个，格式 {5'd0, step, i, val16}
+//       - KV tap 槽 64..79、第二批 tap 槽 96..127、读缓冲不扰动抓取
+//    9. token 文本：两个 token 经 detok 逐字节追加到第 2 行起（参考 = detok.mem + 光标规则）
+//   10. 背靠背 posted 写（上板时序复现）：NP=6 + 清 0x200 + "ROMEO:" 六个 token（8 笔连写）
+//       → 8 个 B、指针/ NP / prompt_ram 回读；CTRL.start 跑推理，2 个 token == golden ROMEO[0..1]
+//   11. PROMPT 指针 0..31 回卷（33 次写 → ptr=1，第 33 个落在 ram[0]）
+//   12. CTRL.soft_reset 清 done / NP 回默认值 / prompt 指针回 0
 //
-//  说明：本 tb 用 #(.NGEN(1)) 只产生 1 个 token（prefill 的 argmax），
-//        所以一次 prefill（约 1.1M 拍）就 done，仿真时间可控（~20 s）。
+//  说明：本 tb 用 #(.NGEN(2)) 产生 2 个 token（prefill 的 argmax + 1 次 decode），
+//        一次 First 推理约 1.3M 拍，仿真时间可控（~30 s）。
 //        运行时字符串全用 ASCII，避免 xsim 输出在中文 Windows 控制台乱码。
+//
+//  golden 常量（GOLD_FIRST0/1、GOLD_ROMEO0/1）来源：
+//    results/vectors/golden_board_prompts.json（py 的 gen_board_prompts.py 生成，
+//    与 tb_model 对拍的同一份 BPE-int8 权重）。本 tb 采用 2026-12-16 08:37 冻结版
+//    （sha16 725BDEC26BA6329B，best_step=27500）：First:\n\n tokens[0..1]=[39,117]、
+//    ROMEO: tokens[0..1]=[2,39]。注意：BPE 9-bit 下 token 是 0..511 的 BPE id，
+//    v20 的 32（空格）等旧值不再适用；权重/golden 重导后需同步更新。
 // ============================================================================
 module tb_axil;
 
@@ -62,7 +78,7 @@ module tb_axil;
   logic        lcd_de, lcd_hs, lcd_vs, lcd_clk, lcd_bl, lcd_rst;
 
   // ---------------------------------------------------------------- DUT
-  tess_axil #(.NGEN(1)) dut (
+  tess_axil #(.NGEN(2)) dut (
     .sys_clk(clk), .rst_n(rst_n),
     .s_axi_awaddr(awaddr), .s_axi_awprot(awprot), .s_axi_awvalid(awvalid), .s_axi_awready(awready),
     .s_axi_wdata(wdata), .s_axi_wstrb(wstrb), .s_axi_wvalid(wvalid), .s_axi_wready(wready),
@@ -81,9 +97,9 @@ module tb_axil;
     ntest = ntest + 1;
     if (cond) begin
       npass = npass + 1;
-      $display("[ CHK] %-48s OK", name);
+      $display("[ CHK] %-56s OK", name);
     end else begin
-      $display("[FAIL] %-48s (ntest=%0d)", name, ntest);
+      $display("[FAIL] %-56s (ntest=%0d)", name, ntest);
     end
   endtask
 
@@ -161,12 +177,16 @@ module tb_axil;
   endtask
 
   // ---------------------------------------------------------------- sched 侧观测
-  logic [8:0] tok_seen   = 9'd0;
-  logic       tok_seen_v = 1'b0;
+  // 9-bit token：记录前 4 个 token_valid（First 2 个 + ROMEO 2 个）
+  integer     tok_count = 0;
+  logic [8:0] tok_seen0 = 9'd0, tok_seen1 = 9'd0, tok_seen2 = 9'd0, tok_seen3 = 9'd0;
   always_ff @(posedge clk) begin
     if (dut.u_core.token_valid) begin
-      tok_seen   <= dut.u_core.token_out;
-      tok_seen_v <= 1'b1;
+      if (tok_count == 0) tok_seen0 <= dut.u_core.token_out;
+      if (tok_count == 1) tok_seen1 <= dut.u_core.token_out;
+      if (tok_count == 2) tok_seen2 <= dut.u_core.token_out;
+      if (tok_count == 3) tok_seen3 <= dut.u_core.token_out;
+      tok_count <= tok_count + 1;
     end
   end
 
@@ -176,24 +196,128 @@ module tb_axil;
     if (bvalid && bready) b_cnt <= b_cnt + 1;
   end
 
+  // ---------------------------------------------------------------- detok 参考表
+  // 与 RTL 同一个 mem/hex/detok.mem（512 × 64-bit：len=word[7:0]，byte i=word[8*(i+1)+:8]）。
+  // 参考模型用它算"token 文本应写哪些单元"，tb_axil 不依赖 RTL 内部状态。
+  logic [63:0] detok_rom [0:511];
+  initial $readmemh("mem/hex/detok.mem", detok_rom);
+
+  function automatic int dt_len(input logic [8:0] tok);
+    logic [63:0] w;
+    w = detok_rom[tok];
+    dt_len = int'(w[7:0]);
+  endfunction
+
+  function automatic logic [7:0] dt_byte(input logic [8:0] tok, input int i);
+    logic [63:0] w;
+    w = detok_rom[tok];
+    dt_byte = (w >> (8 * (i + 1))) & 8'hFF;
+  endfunction
+
+  // 参考模型：从 (r0,c0) 起对 t0,t1 两个 token 做 detok + 光标规则（LF 换行不写；
+  // 非打印→'.'；满 100 列换行；行 2..29 循环），结果放 ref_*。
+  logic [11:0] ref_addr [0:63];
+  logic [7:0]  ref_ch   [0:63];
+  int          ref_n;
+  logic [4:0]  ref_row;
+  logic [6:0]  ref_col;
+  task automatic ref_draw2(input logic [4:0] r0, input logic [6:0] c0,
+                           input logic [8:0] t0, input logic [8:0] t1);
+    logic [4:0] r;
+    logic [6:0] c;
+    logic [8:0] tt;
+    logic [63:0] w;
+    int len;
+    logic [7:0] ch;
+    begin
+      ref_n = 0; r = r0; c = c0;
+      for (int t = 0; t < 2; t++) begin
+        tt = (t == 0) ? t0 : t1;
+        w  = detok_rom[tt];
+        len = int'(w[7:0]);
+        for (int i = 0; i < len; i++) begin
+          ch = (w >> (8 * (i + 1))) & 8'hFF;
+          if (ch == 8'h0A) begin
+            c = 7'd0;
+            r = (r >= 5'd29) ? 5'd2 : (r + 5'd1);
+          end else begin
+            if ((ch < 8'h20) || (ch > 8'h7E)) ch = 8'h2E;
+            if (c == 7'd99) begin
+              c = 7'd0;
+              r = (r >= 5'd29) ? 5'd2 : (r + 5'd1);
+            end
+            ref_addr[ref_n] = {7'd0, r} * 12'd100 + {5'd0, c};
+            ref_ch[ref_n]   = ch;
+            ref_n = ref_n + 1;
+            c = c + 7'd1;
+          end
+        end
+      end
+      ref_row = r;
+      ref_col = c;
+    end
+  endtask
+
+  task automatic chk_tok_text(input string tag, input logic [4:0] r0, input logic [6:0] c0,
+                              input logic [8:0] t0, input logic [8:0] t1);
+    begin
+      ref_draw2(r0, c0, t0, t1);
+      for (int j = 0; j < ref_n; j++) begin
+        chk($sformatf("%s token text[%0d] @%0d == 0x%02h", tag, j, ref_addr[j], ref_ch[j]),
+            (dut.u_core.u_lcd.char_mem[ref_addr[j]] == ref_ch[j]));
+      end
+      chk($sformatf("%s token cursor: trow=%0d tcol=%0d", tag, ref_row, ref_col),
+          (dut.u_core.trow == ref_row) && (dut.u_core.tcol == ref_col));
+    end
+  endtask
+
+  // ---------------------------------------------------------------- golden 常量
+  // 来源：results/vectors/golden_board_prompts.json（py 的 gen_board_prompts.py，
+  // 与 tb_model 对拍同一份权重；2026-12-16 08:37 冻结版 sha16 725BDEC26BA6329B）。
+  // 权重/golden 重导后更新这两个常量对即可。
+  //   First:\n\n → tokens[0..1]；ROMEO: → tokens[0..1]
+  localparam logic [8:0] GOLD_FIRST0 = 9'd39;
+  localparam logic [8:0] GOLD_FIRST1 = 9'd117;
+  localparam logic [8:0] GOLD_ROMEO0 = 9'd2;
+  localparam logic [8:0] GOLD_ROMEO1 = 9'd39;
+
+  // First prompt 的首 token = 'F' = 36（协议固定）；emb 槽 16/17 = 该 token 的 emb 行
+  // 前 8 字节：行首字地址 = 36*32 = 0x480 → f_wmem64(36*16 = 0x240) = {w32[0x481],w32[0x480]}。
+  localparam logic [15:0] EMB_E_F = 16'd36 * 16'd16;
+
   // ---------------------------------------------------------------- 主流程
   logic [31:0] v, cyc_lo, cyc_hi, cyc;
   int          guard;
   int          i;
   int          b0;
-  logic [7:0]  pstr [0:7];
-  logic [7:0]  p4   [0:3];
-logic [31:0] d0, d1;                   // 调试抓取口读回缓存
-logic [15:0] rom_a;                    // 抓取缓冲里的 ROM 读地址
-logic [31:0] tmp_w;                    // f_wmem() 返回值暂存（xvlog 不支持对函数调用结果直接位选）
-logic [63:0] tmp_w64;                  // f_wmem64() 返回值暂存
+  logic [31:0] d0, d1;
+  logic [15:0] rom_a;
+  logic [31:0] tmp_w;
+  logic [63:0] tmp_w64;
+  logic [8:0]  p_test  [0:3];
+  logic [8:0]  p_mb    [0:4];
+  logic [8:0]  p_first [0:5];
+  logic [8:0]  p_romeo [0:5];
+  logic [4:0]  cur_row;
+  logic [6:0]  cur_col;
 
   initial begin
-    pstr[0] = "F"; pstr[1] = "i"; pstr[2] = "r"; pstr[3] = "s";
-    pstr[4] = "t"; pstr[5] = ":"; pstr[6] = 8'h0A; pstr[7] = 8'h0A;
-    p4[0] = "t";   p4[1] = "e";   p4[2] = "s";   p4[3] = "t";
+    // 协议 §3 固定 prompt：
+    //   "test"            = [80,65,79,80]
+    //   "was the \nFir"   = [162,121,1,36,152]（"was "=162, "the "=121, "\n"=1, "F"=36, "ir"=152）
+    //   "First:\n\n"      = [36,152,155,27,1,1]
+    //   "ROMEO:"          = [48,45,43,35,45,27]
+    p_test[0]  = 9'd80;  p_test[1]  = 9'd65;  p_test[2]  = 9'd79;  p_test[3]  = 9'd80;
+    p_mb[0]    = 9'd162; p_mb[1]    = 9'd121; p_mb[2]    = 9'd1;
+    p_mb[3]    = 9'd36;  p_mb[4]    = 9'd152;
+    p_first[0] = 9'd36;  p_first[1] = 9'd152; p_first[2] = 9'd155;
+    p_first[3] = 9'd27;  p_first[4] = 9'd1;   p_first[5] = 9'd1;
+    p_romeo[0] = 9'd48;  p_romeo[1] = 9'd45;  p_romeo[2] = 9'd43;
+    p_romeo[3] = 9'd35;  p_romeo[4] = 9'd45;  p_romeo[5] = 9'd27;
 
-    $display("[TB] tess_axil AXI-Lite slave test start");
+    $display("[TB] tess_axil AXI-Lite slave test start (v21 BPE 9-bit token, NGEN=2)");
+    $display("[TB] golden: First[0..1]=%0d,%0d  ROMEO[0..1]=%0d,%0d",
+             GOLD_FIRST0, GOLD_FIRST1, GOLD_ROMEO0, GOLD_ROMEO1);
 
     repeat (20) @(posedge clk);
     rst_n = 1'b1;
@@ -207,9 +331,10 @@ logic [63:0] tmp_w64;                  // f_wmem64() 返回值暂存
     chk("NP default = 8", (v[7:0] == 8'd8));
 
     axr(32'h010, v);
-    chk("TOKEN on empty FIFO: bit8=1", (v[8] == 1'b1));
+    chk("TOKEN on empty FIFO: bit9=1 (empty), bits[31:10]=0",
+        (v[9] === 1'b1) && (v[31:10] === 22'd0));
 
-    // ---- 2. NP 写入 / 钳位
+    // ---- 2. NP 写入 / 钳位（写 NP 触发 prompt 重画；此时 prompt_ram 全 0=EOS，只画 "> "）
     axw(32'h004, 32'd4);
     axr(32'h004, v);
     chk("write NP=4, read back 4", (v[7:0] == 8'd4));
@@ -221,63 +346,103 @@ logic [63:0] tmp_w64;                  // f_wmem64() 返回值暂存
     axw(32'h004, 32'd33);
     axr(32'h004, v);
     chk("write NP=33 clamps to 32", (v[7:0] == 8'd32));
+    repeat (250) @(posedge clk);             // 让 NP=32 的重画（32 个空 token）画完
 
-    // ---- 3. PROMPT 指针
-    axw(32'h008, 32'h0000_0100);
+    // ---- 3. PROMPT 指针 / 清码 / 9-bit token 存储
+    //       v21：清指针 = 写 0x200（w_data[9:0]==10'h200）；旧清码 0x100 现在是 token 256。
+    axw(32'h008, 32'h0000_0200);
     axr(32'h008, v);
-    chk("write 0x100 resets pointer to 0", (v[4:0] == 5'd0));
+    chk("write 0x200 resets pointer to 0", (v[4:0] == 5'd0));
 
-    for (i = 0; i < 4; i++) axw(32'h008, {24'd0, p4[i]});
+    axw(32'h008, 32'h0000_0100);             // token 256（旧清码，现在必须当普通 token）
     axr(32'h008, v);
-    chk("write 4 prompt bytes -> pointer = 4", (v[4:0] == 5'd4));
-    chk("prompt_ram[0..3] == 'test'",
-        (dut.u_core.prompt_ram[0] == 8'h74) && (dut.u_core.prompt_ram[1] == 8'h65) &&
-        (dut.u_core.prompt_ram[2] == 8'h73) && (dut.u_core.prompt_ram[3] == 8'h74));
+    chk("write 0x100 stores token 256 (NOT clear): pointer = 1", (v[4:0] == 5'd1));
+    chk("prompt_ram[0] == 9'h100 (token 256)", (dut.u_core.prompt_ram[0] == 9'h100));
 
-    // ---- 3b. PL 自己画 prompt：写 NP=4 -> 第 1 行 "> " + prompt 前两字节
-    //      第 1 行 = 字符地址 100..199；PL 追加器最多 34 拍画完。
+    axw(32'h008, 32'h0000_0199);             // token 409 = 9'h199
+    axr(32'h008, v);
+    chk("write 0x199 stores token 409: pointer = 2", (v[4:0] == 5'd2));
+    chk("prompt_ram[1] == 9'h199", (dut.u_core.prompt_ram[1] == 9'h199));
+
+    // 清指针 + 写 "test" 4 个 9-bit token
+    axw(32'h008, 32'h0000_0200);
+    for (i = 0; i < 4; i++) axw(32'h008, {23'd0, p_test[i]});
+    axr(32'h008, v);
+    chk("write 4 prompt tokens -> pointer = 4", (v[4:0] == 5'd4));
+    chk("prompt_ram[0..3] == 'test' 9-bit tokens",
+        (dut.u_core.prompt_ram[0] == 9'h050) && (dut.u_core.prompt_ram[1] == 9'h041) &&
+        (dut.u_core.prompt_ram[2] == 9'h04F) && (dut.u_core.prompt_ram[3] == 9'h050));
+
+    // ---- 3b. PL 自己画 prompt：写 NP=4 -> 第 1 行 "> test"
+    //      第 1 行 = 字符地址 100..199；重画耗时 ≈ 2+Σ(len_i+4) ≈ 22 拍（≤120）。
     axw(32'h004, 32'd4);
-    repeat (40) @(posedge clk);
-    chk("PL prompt row1[0] == '>'", (dut.u_core.u_lcd.char_mem[100] == 8'h3E));
-    chk("PL prompt row1[1] == ' '", (dut.u_core.u_lcd.char_mem[101] == 8'h20));
-    chk("PL prompt row1[2] == prompt[0] 't'", (dut.u_core.u_lcd.char_mem[102] == 8'h74));
-    chk("PL prompt row1[3] == prompt[1] 'e'", (dut.u_core.u_lcd.char_mem[103] == 8'h65));
-    // 写 NP 只触发重画，不许动 prompt 写指针，也不许清已写入的字节（v2 回归点）
-    chk("write NP does not move prompt pointer",
-        (dut.u_core.prompt_ptr == 5'd4));
+    repeat (120) @(posedge clk);
+    chk("PL prompt row1 == \"> test\" (detok byte-by-byte)",
+        (dut.u_core.u_lcd.char_mem[100] == 8'h3E) && (dut.u_core.u_lcd.char_mem[101] == 8'h20) &&
+        (dut.u_core.u_lcd.char_mem[102] == 8'h74) && (dut.u_core.u_lcd.char_mem[103] == 8'h65) &&
+        (dut.u_core.u_lcd.char_mem[104] == 8'h73) && (dut.u_core.u_lcd.char_mem[105] == 8'h74));
+    chk("PL prompt row1[106] untouched (0x20)", (dut.u_core.u_lcd.char_mem[106] == 8'h20));
+    chk("prompt cursor after '> test': row=1 col=6",
+        (dut.u_core.prow == 5'd1) && (dut.u_core.pcol == 7'd6));
+    // 写 NP 只触发重画，不许动 prompt 写指针，也不许清已写入的 token（v2 回归点）
+    chk("write NP does not move prompt pointer", (dut.u_core.prompt_ptr == 5'd4));
     chk("write NP keeps prompt_ram[0..3] == 'test'",
-        (dut.u_core.prompt_ram[0] == 8'h74) && (dut.u_core.prompt_ram[1] == 8'h65) &&
-        (dut.u_core.prompt_ram[2] == 8'h73) && (dut.u_core.prompt_ram[3] == 8'h74));
+        (dut.u_core.prompt_ram[0] == 9'h050) && (dut.u_core.prompt_ram[1] == 9'h041) &&
+        (dut.u_core.prompt_ram[2] == 9'h04F) && (dut.u_core.prompt_ram[3] == 9'h050));
 
-    // ---- 3c. 不可打印字符（<0x20 或 >0x7E）显示成 '.'；0x0A 单独按换行处理
-    axw(32'h008, 32'h0000_0100);             // 指针清零
-    axw(32'h008, 32'h0000_0001);             // 0x01 -> '.'
-    axw(32'h008, 32'h0000_007F);             // 0x7F -> '.'
-    axw(32'h004, 32'd2);
-    repeat (40) @(posedge clk);
-    chk("non-printable prompt bytes display as '.'",
-        (dut.u_core.u_lcd.char_mem[102] == 8'h2E) && (dut.u_core.u_lcd.char_mem[103] == 8'h2E));
-
-    // ---- 4. 换成与 gen_vectors.PROMPT 一致的 8 字节 prompt "First:\n\n"
-    //      先写字节、再写 NP：PL 在 NP 那一拍把 prompt_ram 画到第 1 行。
-    axw(32'h008, 32'h0000_0100);
-    for (i = 0; i < 8; i++) axw(32'h008, {24'd0, pstr[i]});
+    // ---- 3c. 多字节 detok + 0x0A 换行："was the \nFir" / NP=5
+    axw(32'h008, 32'h0000_0200);
+    for (i = 0; i < 5; i++) axw(32'h008, {23'd0, p_mb[i]});
     axr(32'h008, v);
-    chk("write 8 prompt bytes -> pointer = 8", (v[4:0] == 5'd8));
-    chk("prompt_ram[4..7] == 't:\\n\\n'",
-        (dut.u_core.prompt_ram[4] == 8'h74) && (dut.u_core.prompt_ram[5] == 8'h3A) &&
-        (dut.u_core.prompt_ram[6] == 8'h0A) && (dut.u_core.prompt_ram[7] == 8'h0A));
+    chk("write 5 multi-byte/LF tokens -> pointer = 5", (v[4:0] == 5'd5));
+    chk("prompt_ram[0..4] == 'was the \\nFir' tokens",
+        (dut.u_core.prompt_ram[0] == 9'd162) && (dut.u_core.prompt_ram[1] == 9'd121) &&
+        (dut.u_core.prompt_ram[2] == 9'd1)   && (dut.u_core.prompt_ram[3] == 9'd36) &&
+        (dut.u_core.prompt_ram[4] == 9'd152));
+    axw(32'h004, 32'd5);
+    repeat (150) @(posedge clk);
+    // 第 1 行："> " + "was " + "the " = "> was the "（10 字符，100..109）；LF 不写字符
+    chk("PL prompt row1 == \"> was the \" (multi-byte detok 162/121)",
+        (dut.u_core.u_lcd.char_mem[100] == 8'h3E) && (dut.u_core.u_lcd.char_mem[101] == 8'h20) &&
+        (dut.u_core.u_lcd.char_mem[102] == 8'h77) && (dut.u_core.u_lcd.char_mem[103] == 8'h61) &&
+        (dut.u_core.u_lcd.char_mem[104] == 8'h73) && (dut.u_core.u_lcd.char_mem[105] == 8'h20) &&
+        (dut.u_core.u_lcd.char_mem[106] == 8'h74) && (dut.u_core.u_lcd.char_mem[107] == 8'h68) &&
+        (dut.u_core.u_lcd.char_mem[108] == 8'h65) && (dut.u_core.u_lcd.char_mem[109] == 8'h20));
+    // 0x0A 把光标推到第 2 行 col 0，然后 "Fir"（36 + 152）写在 200..202
+    chk("PL prompt row2[0..2] == \"Fir\" after 0x0A",
+        (dut.u_core.u_lcd.char_mem[200] == 8'h46) && (dut.u_core.u_lcd.char_mem[201] == 8'h69) &&
+        (dut.u_core.u_lcd.char_mem[202] == 8'h72));
+    chk("0x0A cell row1[110] untouched (0x20)", (dut.u_core.u_lcd.char_mem[110] == 8'h20));
+    chk("prompt cursor after multi-byte/LF: row=2 col=3",
+        (dut.u_core.prow == 5'd2) && (dut.u_core.pcol == 7'd3));
 
-    axw(32'h004, 32'd8);
-    repeat (40) @(posedge clk);              // "> " + 8 字节 = 10 拍
-    // ---- 4b. 第 1 行 == "> First:"；两个 '\n' 把光标推到第 3 行
-    chk("PL prompt row1 == \"> First:\"",
+    // ---- 4. "First:\n\n" / NP=6：多字节（"ir"=152, "st"=155）+ 两个 0x0A
+    //      先写 token、再写 NP：PL 在 NP 那一拍把 prompt_ram 画到第 1 行。
+    axw(32'h008, 32'h0000_0200);
+    for (i = 0; i < 6; i++) axw(32'h008, {23'd0, p_first[i]});
+    axr(32'h008, v);
+    chk("write 6 First tokens -> pointer = 6", (v[4:0] == 5'd6));
+    chk("prompt_ram[0..5] == 'First:\\n\\n' tokens",
+        (dut.u_core.prompt_ram[0] == 9'd36) && (dut.u_core.prompt_ram[1] == 9'd152) &&
+        (dut.u_core.prompt_ram[2] == 9'd155) && (dut.u_core.prompt_ram[3] == 9'd27) &&
+        (dut.u_core.prompt_ram[4] == 9'd1) && (dut.u_core.prompt_ram[5] == 9'd1));
+
+    axw(32'h004, 32'd6);
+    repeat (150) @(posedge clk);
+    chk("PL prompt row1 == \"> First:\" (36+152+155+27 -> 'F'+'ir'+'st'+':')",
         (dut.u_core.u_lcd.char_mem[100] == 8'h3E) && (dut.u_core.u_lcd.char_mem[101] == 8'h20) &&
         (dut.u_core.u_lcd.char_mem[102] == 8'h46) && (dut.u_core.u_lcd.char_mem[103] == 8'h69) &&
         (dut.u_core.u_lcd.char_mem[104] == 8'h72) && (dut.u_core.u_lcd.char_mem[105] == 8'h73) &&
         (dut.u_core.u_lcd.char_mem[106] == 8'h74) && (dut.u_core.u_lcd.char_mem[107] == 8'h3A));
-    chk("0x0A advanced prompt cursor to row 3",
+    // 上一轮 p_mb 画到 100..109；First 更短，108/109 的旧 "e " 保留（重画不清屏）
+    chk("First redraw shorter than prev: row1[108..109] keep 'e',' '",
+        (dut.u_core.u_lcd.char_mem[108] == 8'h65) && (dut.u_core.u_lcd.char_mem[109] == 8'h20));
+    // 两个 '\n' 把光标推到第 3 行 col 0；LF 不写字符：第 2 行仍是上轮 "Fir"、第 3 行仍是 0x20
+    chk("0x0A tokens advanced prompt cursor to row 3 col 0",
         (dut.u_core.prow == 5'd3) && (dut.u_core.pcol == 7'd0));
+    chk("First prompt LFs wrote nothing: row2 still \"Fir\", row3[300] still 0x20",
+        (dut.u_core.u_lcd.char_mem[200] == 8'h46) && (dut.u_core.u_lcd.char_mem[201] == 8'h69) &&
+        (dut.u_core.u_lcd.char_mem[202] == 8'h72) && (dut.u_core.u_lcd.char_mem[300] == 8'h20));
 
     // ---- 5. LCDTXT 窗口（0x40..0xC7F）：写只落影子寄存器，不再改字符缓冲
     axw(32'h040 + 12'd50, 32'h0000_0054);    // 'T' -> 影子[50]
@@ -311,9 +476,7 @@ logic [63:0] tmp_w64;                  // f_wmem64() 返回值暂存
     chk("unmapped write 0x43C00C80 completed (bvalid)", 1'b1);
     chk("unmapped read  0x43C00C80 returns 0", (v === 32'h0000_0000));
 
-    // ---- 5d. 背靠背两笔写 + 第一笔的 B 延迟接收：
-    //      旧实现只用一个 bvalid 标志，第二笔的响应会被合并 -> 主设备永远等不到 B。
-    //      新实现用 pending 计数排队，必须收到正好 2 个 B。
+    // ---- 5d. 背靠背两笔写 + 第一笔的 B 延迟接收：必须收到正好 2 个 B
     b0 = b_cnt;
     axw_nob(32'h040 + 32'd3001, 32'h0000_0051);     // 'Q' -> 回卷到影子 1
     axw_nob(32'h040 + 32'd3002, 32'h0000_0052);     // 'R' -> 回卷到影子 2
@@ -328,7 +491,8 @@ logic [63:0] tmp_w64;                  // f_wmem64() 返回值暂存
     chk("back-to-back writes left row-0 title intact",
         (dut.u_core.u_lcd.char_mem[1] == 8'h45) && (dut.u_core.u_lcd.char_mem[2] == 8'h53));
 
-    // ---- 6. start -> busy -> done
+    // ---- 6. start -> busy -> done（First prompt NP=6，NGEN=2 → 2 个 token）
+    //      CTRL.start 时 PL 会再补画一次 prompt（数据此时已到齐）。
     axw(32'h000, 32'h0000_0001);             // CTRL.start
     guard = 0;
     do begin
@@ -341,86 +505,91 @@ logic [63:0] tmp_w64;                  // f_wmem64() 返回值暂存
     do begin
       axr(32'h00C, v);
       guard = guard + 1;
-    end while ((v[1] !== 1'b1) && (guard < 500000));
+    end while ((v[1] !== 1'b1) && (guard < 800000));
     chk("polled STATUS.done = 1 (no timeout)", (v[1] === 1'b1));
 
-    // ---- 7. CYCLES
+    // ---- 7. CYCLES / 2 个 token 观测
     axr(32'h014, cyc_lo);
     axr(32'h018, cyc_hi);
     cyc = {cyc_hi[15:0], cyc_lo[15:0]};
     $display("[TB] CYCLES = %0d (perf_cycle=%0d)", cyc, dut.u_core.perf_cycle);
     chk("CYCLES lo/hi == sched.perf_cycle", (cyc == dut.u_core.perf_cycle));
-    chk("CYCLES in sane range (0.5M..4M)", (cyc > 32'd500000) && (cyc < 32'd4000000));
-    chk("sched produced 1 token in AXI version", (tok_seen_v === 1'b1));
+    chk("CYCLES in sane range (NGEN=2, NP=6: 0.5M..4M)", (cyc > 32'd500000) && (cyc < 32'd4000000));
+    chk("sched produced 2 tokens (NGEN=2, NP=6)", (tok_count == 2));
+    chk("sched token0 == golden First[0]", (tok_seen0 == GOLD_FIRST0));
+    chk("sched token1 == golden First[1]", (tok_seen1 == GOLD_FIRST1));
 
-    // ---- 8. TOKEN 弹出
+    // ---- 7b. TOKEN 弹出（9-bit）：FIFO 里 2 个 token，弹完回空
     axr(32'h010, v);
-    $display("[TB] TOKEN = 0x%03h  low8 = '%s'  sched.token_out=%0d",
-             v[8:0], (v[7:0] >= 8'h20 && v[7:0] < 8'h7F) ? v[7:0] : 8'h2E, tok_seen);
-    chk("TOKEN not empty (bit8=0)", (v[8] == 1'b0));
-    chk("TOKEN value == sched.token_out", (v[8:0] == tok_seen));
-    chk("TOKEN == golden first token 0x20 (空格, 蒸馏权重, prompt 'First:')",
-        (v[7:0] == 8'h20));
+    $display("[TB] TOKEN#0 = 0x%03h (id=%0d, empty=%0d) sched.tok0=%0d",
+             v[8:0], v[8:0], v[9], tok_seen0);
+    chk("TOKEN#0: not empty (bit9=0), bits[31:10]=0", (v[9] == 1'b0) && (v[31:10] == 22'd0));
+    chk("TOKEN#0 value == sched.token0", (v[8:0] == tok_seen0));
+    chk("TOKEN#0 == golden First[0]", (v[8:0] == GOLD_FIRST0));
 
     axr(32'h010, v);
-    chk("read TOKEN again -> empty (bit8=1)", (v[8] == 1'b1));
+    $display("[TB] TOKEN#1 = 0x%03h (id=%0d, empty=%0d)", v[8:0], v[8:0], v[9]);
+    chk("TOKEN#1: not empty (bit9=0), bits[31:10]=0", (v[9] == 1'b0) && (v[31:10] == 22'd0));
+    chk("TOKEN#1 value == sched.token1", (v[8:0] == tok_seen1));
+    chk("TOKEN#1 == golden First[1]", (v[8:0] == GOLD_FIRST1));
+
+    axr(32'h010, v);
+    chk("read TOKEN again -> empty (bit9=1)", (v[9] == 1'b1));
 
     // ---- 7c. 片上抓取缓冲（TESS_DBG）：0x100 索引 / 0x104 状态 ------------------
-    // 窗口 = 本次 CTRL.start 之后，抓满 64 条或 sched done 停。NGEN=1 时应当记录
-    // 16(ROM)+8(emb)+8(norm1)+4(logits)+4(attn)+16(state)+1(token) = 57 条。
+    // 窗口 = 本次 CTRL.start 之后，抓满 128 条或 sched done 停。
     // 0x104 的格式是 {16'd0, 已记录条数[7:0], 触发状态[7:0]}（条数在高字节）。
-    // 读 0x100/0x104 是纯组合读，不许影响抓取逻辑（下面用前后条数不变来验证）。
+    // 读 0x100/0x104 是纯组合读，不许影响抓取逻辑（下面用前后状态逐位不变来验证）。
     axr(32'h104, d0);
     $display("[TB] DBG: count=%0d trig=0x%02h", d0[15:8], d0[7:0]);
     chk("DBG: recorded entries > 0", (d0[15:8] > 8'd0));
-    // 槽位布局改版后（32..47=4 步 logits，48..55=KV trace，56..63=token），
-    // NGEN=1 时固定事件 = ROM16 + emb8 + norm1 8 + logits4 + token1 = 37，KV trace 另加 0..8。
-    chk("DBG: recorded entries in [37,128] (NGEN=1)",
+    // 槽位布局：ROM16 + emb8 + norm1 8 + logits(step0/1) 8 + token 2 + ry 32 + xn1 8
+    //           + xor 8 + k2 2 + KV 16 = 108 条（NGEN=2 时；KV 槽 64..79 为标称 KV trace）。
+    //           这里按 [37,128] 的宽松区间检查，另打印实际值供核对。
+    chk("DBG: recorded entries in [37,128] (NGEN=2)",
         (d0[15:8] >= 8'd37) && (d0[15:8] <= 8'd128));
     chk("DBG: trigger window armed (bit0)", (d0[0] === 1'b1));
     chk("DBG: trigger stopped by STATUS.done (bit2)", (d0[2] === 1'b1));
     chk("DBG: queue overflow clear (bit4)", (d0[4] === 1'b0));
 
-  // 索引 0..3 = 第一条 gemm 的前 4 条权重 ROM 读事务 {addr[15:0], data[15:0]}。
-  // 地址/数据必须配对（wdata_r 比 waddr 晚一拍），所以 data 要等于 wmem[addr] 的低 16 位；
-  // int8 格式下第一条 gemm 仍是 layer0 的 WQ，权基址 AN_L0_WQ = 16384 = 0x4000，所以地址都 >= 0x4000。
-  // 17-bit 字地址经 f_wmem() 选 wm0/wm1/wm2；本窗口只取低 16 位（首 16 字在 0x4000..0x400F，不截断）。
-  for (i = 0; i < 4; i++) begin
-    axw(32'h100, i);
-    axr(32'h100, v);
-    rom_a = v[31:16];
-    tmp_w = dut.u_core.f_wmem({1'b0, rom_a});
-    $display("[TB] DBG ROM[%0d]: {addr=0x%04h, data=0x%04h} wmem[addr]=0x%04h",
-             i, rom_a, v[15:0], tmp_w[15:0]);
-    chk($sformatf("DBG ROM[%0d]: addr in weight ROM (>= 0x4000)", i), (rom_a >= 16'h4000));
-    chk($sformatf("DBG ROM[%0d]: data[15:0] == wmem[addr][15:0]", i),
-        (v[15:0] == tmp_w[15:0]));
-  end
+    // 索引 0..3 = 第一条 gemm 的前 4 条权重 ROM 读事务 {addr[15:0], data[15:0]}。
+    // 地址/数据必须配对（wdata_r 比 waddr 晚一拍），所以 data 要等于 f_wmem(addr) 的低 16 位；
+    // int8 格式下第一条 gemm 仍是 layer0 的 WQ，权基址 AN_L0_WQ = 16384 = 0x4000，所以地址都 >= 0x4000。
+    // 17-bit 字地址经 f_wmem() 选 wm0/wm1/wm2；本窗口只取低 16 位（首 16 字在 0x4000..0x400F，不截断）。
+    for (i = 0; i < 4; i++) begin
+      axw(32'h100, i);
+      axr(32'h100, v);
+      rom_a = v[31:16];
+      tmp_w = dut.u_core.f_wmem({1'b0, rom_a});
+      $display("[TB] DBG ROM[%0d]: {addr=0x%04h, data=0x%04h} f_wmem(addr)=0x%04h",
+               i, rom_a, v[15:0], tmp_w[15:0]);
+      chk($sformatf("DBG ROM[%0d]: addr in weight ROM (>= 0x4000)", i), (rom_a >= 16'h4000));
+      chk($sformatf("DBG ROM[%0d]: data[15:0] == f_wmem(addr)[15:0]", i),
+          (v[15:0] == tmp_w[15:0]));
+    end
 
-  // 索引 16/17 = emb 输出前 8 字节（低/高 32 位）。int8 格式：每 token 128 字节 = 32 个 32-bit 字，
-  // token 0 = 'F'(0x46)、AN_EMB = 0 → 行首字地址 = 0x46*32 = 0x8C0；f_wmem64(0x46*16) 给出
-  // {w32[0x8C1], w32[0x8C0]} = 该行前 8 字节，必须与权重数组同一行逐位相同。
-  axw(32'h100, 16);
-  axr(32'h100, v);
-  tmp_w64 = dut.u_core.f_wmem64(16'h46*16);
-  $display("[TB] DBG emb[0..3]=0x%08h (f_wmem64('F'*16)[31:0]=0x%08h)", v,
-           tmp_w64[31:0]);
-  chk("DBG emb[0..3] == f_wmem64('F'*16)[31:0]",
-      (v == tmp_w64[31:0]));
-  axw(32'h100, 17);
-  axr(32'h100, v);
-  chk("DBG emb[4..7] == f_wmem64('F'*16)[63:32]",
-      (v == tmp_w64[63:32]));
+    // 索引 16/17 = emb 输出前 8 字节（低/高 32 位）。v21：首 prompt token = 'F'(36)，
+    // 每 token 128 B = 32 个 32-bit 字，行首字地址 = 36*32 = 0x480；f_wmem64(36*16) =
+    // {w32[0x481], w32[0x480]} = 该行前 8 字节，必须与权重数组同一行逐位相同。
+    axw(32'h100, 16);
+    axr(32'h100, v);
+    tmp_w64 = dut.u_core.f_wmem64(EMB_E_F);
+    $display("[TB] DBG emb[0..3]=0x%08h (f_wmem64('F'=36: 0x%03h)[31:0]=0x%08h)",
+             v, EMB_E_F, tmp_w64[31:0]);
+    chk("DBG emb[0..3] == f_wmem64(36*16)[31:0]", (v == tmp_w64[31:0]));
+    axw(32'h100, 17);
+    axr(32'h100, v);
+    chk("DBG emb[4..7] == f_wmem64(36*16)[63:32]", (v == tmp_w64[63:32]));
 
     // 索引 32..47 = 前 4 个 step 的 logits[0..3]：slot = 32 + 4*step + i
     // 格式 {5'd0, step[2:0], i[7:0], logit[15:0]}（bit31:27 必须为 0）
+    // NGEN=2 → step0/step1 有数据；step2/3 是未初始化 LUTRAM（X），不检查。
     for (int s = 0; s < 4; s++) begin
       for (int j = 0; j < 4; j++) begin
         axw(32'h100, 32 + 4 * s + j);
         axr(32'h100, v);
         $display("[TB] DBG step%0d logit[%0d] rec=0x%08h (val16=0x%04h)", s, j, v, v[15:0]);
-        // tb_axil 用 NGEN=1 → 只有 step0 有数据；step1..3 是未初始化的 LUTRAM（X），不检查
-        if (s == 0) begin
+        if (s < 2) begin
           chk($sformatf("DBG step%0d logit[%0d]: {5'd0, step, idx, val16}", s, j),
               (v[31:27] === 5'd0) && (v[26:24] == s[2:0]) && (v[23:16] == j[7:0]));
         end
@@ -434,14 +603,13 @@ logic [63:0] tmp_w64;                  // f_wmem64() 返回值暂存
       axr(32'h108, v);
       $display("[TB] DBG kvtap L0[%0d] rec=0x%08h seq=%0d layer=%0d st=%0d addr=%0d data=%02h",
                k, v, v[30:27], v[26], v[25:23], v[22:8], v[7:0]);
-      if (k == 0) chk("DBG kvtap L0[0]: layer=0 且 addr 落在 K 区",
+      if (k == 0) chk("DBG kvtap L0[0]: layer=0 and addr in K region",
                       (v[26] === 1'b0) && (v[22:8] >= 15'd1024) && (v[22:8] < 15'd1536));
     end
     for (int k = 0; k < 8; k++) begin
       axw(32'h108, 8 + k);
       axr(32'h108, v);
       $display("[TB] DBG kvtap L1[%0d] rec=0x%08h seq=%0d layer=%0d st=%0d addr=%0d data=%02h",
-
                k, v, v[30:27], v[26], v[25:23], v[22:8], v[7:0]);
     end
 
@@ -453,33 +621,30 @@ logic [63:0] tmp_w64;                  // f_wmem64() 返回值暂存
     end
     axw(32'h108, 32);
     axr(32'h108, v);
-    chk("DBG tap2 slot96 == L1 norm1 输出首字", (v !== 32'hxxxxxxxx));
+    chk("DBG tap2 slot96 == L1 norm1 output first word", (v !== 32'hxxxxxxxx));
     axw(32'h108, 48);
     axr(32'h108, v);
-    chk("DBG tap2 slot112 (R1 残差写 X 低32位) 已抓到", (^v !== 1'bx));
+    chk("DBG tap2 slot112 (R1 residual write X low32) captured", (^v !== 1'bx));
     // 读缓冲不影响抓取：多次读之后条数/状态逐位不变
     axr(32'h104, d1);
     chk("DBG: reading 0x100/0x104 does not disturb capture", (d1 === d0));
 
-    // ---- 8b. PL 把 token 追加到第 2 行起：首 token ' ' -> 字符 200（行 2 列 0）
-    chk("PL appended token ' ' at row 2 col 0 (char 200)",
-        (dut.u_core.u_lcd.char_mem[200] == 8'h20));
-    chk("token cursor advanced to row 2 col 1",
-        (dut.u_core.trow == 5'd2) && (dut.u_core.tcol == 7'd1));
+    // ---- 8. token 文本：2 个 token 经 detok 逐字节追加到第 2 行起 ------------
+    //  token 光标初值 (row=2,col=0)；参考 = detok.mem + 光标规则（LF 换行不写、满列换行）。
+    //  First prompt 两个 token：GOLD_FIRST0 / GOLD_FIRST1。
+    chk_tok_text("First run", 5'd2, 7'd0, GOLD_FIRST0, GOLD_FIRST1);
+    cur_row = ref_row;
+    cur_col = ref_col;
 
-    // ---- 10. 背靠背 posted 写（上板 bug 复现场景）--------------------------
-    // 真实 PS 的 Xil_Out32 是 posted write：连写 6 个 prompt 字节时 AWVALID/WVALID
-    // 一直拉高、也不逐笔等 B；本 tb 原来的 axw() 每笔写之间都插 idle 并且等 B，
-    // 所以"字节写不进"这类时序问题一直没被覆盖。这里的写序列与 sw/tess_main.c
-    // 完全一致：先 NP=6，再清指针，再 "ROMEO:" 六个字节，8 笔一口气连写。
+    // ---- 9. 背靠背 posted 写（上板 bug 复现场景）+"ROMEO:" 推理 -----------------
+    // 真实 PS 的 Xil_Out32 是 posted write：连写时 AWVALID/WVALID 一直拉高、也不逐笔等 B。
+    // 写序列：NP=6 → 清指针 0x200 → 6 个 'ROMEO:' token，8 笔一口气连写。
     b2b_a[0] = 32'h004; b2b_d[0] = 32'd6;
-    b2b_a[1] = 32'h008; b2b_d[1] = 32'h0000_0100;
-    b2b_a[2] = 32'h008; b2b_d[2] = {24'd0, 8'h52};   // 'R'
-    b2b_a[3] = 32'h008; b2b_d[3] = {24'd0, 8'h4F};   // 'O'
-    b2b_a[4] = 32'h008; b2b_d[4] = {24'd0, 8'h4D};   // 'M'
-    b2b_a[5] = 32'h008; b2b_d[5] = {24'd0, 8'h45};   // 'E'
-    b2b_a[6] = 32'h008; b2b_d[6] = {24'd0, 8'h4F};   // 'O'
-    b2b_a[7] = 32'h008; b2b_d[7] = {24'd0, 8'h3A};   // ':'
+    b2b_a[1] = 32'h008; b2b_d[1] = 32'h0000_0200;   // v21 清指针 = 0x200
+    for (i = 0; i < 6; i++) begin
+      b2b_a[2 + i] = 32'h008;
+      b2b_d[2 + i] = {23'd0, p_romeo[i]};
+    end
 
     b0 = b_cnt;
     bready <= 1'b1;                        // posted：B 不用等，来了就收
@@ -494,25 +659,26 @@ logic [63:0] tmp_w64;                  // f_wmem64() 返回值暂存
     chk("back-to-back: NP read back 6", (v[7:0] == 8'd6));
     axr(32'h008, v);
     chk("back-to-back: prompt pointer == 6", (v[4:0] == 5'd6));
-    chk("back-to-back: prompt_ram[0..5] == 'ROMEO:'",
-        (dut.u_core.prompt_ram[0] == 8'h52) && (dut.u_core.prompt_ram[1] == 8'h4F) &&
-        (dut.u_core.prompt_ram[2] == 8'h4D) && (dut.u_core.prompt_ram[3] == 8'h45) &&
-        (dut.u_core.prompt_ram[4] == 8'h4F) && (dut.u_core.prompt_ram[5] == 8'h3A));
+    chk("back-to-back: prompt_ram[0..5] == 'ROMEO:' tokens",
+        (dut.u_core.prompt_ram[0] == 9'd48) && (dut.u_core.prompt_ram[1] == 9'd45) &&
+        (dut.u_core.prompt_ram[2] == 9'd43) && (dut.u_core.prompt_ram[3] == 9'd35) &&
+        (dut.u_core.prompt_ram[4] == 9'd45) && (dut.u_core.prompt_ram[5] == 9'd27));
 
-    // 固件顺序是"先写 NP、后写字节"，NP 那一拍 PL 重画用的还是旧 prompt_ram；
-    // CTRL.start 时 PL 会再补画一次。这里不启动推理（太慢），手动再写一次 NP，
-    // 让 PL 用刚写进去的 6 个字节重画第 1 行。
+    // 固件顺序是"先写 NP、后写 token"，NP 那一拍 PL 重画用的还是旧 prompt_ram；
+    // 这里再写一次 NP，让 PL 用刚写进去的 6 个 token 重画第 1 行。
     axw(32'h004, 32'd6);
-    repeat (40) @(posedge clk);
-    chk("back-to-back: PL redraw row1 == '> ROMEO:'",
+    repeat (150) @(posedge clk);
+    chk("back-to-back: PL redraw row1 == \"> ROMEO:\"",
         (dut.u_core.u_lcd.char_mem[100] == 8'h3E) && (dut.u_core.u_lcd.char_mem[101] == 8'h20) &&
         (dut.u_core.u_lcd.char_mem[102] == 8'h52) && (dut.u_core.u_lcd.char_mem[103] == 8'h4F) &&
         (dut.u_core.u_lcd.char_mem[104] == 8'h4D) && (dut.u_core.u_lcd.char_mem[105] == 8'h45) &&
         (dut.u_core.u_lcd.char_mem[106] == 8'h4F) && (dut.u_core.u_lcd.char_mem[107] == 8'h3A));
+    chk("ROMEO prompt cursor: row=1 col=8",
+        (dut.u_core.prow == 5'd1) && (dut.u_core.pcol == 7'd8));
 
-    // ---- 10b. E2E：真·背靠背写进去的 prompt 必须被模型完整吃到 -----------------
-    // 'ROMEO:' / NP=6 的金标准首 token = 32 (空格)（Python 参考模型 + tb_model
-    // 同一份权重；v16/v19 权重下均为 32）。若 PL 只看到最后一个字节 ':'，首 token 就不是 32 -> 这里 FAIL。
+    // ---- 9b. E2E：真·背靠背写进去的 prompt 必须被模型完整吃到 -----------------
+    // 'ROMEO:' / NP=6 的 golden 首 2 token = GOLD_ROMEO0/1（Python 参考模型 + tb_model
+    // 同一份权重）。若 PL 只看到最后一个 token ':'，token 就不是 golden 值 -> 这里 FAIL。
     axw(32'h000, 32'h0000_0001);             // CTRL.start
     guard = 0;
     do begin
@@ -525,17 +691,30 @@ logic [63:0] tmp_w64;                  // f_wmem64() 返回值暂存
     do begin
       axr(32'h00C, v);
       guard = guard + 1;
-    end while ((v[1] !== 1'b1) && (guard < 500000));
+    end while ((v[1] !== 1'b1) && (guard < 800000));
     chk("b2b prompt E2E: polled STATUS.done = 1 (no timeout)", (v[1] === 1'b1));
 
-    axr(32'h010, v);
-    $display("[TB] b2b prompt E2E first token = %0d (0x%02x)", v[7:0], v[7:0]);
-    chk("b2b prompt E2E: model first token == 32 (空格) for 'ROMEO:'",
-        (v[8] === 1'b0) && (v[7:0] == 8'h20));
+    chk("b2b prompt E2E: sched produced 4 tokens total (2 First + 2 ROMEO)",
+        (tok_count == 4));
+    chk("b2b prompt E2E: sched token2 == golden ROMEO[0]", (tok_seen2 == GOLD_ROMEO0));
+    chk("b2b prompt E2E: sched token3 == golden ROMEO[1]", (tok_seen3 == GOLD_ROMEO1));
 
-    // ---- 10b-2. ROMEO: 这一轮的抓取缓冲 = 上板对照的逐条金标准 -----------------
-    // 板上（NGEN=48，抓满 64 条就冻结）读同样的槽位逐条比对：ROM 地址/数据、emb 前 8 字节、
-    // logits[0..3] 低 16 位、注意力分数前 4 个。这里只打印不判分（判分在 §7c 做过）。
+    axr(32'h010, v);
+    $display("[TB] b2b prompt E2E TOKEN#0 = %0d (0x%03h, empty=%0d)", v[8:0], v[8:0], v[9]);
+    chk("b2b prompt E2E: TOKEN#0 == golden ROMEO[0]",
+        (v[9] == 1'b0) && (v[31:10] == 22'd0) && (v[8:0] == GOLD_ROMEO0));
+    axr(32'h010, v);
+    $display("[TB] b2b prompt E2E TOKEN#1 = %0d (0x%03h, empty=%0d)", v[8:0], v[8:0], v[9]);
+    chk("b2b prompt E2E: TOKEN#1 == golden ROMEO[1]",
+        (v[9] == 1'b0) && (v[31:10] == 22'd0) && (v[8:0] == GOLD_ROMEO1));
+    axr(32'h010, v);
+    chk("b2b prompt E2E: read TOKEN again -> empty (bit9=1)", (v[9] == 1'b1));
+
+    // ---- 9c. ROMEO run 的 token 文本：接在上一轮光标 (cur_row,cur_col) 后 --------
+    //  token 光标跨 token/跨运行保持（初值只在复位置 (2,0)）；参考模型从 cur_row/cur_col 起。
+    chk_tok_text("ROMEO run", cur_row, cur_col, GOLD_ROMEO0, GOLD_ROMEO1);
+
+    // ---- 9d. ROMEO: 这一轮的抓取缓冲 = 上板对照的逐条金标准（只打印，判分在 §7c）----
     axr(32'h104, d0);
     $display("[TB] DBG(ROMEO:) count=%0d trig=0x%02h", d0[15:8], d0[7:0]);
     for (i = 0; i < 4; i++) begin
@@ -555,20 +734,17 @@ logic [63:0] tmp_w64;                  // f_wmem64() 返回值暂存
       $display("[TB] DBG(ROMEO:) buf[%0d] = 0x%08h", i, v);
     end
 
-    axr(32'h010, v);                         // 弹掉这 1 个 token，FIFO 回到空
-
-    // ---- 10c. PROMPT 写指针 0..31 回卷 ---------------------------------------
-    // 规格：每写一次 PROMPT 指针 +1，0..31 循环回卷。旧实现到 31 就停住，第 33 个
-    // 字节会覆盖 prompt_ram[31]，指针永远停在 31（写满 32 字节后的回卷不成立）。
-    axw(32'h008, 32'h0000_0100);             // 指针清零
-    for (i = 0; i < 33; i++) axw(32'h008, 32'h0000_0041 + i);   // 0x41..0x61
+    // ---- 10. PROMPT 写指针 0..31 回卷 ---------------------------------------
+    // 规格：每写一次 PROMPT 指针 +1，0..31 循环回卷。
+    axw(32'h008, 32'h0000_0200);             // 指针清零（v21 新清码）
+    for (i = 0; i < 33; i++) axw(32'h008, 32'h0000_0041 + i);   // token 0x41..0x61
     axr(32'h008, v);
     chk("wrap: after 33 prompt writes pointer == 1", (v[4:0] == 5'd1));
-    chk("wrap: 33rd byte landed at prompt_ram[0]", (dut.u_core.prompt_ram[0] == 8'h61));
-    chk("wrap: 32nd byte stayed at prompt_ram[31]", (dut.u_core.prompt_ram[31] == 8'h60));
-    chk("wrap: prompt_ram[1] still 2nd byte (0x42)", (dut.u_core.prompt_ram[1] == 8'h42));
+    chk("wrap: 33rd token landed at prompt_ram[0]", (dut.u_core.prompt_ram[0] == 9'h061));
+    chk("wrap: 32nd token stayed at prompt_ram[31]", (dut.u_core.prompt_ram[31] == 9'h060));
+    chk("wrap: prompt_ram[1] still 2nd token (0x042)", (dut.u_core.prompt_ram[1] == 9'h042));
 
-    // ---- 9. soft_reset
+    // ---- 11. soft_reset
     axw(32'h000, 32'h0000_0002);
     repeat (120) @(posedge clk);
     axr(32'h00C, v);
@@ -578,11 +754,11 @@ logic [63:0] tmp_w64;                  // f_wmem64() 返回值暂存
     axr(32'h008, v);
     chk("after soft_reset: prompt pointer = 0", (v[4:0] == 5'd0));
 
-    // 槽 48 = layer0 norm2 的 ksh；槽 49 = ss（走 0x100 第一窗口）
+    // 槽 48 = layer0 norm2 的 ksh；槽 49 = ss（走 0x100 第一窗口；缓冲为 ROMEO run）
     axw(32'h108, 16);
     axr(32'h108, v);
     $display("[TB] DBG ry slot80=0x%08h", v);
-    chk("DBG ry slot80 (res_yb dims64..127) 已抓到", (^v !== 1'bx));
+    chk("DBG ry slot80 (res_yb dims64..127) captured", (^v !== 1'bx));
     axw(32'h100, 48);
     axr(32'h100, v);
     $display("[TB] DBG ksh2 slot48=0x%08h (ksh=%0d)", v, v[4:0]);
@@ -590,7 +766,7 @@ logic [63:0] tmp_w64;                  // f_wmem64() 返回值暂存
     axw(32'h100, 49);
     axr(32'h100, v);
     $display("[TB] DBG ss2 slot49=0x%08h", v);
-    chk("DBG ss2 slot49: 非 0", (v != 32'd0));
+    chk("DBG ss2 slot49: non-zero", (v != 32'd0));
 
     // ---- 结论
     $display("[TB] %0d/%0d checks passed", npass, ntest);
@@ -599,9 +775,9 @@ logic [63:0] tmp_w64;                  // f_wmem64() 返回值暂存
     $finish;
   end
 
-  // 总超时保护（8M 拍 = 160 ms 仿真时间）
+  // 总超时保护（10M 拍 = 200 ms 仿真时间；NGEN=2 两轮推理约 2.6M 拍）
   initial begin
-    repeat (8_000_000) @(posedge clk);
+    repeat (10_000_000) @(posedge clk);
     $display("[FAIL] simulation global timeout");
     $fatal;
   end

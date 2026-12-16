@@ -9,13 +9,15 @@
 //    * amem   ：激活 BRAM，7,680 × 64 位字（同步读 1 拍 + 字节写）
 //    * cos/sin：RoPE Q15 表，256 × 64 位字（word[pos*2+w] 装 4 个 int16）
 //    * silu   ：SILU_LUT，32 × 64 位字（每字 8 个 int8）
-//    * prompt ：prompt ROM，8 个 9 位 token
-//    * sched  ：整模型调度器（prefill 8 token → 连续 decode 到 64 个 token）
+//    * prompt ：prompt ROM，12 个 9 位 token（v21 BPE，mem/hex/prompt.mem）
+//    * sched  ：整模型调度器（prefill 12 token → 连续 decode 48 个 token = 60 ≤ TMAX 128）
+//    * tok_detok：BPE token→字节 解码器（mem/hex/detok.mem，512×64）
 //    * lcd_text / uart_tx / uart_rx：显示与串口（display agent 已写好，未改）
 //
 //  行为：上电复位释放后等 20 ms → 自动 start；sched 每产出一个 token：
-//        token 当 ASCII 追加到 LCD 第 2 行起、同时从串口打印；
-//        LCD 第 1 行右侧显示 cycle 计数（十六进制）。
+//        token 经 tok_detok 解成文本字节，同类字节追加到 LCD 第 2 行起、同时从串口打印
+//        （v21 起 token 是 9-bit BPE id，不再直接当 ASCII）；不可打印字节统一显示 '.'；
+//        LCD 顶部行右侧显示 cycle 计数（十六进制）。
 //
 //  注意：mem/*.mem 是"每行一个十进制整数"，$readmemh 不认十进制/负数，
 //        所以 RTL 侧统一用 tools/tessera/make_hexmem.py 生成的 mem/hex/*.mem
@@ -39,8 +41,8 @@ module tess_top (
   output logic        uart_tx,
   input  logic        uart_rx
 );
-  localparam int NP   = 8;      // prompt token 数
-  localparam int NGEN = 48;     // 生成 token 数（8+48=56 ≤ 64）
+  localparam int NP   = 12;     // prompt token 数（v21：默认 prompt 12 token，对齐 prompt.mem）
+  localparam int NGEN = 48;     // 生成 token 数（12+48=60 ≤ TMAX=128）
   localparam logic [6:0] NP7   = NP;
   localparam logic [7:0] NGEN8 = NGEN;
 
@@ -199,8 +201,9 @@ module tess_top (
   logic [11:0] cw_addr;
   logic [7:0]  cw_data;
 
+  // token 缓冲：token_valid 拍锁存 9-bit token id；detok 逐字节解码后同时进 LCD 与 UART
   logic        tok_pend;
-  logic [7:0]  tok_ch;
+  logic [8:0]  tok_tok;
   logic [6:0]  tcol;
   logic [4:0]  trow;
   logic        hdr_done;
@@ -212,18 +215,46 @@ module tess_top (
   logic        done_pend;
   logic [1:0]  di;
 
-  localparam logic [1:0] W_IDLE = 2'd0, W_HDR = 2'd1, W_REF = 2'd2,
-                         W_TOK  = 2'd3;
-  logic [1:0] wst;
+  // UART 发送（token 文本经 detok 解码后先压缓冲再逐字节发；BPE token 最长 7 字节）
+  logic        tx_pend;
+  logic [7:0]  tx_ch;
+  logic        tx_busy;
+  logic        tx_start;
+  logic [7:0]  tx_buf [0:7];
+  logic [3:0]  tx_n, tx_i;
+  logic [7:0]  rx_data;
+  logic        rx_done, rx_busy;
+
+  localparam logic [2:0] W_IDLE = 3'd0, W_HDR = 3'd1, W_REF = 3'd2,
+                         W_TOK_REQ = 3'd3, W_TOK = 3'd4, W_TX = 3'd5;
+  logic [2:0] wst;
+
+  // ---- detokenizer：token → 文本字节（逐字节 1 拍）----
+  logic        dt_start;
+  logic [7:0]  dt_byte;
+  logic        dt_valid, dt_busy;
+  // 文本映射保持 v20：可打印(0x20..0x7E)原样，其余（含 0x0A）→ '.'（tess_top 不做换行）
+  wire [7:0]   dt_ch = (dt_byte >= 8'h20 && dt_byte <= 8'h7E) ? dt_byte : 8'h2E;
+
+  assign dt_start = (wst == W_TOK_REQ) && !dt_busy;
+
+  tok_detok u_detok (
+    .clk(sys_clk), .rst_n(rst_n),
+    .start(dt_start), .tok(tok_tok),
+    .out_byte(dt_byte), .out_valid(dt_valid), .busy(dt_busy), .done()
+  );
+
+  assign tx_start = tx_pend & ~tx_busy;
 
   always_ff @(posedge sys_clk) begin
     if (!rst_n) begin
       cw_en <= 1'b0; cw_addr <= '0; cw_data <= '0;
-      tok_pend <= 1'b0; tok_ch <= 8'h2E;
+      tok_pend <= 1'b0; tok_tok <= 9'd0;
       tcol <= 7'd0; trow <= 5'd1;
       hdr_done <= 1'b0; hi <= '0;
       ref_req <= 1'b0; ref_cnt <= '0; ref_val <= '0; ri <= '0;
       done_pend <= 1'b0; di <= '0;
+      tx_pend <= 1'b0; tx_ch <= 8'h00; tx_n <= 4'd0; tx_i <= 4'd0;
       wst <= W_IDLE;
     end else begin
       cw_en <= 1'b0;
@@ -236,17 +267,11 @@ module tess_top (
         ref_cnt <= ref_cnt + 20'd1;
       end
 
-      // token 字符 / done 标志
-      if (token_valid) begin
-        tok_pend <= 1'b1;
-        tok_ch   <= (token_out[7:0] >= 8'h20 && token_out[7:0] <= 8'h7E)
-                    ? token_out[7:0] : 8'h2E;              // 不可打印 → '.'
-      end
       if (done) done_pend <= 1'b1;
 
       case (wst)
         W_IDLE: begin
-          if (tok_pend)                 wst <= W_TOK;
+          if (tok_pend)                 wst <= W_TOK_REQ;
           else if (!hdr_done)           wst <= W_HDR;
           else if (ref_req) begin
             ref_val <= perf_cycle; ri <= '0; wst <= W_REF;
@@ -269,19 +294,49 @@ module tess_top (
           if (ri == 4'd11) begin ref_req <= 1'b0; wst <= W_IDLE; end
           else wst <= W_IDLE;
         end
+        W_TOK_REQ: begin
+          // 启动 detok（dt_start 在 !dt_busy 这一拍为高，本拍离开）
+          if (!dt_busy) begin
+            tok_pend <= 1'b0;
+            wst      <= W_TOK;
+          end
+        end
         W_TOK: begin
-          cw_en   <= 1'b1;
-          cw_addr <= trow * 12'd100 + {5'd0, tcol};
-          cw_data <= tok_ch;
-          tok_pend<= 1'b0;
-          if (tcol == 7'd99) begin
-            tcol <= '0;
-            trow <= (trow == 5'd29) ? 5'd1 : trow + 1'b1;
-          end else tcol <= tcol + 1'b1;
-          wst <= W_IDLE;
+          // 每个 dt_valid 出一字节：写 LCD + 压入 UART 缓冲（≤7 字节）
+          if (dt_valid) begin
+            cw_en   <= 1'b1;
+            cw_addr <= trow * 12'd100 + {5'd0, tcol};
+            cw_data <= dt_ch;
+            tx_buf[tx_n[2:0]] <= dt_ch;
+            tx_n   <= tx_n + 4'd1;
+            if (tcol == 7'd99) begin
+              tcol <= 7'd0;
+              trow <= (trow == 5'd29) ? 5'd1 : trow + 1'b1;
+            end else tcol <= tcol + 7'd1;
+          end
+          if (!dt_busy) begin
+            tx_i <= 4'd0;
+            wst  <= (tx_n != 4'd0) ? W_TX : W_IDLE;
+          end
+        end
+        W_TX: begin
+          // 逐字节启动 uart_tx；tx_start 由 uart 采样后撤 tx_pend
+          if (!tx_pend && !tx_busy && (tx_i < tx_n)) begin
+            tx_ch   <= tx_buf[tx_i[2:0]];
+            tx_pend <= 1'b1;
+            tx_i    <= tx_i + 4'd1;
+          end
+          if (tx_start) tx_pend <= 1'b0;
+          if (!tx_pend && (tx_i == tx_n) && !tx_busy) wst <= W_IDLE;
         end
         default: wst <= W_IDLE;
       endcase
+
+      // token_valid 锁存（放最后：与状态机同拍时以新 token 为准；正常推理 token 间隔很大）
+      if (token_valid) begin
+        tok_pend <= 1'b1;
+        tok_tok  <= token_out;
+      end
 
       // done 提示：第 3 行写 "DONE"（占用 4 拍，与 token/刷新共用写口）
       if (done_pend && wst == W_IDLE && !tok_pend && di < 4'd4) begin
@@ -309,27 +364,7 @@ module tess_top (
   );
 
   // ------------------------------------------------------------ 串口
-  logic       tx_pend;
-  logic [7:0] tx_ch;
-  logic       tx_busy;
-  logic       tx_start;
-  logic [7:0] rx_data;
-  logic       rx_done, rx_busy;
-
-  always_ff @(posedge sys_clk) begin
-    if (!rst_n) begin
-      tx_pend <= 1'b0; tx_ch <= 8'h00;
-    end else if (token_valid) begin
-      tx_pend <= 1'b1;
-      tx_ch   <= (token_out[7:0] >= 8'h20 && token_out[7:0] <= 8'h7E)
-                 ? token_out[7:0] : 8'h2E;
-    end else if (tx_start) begin
-      tx_pend <= 1'b0;
-    end
-  end
-
-  assign tx_start = tx_pend & ~tx_busy;
-
+  // tx_pend/tx_ch/tx_buf 的驱动在字符写入器的状态机里（W_TOK / W_TX），见上。
   uart_tx u_tx (
     .clk(sys_clk), .rst_n(rst_n), .tx_start(tx_start), .tx_data(tx_ch),
     .tx(uart_tx), .tx_busy(tx_busy)

@@ -73,3 +73,11 @@ tools/tessera/teacher_v2.npz
 # ---- int8 ROM BRAM probe: generated init files ----
 scripts/int8rom_probe/rom*.mem
 scripts/int8rom_probe2/*.mem
+# 固件自检可执行（Windows 构建产物，源码在 sw/）
+sw/*.exe
+# 临时脚本/日志
+results/exp/_tmp_*
+results/_readme_*
+results/_run_all_*
+results/_patch_*
+results/_fix_*

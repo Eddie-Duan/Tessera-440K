@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
-"""Tessera-440K 对拍向量生成。
+"""Tessera-440K 对拍向量生成（v21 BPE 9-bit 协议）。
 
 输出（results/vectors/）：
-  prompt.mem   8 个字节级 token（ASCII "tessera!"），一行一个
+  prompt.mem   默认 prompt 的 12 个 BPE token（9-bit：0..511，0=EOS），一行一个十进制
   golden.json  prefill 后 8 步的 logits（每步 512 个整数）+ argmax +
-               第 0 层注意力分数/概率 + KV 内容 + 各算子中间量，供 RTL 逐步对拍
+                第 0 层注意力分数/概率 + KV 内容 + 各算子中间量，供 RTL 逐步对拍
 
 单独运行：python tools/tessera/gen_vectors.py（SH 从 rtl/params.svh 读回）
 """
@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 import quantize
@@ -20,11 +21,16 @@ import ref_int as R
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "results" / "vectors"
 
-# 演示 prompt（8 个字节级 token）：板上 NGEN=48，所以这 8 字节后面会接 48 个生成 token。
-# 用英文开头而不是 b"tessera!"：训练语料是英文，"tessera!" 不在分布内，训练后的模型
-# 会把它当"一段话结束"，接着连发换行（屏幕上看起来是空白）；换成 ENGLISH SEED 之后
-# 能直接看到训练出来的英文续写。
-PROMPT = b"First:\n\n"      # 8 个字节级 token
+# BPE 辅助（prompt 口径唯一来源）：tools/tessera/bpe/emit_rtl_tables.py
+_BPE_DIR = Path(__file__).resolve().parent / "bpe"
+if str(_BPE_DIR) not in sys.path:
+    sys.path.insert(0, str(_BPE_DIR))
+import emit_rtl_tables as BPE  # noqa: E402
+
+# 演示 prompt（BPE 9-bit）："It was the best of times, it was" → 12 个 token。
+# 板上 NGEN=48，所以这 12 个 prompt token 后面会接 48 个生成 token。
+PROMPT = BPE.encode_text(BPE.DEFAULT_TEXT)
+assert PROMPT == [39, 93, 162, 121, 62, 409, 149, 287, 355, 170, 83, 135], PROMPT
 N_STEPS = 8                 # prefill 后取 8 个 logits 向量
 
 
@@ -41,7 +47,7 @@ def _kv(model):
 
 
 def build(weights, luts, sh, tables=None, trace=True):
-    """跑 prompt 的 8 步，返回 golden 字典（tables = per-channel MUL/SH）"""
+    """跑 prompt 的 8 步，返回 golden 字典（tables = per-channel MUL/SH；prompt 为 BPE 9-bit）"""
     tables = tables or {}
     model = R.Tessera(weights, luts, sh,
                       {k: v[0] for k, v in tables.items()},
@@ -52,21 +58,27 @@ def build(weights, luts, sh, tables=None, trace=True):
         dbg = {}
         if s == 0:
             logits = model.prefill(PROMPT, dbg=dbg)[-1]     # 只取末位（预测下一 token）
-            note = "prefill 末位(pos=7)"
+            note = f"prefill 末位(pos={len(PROMPT) - 1})"
         else:
             logits = model.decode_one(steps[-1]["argmax"], dbg=dbg)
             note = "decode 单 token"
         steps.append(_step(s, logits, dbg, model, note))
     return {
         "meta": {
-            "prompt": PROMPT.decode("ascii"),
+            "prompt": BPE.DEFAULT_TEXT,
             "tokens": list(PROMPT),
             "n_steps": N_STEPS,
             "TMAX": R.TMAX,
             "seed": quantize.SEED,
             "sh": {k: int(sh[k]) for k in R.SH_KEYS},
-            "说明": "step0 的 logits 来自 prefill 的第 7 位（预测第 9 个 token）；"
-                    "step s 的输入是 step s-1 的 argmax。logits 为 int32。",
+            "token_bits": 9,
+            "vocab": BPE.V,
+            "eos_id": BPE.EOS_ID,
+            "calib_tokens": list(quantize.CALIB_PROMPT),
+            "calib_text": BPE.CALIB_TEXT,
+            "说明": f"step0 的 logits 来自 prefill 的第 {len(PROMPT) - 1} 位"
+                    f"（预测第 {len(PROMPT) + 1} 个 token）；"
+                    "step s 的输入是 step s-1 的 argmax。logits 为 int32；token 为 9-bit（0..511，0=EOS）。",
         },
         "steps": steps,
     }
@@ -106,7 +118,8 @@ def main(weights=None, luts=None, sh=None, tables=None):
     (OUT / "golden.json").write_text(
         json.dumps(golden, ensure_ascii=False) + "\n", encoding="utf-8")
     am = [s["argmax"] for s in golden["steps"]]
-    print(f"[vectors] prompt={PROMPT!r} 8 步 argmax={am} -> {OUT}")
+    print(f"[vectors] prompt={PROMPT!r}（{len(PROMPT)} token，BPE 9-bit）"
+          f" {N_STEPS} 步 argmax={am} -> {OUT}")
     return golden
 
 

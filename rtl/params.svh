@@ -1,28 +1,28 @@
 // Tessera-440K 量化参数 —— 由 tools/tessera/quantize.py 自动生成，勿手改
 `ifndef TESS_PARAMS_SVH
 `define TESS_PARAMS_SVH
-// 训练权重 trained.npz, 标定 prompt=b'tessera!' (8 token), 标定前向 8 趟
+// 训练权重 trained.npz, 标定 prompt='tessera!' (BPE [80, 388, 96, 61, 3], 5 token), 标定前向 8 趟
 // 语义（有 per-channel 表时）：y_q[n] = sat8(rs(y32[n]*MUL[n], 7+SH[n]))
 // 语义（无表 / 兜底）：y_q = sat8(rs(y32, SH))；SH = max(0, bitlen(max|y32|) - 7)
 // 残差：r = sat8(x + rs(y_q, SH_ADD))，加数就是上一步的 y_q
 
-localparam int SH_WQ_L0      = 12;   // max|y32| = 342613
-localparam int SH_WK_L0      = 11;   // max|y32| = 228932
-localparam int SH_WV_L0      = 11;   // max|y32| = 209331
-localparam int SH_WO_L0      = 11;   // max|y32| = 335382
-localparam int SH_GATE_L0    = 13;   // max|y32| = 873324
-localparam int SH_UP_L0      = 13;   // max|y32| = 878778
-localparam int SH_DOWN_L0    =  7;   // max|y32| = 391398
-localparam int SH_WQ_L1      = 13;   // max|y32| = 830591
-localparam int SH_WK_L1      = 13;   // max|y32| = 664204
-localparam int SH_WV_L1      = 12;   // max|y32| = 375197
-localparam int SH_WO_L1      = 11;   // max|y32| = 429617
-localparam int SH_GATE_L1    = 13;   // max|y32| = 975612
-localparam int SH_UP_L1      = 14;   // max|y32| = 1064182
-localparam int SH_DOWN_L1    = 10;   // max|y32| = 1139718
+localparam int SH_WQ_L0      = 10;   // max|y32| = 113774
+localparam int SH_WK_L0      = 11;   // max|y32| = 139975
+localparam int SH_WV_L0      = 10;   // max|y32| = 107648
+localparam int SH_WO_L0      = 10;   // max|y32| = 328529
+localparam int SH_GATE_L0    = 13;   // max|y32| = 1114770
+localparam int SH_UP_L0      = 13;   // max|y32| = 1040155
+localparam int SH_DOWN_L0    =  7;   // max|y32| = 582539
+localparam int SH_WQ_L1      = 11;   // max|y32| = 255457
+localparam int SH_WK_L1      = 12;   // max|y32| = 397768
+localparam int SH_WV_L1      = 11;   // max|y32| = 203383
+localparam int SH_WO_L1      = 10;   // max|y32| = 355503
+localparam int SH_GATE_L1    = 13;   // max|y32| = 737746
+localparam int SH_UP_L1      = 13;   // max|y32| = 726868
+localparam int SH_DOWN_L1    = 11;   // max|y32| = 824491
 
-localparam int SH_AV_L0      =  7;   // max|AV y32| = 16256
-localparam int SH_AV_L1      =  7;   // max|AV y32| = 16129
+localparam int SH_AV_L0      =  7;   // max|AV y32| = 16129
+localparam int SH_AV_L1      =  7;   // max|AV y32| = 16256
 localparam int SH_ADD_L0     =  2;   // 公式值 0 + 残差分辨率修正 2（加数 max|y_q| = 127）
 localparam int SH_ADD_L1     =  2;   // 公式值 0 + 残差分辨率修正 2（加数 max|y_q| = 127）
 

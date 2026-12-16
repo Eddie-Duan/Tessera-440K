@@ -2,7 +2,9 @@
 // ============================================================================
 //  tb_model.sv —— 整模型端到端对拍（RTL 版顶层，无 LCD）—— int8 权重格式
 //
-//  用与 tess_top 相同的存储模型载入 mem/hex/*.mem，跑 prompt（默认 8 token）的
+//  用与 tess_top 相同的存储模型载入 mem/hex/*.mem，跑 prompt（默认 12 token，
+//  v21 BPE：mem/hex/prompt.mem = 9-bit token，一行一个 hex，默认 prompt
+//  "It was the best of times, it was" = [39,93,162,121,62,409,149,287,355,170,83,135]）的
 //  prefill，把 LM Head 的 512 个 logits 写 results/rtl_logits.txt；给出 +ng=N 时
 //  继续 decode N 个 token，全部步骤的 logits 写 results/rtl_logits_all.txt。
 //  之后由 tools/tessera/compare_e2e.py 与 results/vectors/golden.json 逐值比对，
@@ -16,6 +18,7 @@
 //    * waddr 17-bit = {arr[1:0], addr[14:0]}，arr=waddr[16:15]；wdata 32-bit（1 拍延迟）；
 //    * γ = mem/hex/gram.mem（64 行×16 hex）；gaddr[5:0]（行 r*16+q，r=0..3 依次
 //      L0_G1,L0_G2,L1_G1,L1_G2），gdata 64-bit（1 拍延迟）。
+//  v21 协议：token 9-bit（0=EOS，0..511）；prompt_rom/pdata 均为 9-bit。
 // ============================================================================
 `include "tess_pkg.svh"
 
@@ -156,9 +159,9 @@ module tb_model;
   // ---------------------------------------------------------------- 主流程
   integer fd, i, ng, np, r;
   initial begin
-    n_prompt = 7'd8;
+    n_prompt = 7'd12;
     n_gen    = 8'd0;
-    if (!$value$plusargs("np=%d", np)) np = 8;
+    if (!$value$plusargs("np=%d", np)) np = 12;
     if (!$value$plusargs("ng=%d", ng)) ng = 0;
     n_prompt = np[6:0];
     n_gen    = ng[7:0];

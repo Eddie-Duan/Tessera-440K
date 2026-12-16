@@ -10,20 +10,23 @@
 //    * 外围改由 PS 控制：
 //        - 时钟/复位来自 PS（FCLK_CLK0 = 50 MHz、proc_sys_reset）
 //        - 不再上电自动 start，改成 AXI 写 CTRL.start 触发一次 prefill
-//        - prompt 从 ROM 变成 32×8 的 BRAM，PS 逐字节写入
-//        - 生成的 token 进 16 深 FIFO，等 PS 读 TOKEN（不再直接推串口）
+//        - prompt 从 ROM 变成 32×9 的 BRAM（v21 BPE：9-bit token id），PS 逐个 token 写入
+//        - 生成的 token 进 16 深 9-bit FIFO，等 PS 读 TOKEN（不再直接推串口）
 //        - LCD 文本改由 PL 自己写：PS 写 NP 时 PL 把 "> prompt" 画到第 1 行，
 //          sched 每出一个 token，PL 把它的 ASCII 追加到第 2 行起。
-//          AXI 的 LCDTXT 窗口保留为兼容（只写影子寄存器），PS 不再需要画屏。
+//          v21 起 prompt/token 都经 tok_detok（mem/hex/detok.mem，512×64）解码成字节
+//          逐拍写屏；AXI 的 LCDTXT 窗口保留为兼容（只写影子寄存器），PS 不再需要画屏。
 //
 //  寄存器映射（32 位地址 / 32 位数据，字节偏移）：
 //    0x00 CTRL    bit0=start（写 1 触发一次 prefill）；bit1=soft_reset（写 1）
 //    0x04 NP      prompt 长度（1..32）
-//    0x08 PROMPT  写：低 8 位是一个 prompt 字节，内部指针自增（0..31 回卷）；
-//                 写 0x100 清零指针；读：当前指针。写 NP / CTRL.start 只触发
-//                 PL 重画第 1 行，不会动这个指针，也不会清已写入的字节。
+//    0x08 PROMPT  写：低 9 位是一个 prompt token id（v21 BPE，0..511），内部指针自增
+//                 （0..31 回卷）；写 0x200（w_data[9:0]==10'h200）清零指针（旧 0x100
+//                 与 token 256 冲突，已作废）；读：当前指针。写 NP / CTRL.start 只触发
+//                 PL 重画第 1 行，不会动这个指针，也不会清已写入的 token。
 //    0x0C STATUS  bit0=busy；bit1=done
-//    0x10 TOKEN   读：弹出 FIFO 头（低 8 位）；FIFO 空时 bit8=1
+//    0x10 TOKEN   读：{22'd0, fifo_empty, tok_head[8:0]}——低 9 位是 token id（0..511），
+//                 bit9=1 表示 FIFO 空；读即弹出 FIFO 头。
 //    0x14 CYCLES  最近一次推理周期数低 16 位
 //    0x18 CYCLES  最近一次推理周期数高 16 位
 //    0x40..0xC7F  LCDTXT 写：**兼容保留**。现在只把字节写进内部影子寄存器
@@ -219,8 +222,8 @@ module tess_axil_core #(
   (* rom_style = "block" *) logic [63:0] sin_rom[0:255];
   (* rom_style = "block" *) logic [63:0] silu_rom[0:31];
 
-  // prompt：32×8 的 BRAM（PS 写，sched 组合读；32 字节走 LUTRAM 很便宜）
-  (* ram_style = "distributed" *) logic [7:0] prompt_ram [0:31];
+  // prompt：32×9 的 BRAM（PS 写，sched 组合读；32 个 9-bit token 走 LUTRAM 很便宜）
+  (* ram_style = "distributed" *) logic [8:0] prompt_ram [0:31];
 
   initial begin
     `ifndef NO_ROM
@@ -232,7 +235,7 @@ module tess_axil_core #(
     $readmemh("mem/hex/rope_sin.mem", sin_rom);
     $readmemh("mem/hex/silu_lut.mem", silu_rom);
     `endif
-    for (int i = 0; i < 32; i++) prompt_ram[i] = 8'h00;
+    for (int i = 0; i < 32; i++) prompt_ram[i] = 9'h000;
   end
 
   // ============================================================ sched
@@ -316,7 +319,7 @@ module tess_axil_core #(
   always_ff @(posedge sys_clk) cdata     <= cos_rom[caddr];
   always_ff @(posedge sys_clk) sdata     <= sin_rom[saddr];
   always_ff @(posedge sys_clk) silu_data <= silu_rom[silu_addr];
-  assign pdata = {1'b0, prompt_ram[paddr[4:0]]};
+  assign pdata = prompt_ram[paddr[4:0]];      // 9-bit token id（v21 BPE）
 
 `ifdef TESS_DBG
   // 只读辅助（tb_axil 用）：按字地址读权重 ROM / 按 64-bit 字索引读 / 读 γ ROM。
@@ -348,22 +351,22 @@ module tess_axil_core #(
   wire [7:0] np_new = (w_data_r[7:0] == 8'd0)  ? 8'd1  :
                       (w_data_r[7:0] >  8'd32) ? 8'd32 : w_data_r[7:0];
 
-  // ---- FIFO（深度 16，9 位无效：只存低 8 位字符）----
+  // ---- FIFO（深度 16，9-bit token id；v21 BPE 0..511）----
   localparam int FD = 16;
-  logic [7:0]  fifo_mem [0:FD-1];
+  logic [8:0]  fifo_mem [0:FD-1];
   logic [4:0]  fifo_cnt;            // 0..16
   logic [3:0]  fifo_wp, fifo_rp;
   wire         fifo_full  = (fifo_cnt == 5'd16);
   wire         fifo_empty = (fifo_cnt == 5'd0);
   wire         tok_push   = token_valid & ~fifo_full;
-  wire [7:0]   tok_head   = fifo_mem[fifo_rp];
+  wire [8:0]   tok_head   = fifo_mem[fifo_rp];
 
   always_ff @(posedge sys_clk) begin
     if (!app_rst_n) begin
       fifo_cnt <= 5'd0; fifo_wp <= 4'd0; fifo_rp <= 4'd0;
     end else begin
       if (tok_push) begin
-        fifo_mem[fifo_wp] <= token_out[7:0];
+        fifo_mem[fifo_wp] <= token_out;
         fifo_wp <= fifo_wp + 4'd1;
       end
       if (tok_pop && !fifo_empty) fifo_rp <= fifo_rp + 4'd1;
@@ -415,7 +418,7 @@ module tess_axil_core #(
   // PS 侧是 posted write：连写 6 个字节时 AWVALID/WVALID 一直拉高、也不等 BRESP，
   // 所以这三条必须在 RTL 里同时成立（tb_axil 10a/10b/10c 场景守着）：
   //   1. 每写一次 PROMPT，指针 +1，到 31 后回卷到 0（0..31 循环，不能停在 31）；
-  //   2. 写 0x100 / 软复位只清指针，不动已写入的字节；
+  //   2. 写 0x200 / 软复位只清指针，不动已写入的 token；
   //   3. 写 NP / CTRL.start 只触发 PL 重画第 1 行，绝不碰指针或 prompt_ram；
   //      显示侧对 prompt_ram 是异步读（不占写口），所以 PS 写字节和 PL 画屏
   //      不会互相阻塞，显示最多滞后一个字符的绘制节拍。
@@ -423,23 +426,24 @@ module tess_axil_core #(
   // 寄存器挤在同一个 always_ff 里（v2 的显示逻辑就挂在那组寄存器上）。
   wire [4:0] prompt_ptr_next = (prompt_ptr == 5'd31) ? 5'd0 : (prompt_ptr + 5'd1);
   wire       prompt_wr_fire  = wr_fire && wr_is_pr;
-  wire       prompt_clr_fire = prompt_wr_fire && (w_data_r[8:0] == 9'h100);
+  // v21：清指针写 0x200（w_data[9:0]==10'h200）；旧 0x100 与 token 256 冲突，作废
+  wire       prompt_clr_fire = prompt_wr_fire && (w_data_r[9:0] == 10'h200);
   wire       prompt_byte_wr  = prompt_wr_fire && !prompt_clr_fire;
 
   always_ff @(posedge sys_clk) begin
     if (!app_rst_n) begin
       prompt_ptr <= 5'd0;
     end else if (prompt_clr_fire) begin
-      prompt_ptr <= 5'd0;                       // 写 0x100：指针归零
+      prompt_ptr <= 5'd0;                       // 写 0x200：指针归零
     end else if (prompt_byte_wr) begin
       prompt_ptr <= prompt_ptr_next;            // 0..31 回卷
     end
   end
 
   // prompt_ram 的写口不放进任何带复位的 always_ff，Vivado 才能稳定推断出
-  // 分布式 RAM（32x8 -> RAM32M），而不是被"寄存器 + 异步复位"实现掉。
+  // 分布式 RAM（32x9 -> RAM32M 之类 LUTRAM），而不是被"寄存器 + 异步复位"实现掉。
   always_ff @(posedge sys_clk) begin
-    if (app_rst_n && prompt_byte_wr) prompt_ram[prompt_ptr] <= w_data_r[7:0];
+    if (app_rst_n && prompt_byte_wr) prompt_ram[prompt_ptr] <= w_data_r[8:0];
   end
 
   always_ff @(posedge sys_clk) begin
@@ -481,7 +485,7 @@ module tess_axil_core #(
   //   48..55 step0（decode）的前 4 笔 KV 写，每笔占 2 槽：
   //          槽 48+2k = {2'd0, layer, pos0[6:0], addr[14:0]}
   //          槽 49+2k = {24'd0, data[7:0]}
-  //   56..63 生成的 token    {24'd0, token_out[7:0]}（token_valid 时）
+  //   56..63 生成的 token    {23'd0, token_out[8:0]}（token_valid 时；v21 9-bit token）
   localparam int DBG_D = 128;
   (* ram_style = "distributed" *) logic [31:0] dbg_buf [0:DBG_D-1];
   logic [5:0]  dbg_idx;            // 读口索引（写 0x100 设置）
@@ -532,7 +536,7 @@ module tess_axil_core #(
       12'h008: rd_data = {27'd0, prompt_ptr};
       12'h00C: rd_data = {30'd0, done_sticky, busy};
       12'h010: begin
-        rd_data = {23'd0, fifo_empty, tok_head};
+        rd_data = {22'd0, fifo_empty, tok_head};     // v21：bit9=空，[8:0]=9-bit token
         tok_pop = ar_fire & ~fifo_empty;
       end
       12'h014: rd_data = {16'd0, perf_cycle[15:0]};
@@ -689,7 +693,7 @@ module tess_axil_core #(
       dq_pn        = dq_pn + 3'd1;
     end else if (ev_tk) begin
       dq_ps[dq_pn] = 6'd56 + {2'b0, dbg_tk_n};
-      dq_pd[dq_pn] = {24'd0, token_out[7:0]};
+      dq_pd[dq_pn] = {23'd0, token_out};          // v21：完整 9-bit token（bits[8:0]）
       dq_pn        = dq_pn + 3'd1;
     end
   end
@@ -794,12 +798,12 @@ module tess_axil_core #(
   // 在写响应路径上（每次写后插寄存器读回、把写次数从 3000 降到 500 都没用，
   // 而 DAP 直接写 0x43C00040 却成功）。所以 LCD 文本完全由 PL 生成，PS 不再
   // 碰字符缓冲，AXI 的 LCDTXT 窗口降级成"兼容写口"：
-  //   * PS 写 NP（0x04）    → 第 1 行重画 "> " + prompt_ram[0..NP-1]
+  //   * PS 写 NP（0x04）    → 第 1 行重画 "> " + detok(prompt_ram[0..NP-1])
   //   * CTRL.start 写 bit0  → 推理开始前再补画一次 prompt。裸机固件的顺序是
-  //                           "先写 NP、再写 PROMPT 字节"，NP 那一拍 prompt_ram
+  //                           "先写 NP、再写 PROMPT token"，NP 那一拍 prompt_ram
   //                           可能还没写全；start 时数据一定到齐，以这次为准。
-  //   * sched token_valid   → 把 token 的 ASCII 追加到第 2 行起（与 FIFO 推送
-  //                           同一时机；即使 FIFO 满也照样上屏）
+  //   * sched token_valid   → 把 token 经 detok 解码出的字节追加到第 2 行起（与
+  //                           FIFO 推送同一时机；即使 FIFO 满也照样上屏）
   //   * 0x0A → 换行；<0x20 或 >0x7E → '.'；满 100 列换行；
   //     行 2..29 循环覆盖（最简单的"滚动"）
   //   * 第 0 行保留 PL 标题 "TESSERA-440K"，追加器永远从第 1 行起写
@@ -861,24 +865,61 @@ module tess_axil_core #(
     else if (hdr_wr)       hdr_i <= hdr_i + 4'd1;
   end
 
-  // ---- prompt 光标（第 1 行）----
-  logic        prompt_active;
-  logic [7:0]  prompt_idx;          // 0..NP+1（前 2 个是 "> " 前缀）
-  logic [7:0]  np_draw;             // 本次绘制的 NP
+  // ---- v21 BPE detokenizer：prompt 回显与 token 文本都经 tok_detok 逐字节输出 ----
+  // 单个 tok_detok 由 prompt / token 两个小 FSM 分时复用：两者都只在 !dt_busy 时启动，
+  // 且 token FSM 只在 prompt 画完（!prompt_active）后才启动，所以不会互相抢占。
+  // 字节 → 光标规则与 v20 一致：0x0A 只换行不写；非打印→'.'；满 100 列换行；
+  // 行 2..29 循环（prompt 从第 1 行起，第 1 行之后同样是第 2 行……）。
+  logic        dt_start;
+  logic [8:0]  dt_tok;
+  logic [7:0]  dt_byte;
+  logic        dt_valid, dt_busy, dt_done;
+
+  // prompt 流状态机：P_GT 写 '>' → P_SP 写 ' ' → 逐 token [P_REQ 启动 / P_WAIT 等字节]
+  localparam logic [2:0] P_IDLE = 3'd0, P_GT = 3'd1, P_SP = 3'd2,
+                         P_REQ  = 3'd3, P_WAIT = 3'd4;
+  logic [2:0] pst;
+  // token 流状态机：T_REQ 启动 detok / T_WAIT 等字节
+  localparam logic [1:0] T_IDLE = 2'd0, T_REQ = 2'd1, T_WAIT = 2'd2;
+  logic [1:0] tst;
+
+  // ---- 光标 ----
+  wire         prompt_active = (pst != P_IDLE);
+  logic [5:0]  pidx;               // 当前正在解码的 prompt token 下标（0..31）
+  logic [5:0]  np_draw;            // 本次重画的 token 数（1..32）
   logic [4:0]  prow;
   logic [6:0]  pcol;
-  wire  [4:0]  prompt_rd_idx = prompt_idx[4:0] - 5'd2;   // mod 32 回卷，索引 0..31
-  wire  [7:0]  prompt_ch = (prompt_idx == 8'd0) ? CH_GT :
-                           (prompt_idx == 8'd1) ? CH_SP :
-                           txt_sanitize(prompt_ram[prompt_rd_idx]);
-
-  // ---- token 缓冲（第 2 行起；token 间隔是整次前向推理，1 个字节的缓冲足够）----
-  logic        tok_pend;
-  logic [7:0]  tok_ch;
   logic [4:0]  trow;
   logic [6:0]  tcol;
 
-  // ---- 写口仲裁：标题（复位后 12 拍）> prompt > token ----
+  // token 缓冲：token_valid 拍锁存 9-bit token id；detok 解码期间逐字节写屏
+  logic        tok_pend;
+  logic [8:0]  tok_tok;
+
+  // 两个 FSM 对 detok 的共享：pst==P_REQ 时给 prompt token，否则给 token 缓冲
+  assign dt_start = ((pst == P_REQ) && !dt_busy) || ((tst == T_REQ) && !dt_busy);
+  assign dt_tok   = (pst == P_REQ) ? prompt_ram[pidx[4:0]] : tok_tok;
+
+  tok_detok u_detok (
+    .clk(sys_clk), .rst_n(app_rst_n),
+    .start(dt_start), .tok(dt_tok),
+    .out_byte(dt_byte), .out_valid(dt_valid), .busy(dt_busy), .done(dt_done)
+  );
+
+  // 当前 detok 字节（经 sanitize）：0x0A 换行保留、非打印→'.'
+  wire [7:0] dt_ch = txt_sanitize(dt_byte);
+
+  // 写口授权：
+  //   tok_byte：token 文本字节（T_WAIT 期间）—— 优先，prompt 前缀/回显给它让路，
+  //             这样 PS 在 token 解码中途写 NP 也不会丢 token 字节
+  //   pgt_wr / psp_wr：prompt 的 "> " 前缀（等 hdr_done、且当拍没有 token 字节）
+  //   prm_byte：prompt 回显字节（P_WAIT 期间；与 T_WAIT 不会同时为真）
+  wire tok_byte = (tst == T_WAIT) && dt_valid;
+  wire prm_byte = (pst == P_WAIT) && dt_valid && (tst != T_WAIT);
+  wire pgt_wr   = (pst == P_GT) && hdr_done && !tok_byte;
+  wire psp_wr   = (pst == P_SP) && !tok_byte;
+
+  // ---- 写口仲裁：标题（复位后 12 拍）> token 字节 > prompt 前缀/回显 ----
   logic        lcd_wr_en;
   logic [11:0] lcd_wr_addr;
   logic [7:0]  lcd_wr_data;
@@ -891,75 +932,116 @@ module tess_axil_core #(
       lcd_wr_en   = 1'b1;
       lcd_wr_addr = {8'd0, hdr_i};                       // 行 0，列 0..11
       lcd_wr_data = HDR[(HDR_N-1-hdr_i)*8 +: 8];
-    end else if (prompt_active) begin
-      lcd_wr_en   = (prompt_ch != CH_LF);                // 换行只推光标
-      lcd_wr_addr = {7'd0, prow} * 12'd100 + {5'd0, pcol};
-      lcd_wr_data = prompt_ch;
-    end else if (tok_pend) begin
-      lcd_wr_en   = (tok_ch != CH_LF);
+    end else if (tok_byte) begin
+      lcd_wr_en   = (dt_ch != CH_LF);                    // 换行只推光标
       lcd_wr_addr = {7'd0, trow} * 12'd100 + {5'd0, tcol};
-      lcd_wr_data = tok_ch;
+      lcd_wr_data = dt_ch;
+    end else if (pgt_wr) begin
+      lcd_wr_en   = 1'b1;
+      lcd_wr_addr = {7'd0, prow} * 12'd100 + {5'd0, pcol};
+      lcd_wr_data = CH_GT;
+    end else if (psp_wr) begin
+      lcd_wr_en   = 1'b1;
+      lcd_wr_addr = {7'd0, prow} * 12'd100 + {5'd0, pcol};
+      lcd_wr_data = CH_SP;
+    end else if (prm_byte) begin
+      lcd_wr_en   = (dt_ch != CH_LF);
+      lcd_wr_addr = {7'd0, prow} * 12'd100 + {5'd0, pcol};
+      lcd_wr_data = dt_ch;
     end
   end
 
-  // ---- prompt 绘制状态机：每个 clk 写一个字符（最多 34 拍）----
+  // ---- prompt 绘制状态机：写 "> " 前缀，然后逐 token 经 detok 回显 ----
+  // 重画耗时 ≈ 2 + Σ(len_i + 4) 拍 + hdr 等待；旧"34 拍画完"的假设不再成立。
   always_ff @(posedge sys_clk) begin
     if (!app_rst_n) begin
-      prompt_active <= 1'b0;
-      prompt_idx    <= 8'd0;
-      np_draw       <= 8'd0;
-      prow          <= 5'd1;
-      pcol          <= 7'd0;
+      pst     <= P_IDLE;
+      pidx    <= 6'd0;
+      np_draw <= 6'd8;
+      prow    <= 5'd1;
+      pcol    <= 7'd0;
     end else if (wr_fire && wr_is_np) begin
       // PS 写 NP：立刻重画第 1 行（np_new 已钳到 1..32）
-      prompt_active <= 1'b1;
-      prompt_idx    <= 8'd0;
-      np_draw       <= np_new;
-      prow          <= 5'd1;
-      pcol          <= 7'd0;
+      pst     <= P_GT;
+      pidx    <= 6'd0;
+      np_draw <= np_new[5:0];
+      prow    <= 5'd1;
+      pcol    <= 7'd0;
     end else if (wr_fire && wr_is_ctrl && w_data_r[0]) begin
-      // 推理开始前再补画一次：保证"先写 NP 再写 prompt 字节"的固件顺序
-      // 最终上屏的内容与本次推理用的 prompt 一致。
-      prompt_active <= 1'b1;
-      prompt_idx    <= 8'd0;
-      np_draw       <= np_reg;
-      prow          <= 5'd1;
-      pcol          <= 7'd0;
-    end else if (prompt_active && hdr_done) begin
-      if (prompt_ch == CH_LF) begin
-        pcol <= 7'd0;
-        prow <= txt_next_row(prow);
-      end else if (pcol == LAST_COL) begin
-        pcol <= 7'd0;
-        prow <= txt_next_row(prow);
-      end else begin
-        pcol <= pcol + 7'd1;
-      end
-      if (prompt_idx == (np_draw + 8'd1)) prompt_active <= 1'b0;
-      else                                prompt_idx    <= prompt_idx + 8'd1;
+      // 推理开始前再补画一次：保证"先写 NP 再写 prompt token"的固件顺序
+      pst     <= P_GT;
+      pidx    <= 6'd0;
+      np_draw <= np_reg[5:0];
+      prow    <= 5'd1;
+      pcol    <= 7'd0;
+    end else begin
+      case (pst)
+        P_GT: begin
+          if (pgt_wr) begin
+            if (pcol == LAST_COL) begin pcol <= 7'd0; prow <= txt_next_row(prow); end
+            else                        pcol <= pcol + 7'd1;
+            pst <= P_SP;
+          end
+        end
+        P_SP: begin
+          if (psp_wr) begin
+            if (pcol == LAST_COL) begin pcol <= 7'd0; prow <= txt_next_row(prow); end
+            else                        pcol <= pcol + 7'd1;
+            pst <= P_REQ;
+          end
+        end
+        P_REQ: begin
+          if (!dt_busy) pst <= P_WAIT;
+        end
+        P_WAIT: begin
+          if (prm_byte) begin
+            if (dt_ch == CH_LF)        begin pcol <= 7'd0; prow <= txt_next_row(prow); end
+            else if (pcol == LAST_COL) begin pcol <= 7'd0; prow <= txt_next_row(prow); end
+            else                       pcol <= pcol + 7'd1;
+          end
+          if (!dt_busy) begin
+            if ((pidx + 6'd1) >= np_draw) pst <= P_IDLE;
+            else begin pidx <= pidx + 6'd1; pst <= P_REQ; end
+          end
+        end
+        default: pst <= P_IDLE;
+      endcase
     end
   end
 
-  // ---- token 追加：token_valid 那一拍锁存，prompt 画完后写进第 2 行起 ----
+  // ---- token 追加：token_valid 锁存 9-bit token；prompt 画完后经 detok 逐字节写第 2 行起 ----
   always_ff @(posedge sys_clk) begin
     if (!app_rst_n) begin
+      tst      <= T_IDLE;
       tok_pend <= 1'b0;
-      tok_ch   <= CH_SP;
+      tok_tok  <= 9'd0;
       trow     <= TOK_ROW0;
       tcol     <= 7'd0;
-    end else if (token_valid) begin
-      tok_pend <= 1'b1;
-      tok_ch   <= txt_sanitize(token_out[7:0]);
-    end else if (tok_pend && hdr_done && !prompt_active) begin
-      tok_pend <= 1'b0;
-      if (tok_ch == CH_LF) begin
-        tcol <= 7'd0;
-        trow <= txt_next_row(trow);
-      end else if (tcol == LAST_COL) begin
-        tcol <= 7'd0;
-        trow <= txt_next_row(trow);
-      end else begin
-        tcol <= tcol + 7'd1;
+    end else begin
+      case (tst)
+        T_IDLE: begin
+          if (tok_pend && hdr_done && !prompt_active && !dt_busy) begin
+            tok_pend <= 1'b0;
+            tst      <= T_REQ;
+          end
+        end
+        T_REQ: begin
+          if (!dt_busy) tst <= T_WAIT;
+        end
+        T_WAIT: begin
+          if (tok_byte) begin
+            if (dt_ch == CH_LF)        begin tcol <= 7'd0; trow <= txt_next_row(trow); end
+            else if (tcol == LAST_COL) begin tcol <= 7'd0; trow <= txt_next_row(trow); end
+            else                       tcol <= tcol + 7'd1;
+          end
+          if (!dt_busy) tst <= T_IDLE;
+        end
+        default: tst <= T_IDLE;
+      endcase
+      // token_valid 锁存（放在 FSM 之后，同拍优先级最高；正常推理 token 间隔很大）
+      if (token_valid) begin
+        tok_pend <= 1'b1;
+        tok_tok  <= token_out;
       end
     end
   end

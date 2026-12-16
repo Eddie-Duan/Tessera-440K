@@ -19,7 +19,9 @@ int8 之后（docs/66 §2）：
   rope_cos.mem    512 行（每字 4 个 int16，索引 = pos*2 + w）
   rope_sin.mem    512 行
   silu_lut.mem     32 行（每字 8 个 int8）
-  prompt.mem        8 行（3 hex，9 位 token）
+  prompt.mem       12 行（3 hex，9-bit BPE token；v21 默认 prompt "It was the best of times, it was"）
+  detok.mem       512 行 × 16 hex（64-bit：word={b6..b0,len}，len=bits[7:0]、byte i=bits[8*(i+1)+:8]，
+                  id0=EOS → len=0；数据来自 bpe/tokenizer.json）
   mul.mem / sh.mem  2,688 行（每行 1 字节，2 hex）
 
 用法：python tools/tessera/make_hexmem.py
@@ -27,6 +29,7 @@ int8 之后（docs/66 §2）：
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -36,6 +39,12 @@ import ref_int as R
 ROOT = Path(__file__).resolve().parents[2]
 MEM = ROOT / "mem"
 OUT = MEM / "hex"
+
+# BPE 辅助（detok/prompt 生成）：tools/tessera/bpe/emit_rtl_tables.py
+_BPE_DIR = Path(__file__).resolve().parent / "bpe"
+if str(_BPE_DIR) not in sys.path:
+    sys.path.insert(0, str(_BPE_DIR))
+import emit_rtl_tables as BPE  # noqa: E402
 
 # 打包成 64 位字的 LUT：(源文件, 目标文件, 每字元素数, 元素位宽)
 PACKS = [("rope_cos.mem", "rope_cos.mem", 4, 16),
@@ -134,11 +143,13 @@ def main():
     ns = write_byte_hex(OUT / "sh.mem", np.concatenate(shq))
     print(f"[hexmem] mul.mem    {nm} 行（{nm} 字节）；sh.mem {ns} 行")
 
-    # ---- prompt
+    # ---- prompt.mem（9-bit，3 hex/行）+ detok.mem（512×64-bit）：由 BPE 表生成器统一写
+    # 数据源头是 mem/prompt.mem（gen_vectors.py 写）；先核对它与 tokenizer 默认 prompt 一致。
     tok = load_dec("prompt.mem")
-    (OUT / "prompt.mem").write_text(
-        "\n".join(f"{int(t):03x}" for t in tok) + "\n", encoding="ascii")
-    print(f"[hexmem] prompt.mem  {tok.size} 项（{tok.tolist()}）")
+    want = BPE.encode_text(BPE.DEFAULT_TEXT)
+    assert tok.tolist() == want, (tok.tolist(), want)
+    BPE.main(prompt=tok.tolist(), out_dir=OUT)
+    print(f"[hexmem] prompt.mem  {tok.size} 项（9-bit：{tok.tolist()}）；detok.mem 512 行 × 16 hex")
 
     # ---- 清掉旧 int4 的 mem/hex/w.mem（int8 不再使用；int4 备份在 results/mem_v18_backup/）
     old = OUT / "w.mem"

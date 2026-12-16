@@ -743,7 +743,9 @@ module sched (
           else begin paddr <= ei; st <= S_E1; end
         end
         S_E1: begin
-          etok <= (gen_cnt == 0) ? {1'b0, pdata[7:0]} : tok_cur;
+          // v21 BPE：token 9-bit（pdata/tok_cur 均 9-bit），prompt 阶段不再截断低 8 位。
+          // emb 行 = AEW + etok*32 字：etok 最大 511 → 511*32+31 = 16351 < AN_L0_WQ(16384)，不越界。
+          etok <= (gen_cnt == 0) ? pdata : tok_cur;
           // 采样种子混入 prompt token（仅 prefill 阶段），不同 prompt 得到不同随机序列
           if (gen_cnt == 8'd0) lfsr <= lfsr ^ {23'd0, pdata};
           st   <= S_E2;

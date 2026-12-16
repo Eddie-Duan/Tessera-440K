@@ -3,11 +3,13 @@
 //  tb_sample.sv —— 采样（CTRL[2]=SAMPLE_EN / CTRL[3]=SAMPLE_T2）在 sched 层的验证
 //
 //  int8 权重格式（docs/66_int8.md §2）：3 个 32-bit 权重数组 wm0/wm1/wm2 + gram。
-//  prompt = 8×'z'（122，与板上 zzzzzzzz 场景一致）；n_gen=8。
+//  v21 BPE 9-bit token：prompt = 8×'z'（id 86，与板上 zzzzzzzz 场景一致）；n_gen=8。
 //  依次跑 4 次：贪心(sample_en=0) / 采样 T=1 / 采样 T=1 重跑 / 采样 T=2，
 //  检查：
 //    1) 贪心 8 token == results/vectors/golden_board_prompts.json['zzzzzzzz'] 前 8 个
-//       （证明新增采样逻辑不改变 SAMPLE_EN=0 的逐位行为）
+//       （证明新增采样逻辑不改变 SAMPLE_EN=0 的逐位行为；v21 为 9-bit BPE id，
+//        由 py 的 gen_board_prompts.py 用参考模型生成；本 tb 采用 2026-12-16 08:37
+//        冻结版 sha16 725BDEC26BA6329B：zzzzzzzz 前 8 = [108,95,1,121,73,109,67,90]）
 //    2) 采样 T=1 两次结果完全相同（确定性；LFSR 种子按 start 重置 + prompt 混入）
 //    3) 采样 T=1 与贪心不同、token 不全相同（不再死循环）
 //    4) 采样 T=2 与贪心不同、token 不全相同、token 在 0..511
@@ -44,7 +46,7 @@ module tb_sample;
     $readmemh("mem/hex/rope_sin.mem", sin_rom);
     $readmemh("mem/hex/silu_lut.mem", silu_rom);
     for (int i = 0; i < 128; i++) prompt_rom[i] = 9'd0;
-    for (int i = 0; i < 8; i++)  prompt_rom[i] = 9'd122;   // 'z'
+    for (int i = 0; i < 8; i++)  prompt_rom[i] = 9'd86;    // 'z'（BPE 解码表中 'z'=86）
     for (int i = 0; i < AW; i++) amem[i] = 64'd0;
   end
 
@@ -190,10 +192,12 @@ module tb_sample;
       if (k == 1) cyc_s = perf_cycle;
     end
 
-    // 1) 贪心 == golden zzzzzzzz[0..7]（int8 生产权重：'e','d',' ','t','h','e',' ','s'）
+    // 1) 贪心 == golden zzzzzzzz[0..7]
+    //    v21 BPE 9-bit，py 冻结版 golden_board_prompts.json（08:37，sha16 725BDEC26BA6329B）：
+    //    [108,95,1,121,73,109,67,90]（token 2 = 1（'\n'）是模型真实输出，token 0=EOS 口径不变）。
     chk("greedy tokens == golden zzzzzzzz[0..7]",
-        greedy[0] == 101 && greedy[1] == 100 && greedy[2] == 32 && greedy[3] == 116 &&
-        greedy[4] == 104 && greedy[5] == 101 && greedy[6] == 32 && greedy[7] == 115);
+        greedy[0] == 108 && greedy[1] == 95 && greedy[2] == 1 && greedy[3] == 121 &&
+        greedy[4] == 73 && greedy[5] == 109 && greedy[6] == 67 && greedy[7] == 90);
 
     // 2) T=1 两次完全一致（确定性）
     chk("T=1 deterministic (two runs equal)",

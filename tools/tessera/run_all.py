@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Tessera-440K（int8 权重版，docs/66）一条命令跑完：
+"""Tessera-440K（v21：int8 权重 + BPE 9-bit 协议）一条命令跑完：
 quantize → export_mem → gen_vectors → make_hexmem → gen_board_prompts → 自检。
 
 用法：TESS_FFN=320 python tools/tessera/run_all.py
@@ -20,6 +20,8 @@ quantize → export_mem → gen_vectors → make_hexmem → gen_board_prompts �
   9. golden 重算：results/vectors/golden.json 与重算逐 logit 一致、from_mem 回读复现、
      golden_board_prompts.json 三 prompt 的 48 token 序列与 from_mem 贪心一致
  10. ref_int vs Torch TessNet(hard=True + int8 权重) 逐 logit 相等（check_i8_torch）
+ 11. v21 BPE 9-bit 协议：token ∈ [0,511]、默认 prompt 12 token、prompt.mem 12 行 3 hex、
+     detok.mem 512 行 × 16 hex（{b6..b0,len}，id0 len=0）、board 三 prompt 编码/text 一致
 """
 
 from __future__ import annotations
@@ -32,6 +34,12 @@ import time
 from pathlib import Path
 
 import numpy as np
+
+# BPE 辅助（tokenizer/prompt 口径）：tools/tessera/bpe/emit_rtl_tables.py
+_BPE_DIR = Path(__file__).resolve().parent / "bpe"
+if str(_BPE_DIR) not in sys.path:
+    sys.path.insert(0, str(_BPE_DIR))
+import emit_rtl_tables as BPE  # noqa: E402
 
 import check_i8_torch
 import export_mem
@@ -133,11 +141,12 @@ def check_fp32(fd):
     ok = fd["cos_real"] > COS_MIN
     return ok, (f"末位余弦：实数口径 {fd['cos_real']:.4f}、同网格口径 {fd['cos_grid']:.4f}"
                 f"（阈值 {COS_MIN}，{'达标' if ok else '未达标'}）；"
-                f"逐位最小余弦 {fd['worst']:.4f}；8 步 argmax 与 fp32 一致 {fd['agree']}/8")
+                f"逐位最小余弦 {fd['worst']:.4f}；"
+                f"逐位 argmax 与 fp32 一致 {fd['agree']}/{len(fd['li'])}")
 
 
 def check_paths(q):
-    """5. prefill(T=8) 与 prefill(T=4)+decode 逐步，末位 logits 必须完全相同"""
+    """5. prefill(T=len(PROMPT)) 与 prefill(T=4)+decode 逐步，末位 logits 必须完全相同"""
     a = _mk(q)
     la = a.prefill(PROMPT)[-1]
     b = _mk(q)
@@ -146,8 +155,9 @@ def check_paths(q):
     for tok in PROMPT[4:]:
         lb = b.decode_one(tok)
     same = np.array_equal(la, lb)
-    return (same and a.pos == b.pos == len(PROMPT)), \
-        (f"prefill(8) 与 prefill(4)+decode×4 的末位 logits 完全一致 = {same}，"
+    n = len(PROMPT)
+    return (same and a.pos == b.pos == n), \
+        (f"prefill({n}) 与 prefill(4)+decode×{n - 4} 的末位 logits 完全一致 = {same}，"
          f"pos={a.pos}/{b.pos}")
 
 
@@ -357,6 +367,8 @@ def check_golden(q, golden):
     same_meta = (stored["meta"]["prompt"] == golden["meta"]["prompt"]
                  and stored["meta"]["tokens"] == golden["meta"]["tokens"]
                  and stored["meta"]["n_steps"] == golden["meta"]["n_steps"]
+                 and stored["meta"].get("token_bits") == golden["meta"].get("token_bits") == 9
+                 and stored["meta"].get("vocab") == golden["meta"].get("vocab") == 512
                  and stored["meta"]["sh"] == golden["meta"]["sh"])
     # from_mem 回读复现 golden.json（step0 = prefill 末位，step s 输入 = step s-1 argmax）
     m = R.Tessera.from_mem(ROOT / "mem")
@@ -375,12 +387,119 @@ def check_golden(q, golden):
             bad_bp.append(name)
     ok = same_logits and same_meta and ok_mem and ok_board
     return ok, (f"golden.json 与重算逐 logit/argmax 一致 = {same_logits}（meta 一致 = {same_meta}）；"
-                f"from_mem 回读复现 8 步 logits = {ok_mem}；"
+                f"from_mem 回读复现 {len(stored['steps'])} 步 logits = {ok_mem}；"
                 f"board 三 prompt 48-token 贪心与 golden_board_prompts.json 一致 = {ok_board}"
                 f"（First:\\n\\n tokens[0]={bp['First:\\n\\n']['tokens'][0]}、"
                 f"ROMEO: tokens[0]={bp['ROMEO:']['tokens'][0]}、"
                 f"zzzzzzzz tokens[0..7]={bp['zzzzzzzz']['tokens'][:8]}）"
                 + ("" if ok_board else f"；不一致 {bad_bp}"))
+
+
+def check_bpe(q, golden, params):
+    """11. v21 BPE 9-bit 协议：token 域、prompt/detok 文件、标定 prompt、board 编码与文本"""
+    msgs, ok = [], True
+
+    def req(cond, text):
+        nonlocal ok
+        cond = bool(cond)
+        ok = ok and cond
+        msgs.append(("✓" if cond else "✗") + text)
+
+    tz = BPE.load_tz()
+    exp = {"It was the best of times, it was": [39, 93, 162, 121, 62, 409, 149, 287, 355, 170, 83, 135],
+           "First:\n\n": [36, 152, 155, 27, 1, 1],
+           "ROMEO:": [48, 45, 43, 35, 45, 27],
+           "zzzzzzzz": [86] * 8,
+           "tessera!": [80, 388, 96, 61, 3],
+           "the ": [121]}
+    enc_ok = all(BPE.encode_text(t) == v for t, v in exp.items())
+    dec_ok = all(BPE.decode_display(v) == t for t, v in exp.items())
+    req(tz["vocab_size"] == 512 and tz["eos_id"] == 0 and enc_ok and dec_ok,
+        "tokenizer：V=512、EOS=0；6 条契约 prompt 的 BPE 编码/解码往返一致")
+
+    # ---- 默认 prompt（12 token，9-bit）与标定 prompt（5 token，与 bpe 训练 recal 同尺）
+    req(PROMPT == exp["It was the best of times, it was"] and len(PROMPT) == 12
+        and all(0 <= int(t) < 512 for t in PROMPT),
+        f"默认 prompt = {len(PROMPT)} 个 BPE 9-bit token：{list(PROMPT)}"
+        f"（{BPE.DEFAULT_TEXT!r}）")
+    req(quantize.CALIB_PROMPT == [80, 388, 96, 61, 3] and len(quantize.CALIB_PROMPT) == 5,
+        f"标定 prompt = {BPE.CALIB_TEXT!r} → BPE {quantize.CALIB_PROMPT}（list of int，9-bit）")
+
+    # ---- golden.json meta：原文本 / tokens / 9-bit 域 / 标定 token
+    md = golden["meta"]
+    req(md.get("prompt") == BPE.DEFAULT_TEXT and md.get("tokens") == list(PROMPT)
+        and md.get("token_bits") == 9 and md.get("vocab") == 512 and md.get("eos_id") == 0
+        and md.get("calib_tokens") == list(quantize.CALIB_PROMPT),
+        "golden.json meta：prompt=原文本、tokens=12 个 BPE token、token_bits=9、"
+        "vocab=512、eos_id=0、calib_tokens=标定 5 token")
+
+    # ---- params.json：protocol + calib 字段
+    prot = params.get("protocol", {})
+    cal = params.get("calib", {})
+    req(prot.get("token_bits") == 9 and prot.get("vocab") == 512 and prot.get("eos_id") == 0
+        and prot.get("default_prompt_text") == BPE.DEFAULT_TEXT
+        and prot.get("default_prompt_tokens") == list(PROMPT)
+        and prot.get("detok_lines") == 512
+        and cal.get("tokens") == list(quantize.CALIB_PROMPT)
+        and cal.get("prompt_text") == BPE.CALIB_TEXT and cal.get("n") == 5
+        and params.get("sh") == {k: int(q["sh"][k]) for k in R.SH_KEYS},
+        "params.json：protocol（9-bit/V=512/EOS=0/默认 12 token/detok 512 行）、"
+        "calib（5 token）与标定结果一致")
+
+    # ---- prompt.mem 三处（mem/hex 3 hex/行；mem/ 与 results/vectors/ 十进制）
+    hexlines = [ln for ln in (ROOT / "mem" / "hex" / "prompt.mem")
+                .read_text(encoding="ascii").splitlines() if ln.strip()]
+    hex_ok = len(hexlines) == 12 and all(re.fullmatch(r"[0-9a-f]{3}", ln) for ln in hexlines)
+    hx = [int(ln, 16) for ln in hexlines] if hex_ok else []
+    dec_mem = [int(s) for s in (ROOT / "mem" / "prompt.mem").read_text(encoding="utf-8").split()]
+    dec_vec = [int(s) for s in (VEC / "prompt.mem").read_text(encoding="utf-8").split()]
+    req(hex_ok and hx == list(PROMPT) and dec_mem == list(PROMPT) and dec_vec == list(PROMPT),
+        f"prompt.mem：mem/hex/prompt.mem = {len(hexlines)} 行 × 3 hex（9-bit）；"
+        f"mem/prompt.mem 与 results/vectors/prompt.mem 各 12 行十进制；三处同值 {hx}")
+
+    # ---- detok.mem：512 行 × 16 hex，word={b6..b0,len}，id0=EOS len=0
+    dlines = [ln for ln in (ROOT / "mem" / "hex" / "detok.mem")
+              .read_text(encoding="ascii").splitlines() if ln.strip()]
+    d_ok = len(dlines) == 512 and all(re.fullmatch(r"[0-9a-f]{16}", ln) for ln in dlines)
+    bad = []
+    if d_ok:
+        for i, ln in enumerate(dlines):
+            w = int(ln, 16)
+            n = w & 0xFF
+            bs = bytes((w >> (8 * (j + 1))) & 0xFF for j in range(n))
+            want = b"" if i == 0 else bytes.fromhex(tz["id_to_bytes_hex"][i])
+            if n > 7 or bs != want:
+                bad.append(i)
+    req(d_ok and not bad and int(dlines[0], 16) == 0,
+        "detok.mem：512 行 × 16 hex（64-bit：word={b6..b0,len}）；id0=EOS → len=0；"
+        "其余 511 个 id 的 len/bytes 与 tokenizer.json 逐字节一致"
+        + ("" if not bad else f"；异常 id {bad[:5]}"))
+
+    # ---- board：三 prompt 编码、48 token 在 9-bit 域、text=detok 解码
+    bp = json.loads((VEC / "golden_board_prompts.json").read_text(encoding="utf-8"))
+    badb = []
+    for name, text in BPE.BOARD_PROMPTS.items():
+        e = bp.get(name)
+        if not e:
+            badb.append(f"{name}: 缺失")
+            continue
+        want = BPE.encode_text(text)
+        toks = [int(t) for t in e.get("tokens", [])]
+        if (e.get("prompt") != want or len(toks) != 48
+                or not all(0 <= t < 512 for t in toks)
+                or e.get("text") != BPE.decode_display(toks)):
+            badb.append(name)
+    req(set(bp) == set(BPE.BOARD_PROMPTS) and not badb,
+        "golden_board_prompts.json：三 prompt 键齐全、prompt=BPE 编码、48 token ∈ [0,511]、"
+        "text=detok 解码"
+        + ("" if not badb else f"；异常 {badb}"))
+
+    # ---- golden 8 步 argmax 全在 9-bit 域
+    am = [int(s["argmax"]) for s in golden["steps"]]
+    req(len(am) == gen_vectors.N_STEPS and all(0 <= a < 512 for a in am),
+        f"golden {len(am)} 步 argmax = {am}（全在 0..511，9-bit）")
+
+    return ok, "；".join(msgs)
 
 
 def check_torch(q):
@@ -434,6 +553,7 @@ def main():
               ("mem 回读一致", check_mem(q)),
               ("int8 数据契约", check_i8_contract(q, params, buf, gbuf)),
               ("golden 重算", check_golden(q, golden)),
+              ("BPE 9-bit 协议", check_bpe(q, golden, params)),
               ("Torch int8 对拍", check_torch(q))]
     checks = [(n, _fmt(r)) for n, r in checks]
     dg = diag_resolution(q)
@@ -445,12 +565,13 @@ def main():
     f, c = dg["formula"], dg["chosen"]
     bp = json.loads((VEC / "golden_board_prompts.json").read_text(encoding="utf-8"))
     lines = [
-        "Tessera-440K · Python 整数参考模型自检（int8 权重版 · docs/66）",
+        "Tessera-440K · Python 整数参考模型自检（v21：int8 权重 + BPE 9-bit 协议）",
         f"生成时间 {time.strftime('%Y-%m-%d %H:%M:%S')}",
         f"CONTRACT: V=512 D=128 L=2 H=8 HD=16 KVH=2 F={R.F} TMAX=128；参数量 {R.TOTAL_PARAMS:,}；"
         f"int8 权重平铺 w.mem {R.WMEM_BYTES:,} B + gamma.mem {R.GAMMA_BYTES} B",
         "",
-        f"SH 标定（{q['iters']} 趟前向，标定 prompt={quantize.CALIB_PROMPT!r}）：",
+        f"SH 标定（{q['iters']} 趟前向，标定 prompt={BPE.CALIB_TEXT!r} → BPE "
+        f"{quantize.CALIB_PROMPT}，{len(quantize.CALIB_PROMPT)} token；与 bpe 训练 recal 同尺）：",
         "  " + " ".join(f"{k}={v}" for k, v in q["sh"].items()),
         "",
     ]
@@ -496,23 +617,37 @@ def main():
         "  语义：y_q[n] = sat8(rs(y32[n]*MUL[n], 7+SH[n]))，MUL∈[64,127]（Q7 尾数）、"
         "SH∈[0,15]；每行一组，由标定给出（见 quantize.row_tables）。",
         f"  本版（全 int8 权重 + per-channel + emb int8）：实数口径余弦 {fd['cos_real']:.4f}、"
-        f"同网格口径 {fd['cos_grid']:.4f}，argmax 与 fp32 一致 {fd['agree']}/8。",
+        f"同网格口径 {fd['cos_grid']:.4f}，argmax 与 fp32 一致 {fd['agree']}/{len(fd['li'])}。",
         "  LM Head 的逐行表恒为 (127,0) 且 RTL 不消费 —— logits 是 int32、跨行必须可比；",
         "  AV 仍用全局 SH（AV 上逐行表实测更差）。",
         "",
         "备注 5（int8 数据自检补充）：",
         f"  * 总字节 393,216 + 512 = 393,728；数组边界 3×32,768 字；AN = A/4；"
         f"per-tensor 19 张与 hexmem 打包还原逐位自洽（见 [int8 数据契约]）。",
-        f"  * golden：8 步 argmax = {[s['argmax'] for s in golden['steps']]}；"
+        f"  * golden：prompt {len(PROMPT)} token（BPE 9-bit）、{len(golden['steps'])} 步 "
+        f"argmax = {[s['argmax'] for s in golden['steps']]}；"
         f"board golden（48 token）：First:\\n\\n tokens[0]={bp['First:\\n\\n']['tokens'][0]}、"
         f"ROMEO: tokens[0]={bp['ROMEO:']['tokens'][0]}、"
         f"zzzzzzzz tokens[0..7]={bp['zzzzzzzz']['tokens'][:8]}。",
-        f"  * check_i8_torch：ref_int vs Torch(hard=True + int8 权重) 8192 logits 逐 logit 相等"
+        f"  * check_i8_torch：ref_int vs Torch(hard=True + int8 权重) "
+        f"{(len(PROMPT) + gen_vectors.N_STEPS) * 512} logits（prefill {len(PROMPT)}×512 + "
+        f"{gen_vectors.N_STEPS} 步×512）逐 logit 相等"
         f"（int 权重/SH/per-channel 表一致），见 [Torch int8 对拍]。",
         "",
+        "备注 6（v21 BPE 9-bit 协议，results/exp/_v21_bpe_plan.md §3/§4）：",
+        "  * token id = 9-bit（0..511），0 = EOS（detokenize 输出 0 字节）；prompt 全部 BPE 编码："
+        f"默认 prompt={BPE.DEFAULT_TEXT!r} → {list(PROMPT)}（12 token）；"
+        f"标定 prompt={BPE.CALIB_TEXT!r} → {quantize.CALIB_PROMPT}。",
+        "  * mem/prompt.mem（十进制）、results/vectors/prompt.mem（十进制）、mem/hex/prompt.mem"
+        "（3 hex/行）三处同值，均 12 行；tb_model 直接 $readmemh mem/hex/prompt.mem。",
+        "  * mem/hex/detok.mem：512 行 × 16 hex（64-bit：word={b6..b0,len}，len=bits[7:0]∈[0,7]，"
+        "byte i=bits[8*(i+1)+:8]，id0 len=0）；数据来自 bpe/tokenizer.json。",
+        "  * golden_board_prompts.json：三 prompt 为 BPE 编码（zzzzzzzz=[86]*8、"
+        "First:\\n\\n=[36,152,155,27,1,1]、ROMEO:=[48,45,43,35,45,27]），text=detok 解码。",
+        "",
         f"输出：mem/w.mem {buf.size:,} 行、mem/gamma.mem 512 行、mem/hex/w0..w2 各 32,768 行 + "
-        f"gram 64 行、mem/params.json、rtl/params.svh、results/vectors/golden.json、"
-        f"golden_board_prompts.json",
+        f"gram 64 行、mem/hex/prompt.mem 12 行 + detok.mem 512 行、mem/params.json、"
+        f"rtl/params.svh、results/vectors/golden.json、golden_board_prompts.json",
         f"耗时：quantize {t1 - t0:.2f}s，export {t2 - t1:.2f}s，"
         f"vectors+hexmem+board {t3 - t2:.2f}s，自检 {t4 - t3:.2f}s，合计 {t4 - t0:.2f}s",
         f"结论：{'全部通过' if ok else '存在 FAIL'}"
