@@ -5,7 +5,7 @@
 //  因为 Vivado 2020.2 的 create_bd_cell -type module -reference 不收 SV 顶层文件）
 //
 //  与 tess_top 的关系：
-//    * 计算通路一行不改：sched / gemm_row / norm_pow2 / softmax_row / rope /
+//    * 计算通路一行不改：sched / gemm_row / norm_rms / softmax_row / rope /
 //      lcd_text 全部原样例化，tess_top 也保持原样（仿真仍用 tess_pkg 那套）。
 //    * 外围改由 PS 控制：
 //        - 时钟/复位来自 PS（FCLK_CLK0 = 50 MHz、proc_sys_reset）
@@ -627,7 +627,7 @@ module tess_axil_core #(
   // 第 0..7 字 = dims 0..63 -> 槽 112..127；第 8..15 字 = dims 64..127 -> 槽 80..95
   wire ry_wr  = ~u_sched.layer & (u_sched.seq == 5'd8) & (u_sched.st == 5'd19);
   wire ev_ry  = dbg_win & ry_wr & (ry_n < 8'd16);
-  // layer0 norm2 的 ksh / ss（seq==Q_N2=9）：第 1、2 次 norm 写各抓一槽（48 / 49）
+  // layer0 norm2 的 T / ss（seq==Q_N2=9）：第 1、2 次 norm 写各抓一槽（48 / 49；v27：ksh→T 22-bit）
   wire ev_k2  = dbg_win & ~u_sched.layer & (u_sched.seq == 5'd9) & u_sched.norm_wr_en & (k2_n < 4'd2);
 
   // ---- 事件 -> (槽位, 数据) 队列 ----
@@ -689,7 +689,7 @@ module tess_axil_core #(
       dq_pn        = dq_pn + 3'd1;
     end else if (ev_k2) begin
       dq_ps[dq_pn] = (k2_n == 4'd0) ? 7'd48 : 7'd49;
-      dq_pd[dq_pn] = (k2_n == 4'd0) ? {27'd0, u_sched.u_norm.ksh} : u_sched.u_norm.ss;
+      dq_pd[dq_pn] = (k2_n == 4'd0) ? {10'd0, u_sched.u_norm.T} : u_sched.u_norm.ss;
       dq_pn        = dq_pn + 3'd1;
     end else if (ev_tk) begin
       dq_ps[dq_pn] = 6'd56 + {2'b0, dbg_tk_n};

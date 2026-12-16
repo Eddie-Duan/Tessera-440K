@@ -313,3 +313,14 @@ CONFIG.PCW_UART0_BAUD_RATE {115200}
 - JTAG 复核：`xsdb.bat results\_v26_board_all.tcl` → `python results\_v26_verify_board.py`（期望 5/5 贪心 48/48 + 采样 T1/T2 同 v24，`hw_v26_all.log`）。
 - 串口 E1/E2（COM11）：先 `_program_v26.tcl`（board_all 结尾 ARM 停）再 `pwsh -File results\exp\run_e1e2_v26.ps1 -Port COM11` → `results/hw_measure_v26.{csv,log}`。
 - 现状（12/16 15:35）：**上板完成**（`_program_v26.tcl` → `_v26_board_all.tcl` → `_v26_verify_board.py` ALL OK；拍数 −8.0~8.1%；E1/E2 见 `docs/20` §15 / `docs/90` §18.4）；固件升级为**安静模式**（`TESS_TOK_LOG 0`）：改 `sw/tess_main.c` → 拷到 `prj/vitis_gui/tess_app/src/` → PATH 加 `D:\Xilinx\Vitis\2020.2\gnu\aarch32\nt\gcc-arm-none-eabi\bin;D:\Xilinx\Vitis\2020.2\gnuwin\bin` → `cd prj\vitis_gui\tess_app\Debug; make all`（log `results/fw/build_v26_quiet.log`，0 error；新 ELF 286,232 B `ACC60341…AB17`）→ 重烧 `_program_v26.tcl` → `run_e1e2_v26.ps1 -Port COM11`。
+
+## 17. v27（精确 RMSNorm + 重训 BPE-int8）构建与上板（12/17 00:29–00:55）
+
+- 前置：`run_all.py`（v27 权重）exit 0 → `mem/`、`mem/hex/`、`rtl/params.svh`、`results/vectors/*` 为 v27；`pwsh -File scripts\sim.ps1` 10/10 ALL PASS。
+- 出 bit：`vivado -mode batch -source scripts\bd.tcl -log results\bd_vivado_v27.log -journal results\bd_vivado_v27.jou -tclargs bitstream` → 14.5 min、exit 0；`$readmem` 硬检查通过（w.mem 393,216 行、gamma 512、detok 等）。
+- 归档：`results/bit_v27/tessera_ps_v27.bit`（`BBB5FF7C…27EFC9`）、`results/bit_v27/tessera_ps_v27.xsa`（`4F29EDA4…80FE31`）、`results/exp/int8_v27_synth/{timing_impl.rpt,utilization_impl.rpt,utilization_synth.rpt}`；`prj/tessera_ps/tessera_ps_v27.{bit,xsa}` 副本。
+- 烧录：`xsdb.bat results\_program_v27.tcl`（`fpga -file results\bit_v27\tessera_ps_v27.bit` + 下 `prj/vitis_gui/tess_app/Debug/tess_app.elf`，BOOT MODE=JTAG）。
+- JTAG 复核：`xsdb.bat results\_v27_board_all.tcl` → `python results\_v27_verify_board.py`（期望 5/5 贪心 48/48 + 采样 T1/T2 = tb RUN1/RUN3；`results/exp/_v27_tb_runs.json` 提供 tb 值）。
+- 串口 E1/E2（COM11）：先 `_program_v27.tcl`（board_all 结尾 ARM 停）再 `pwsh -File results\exp\run_e1e2_v27.ps1 -Port COM11` → `results/hw_measure_v27.{csv,log}` → `python results\exp\_merge_hw_measure_v27.py` 并入 `hw_measure.csv`。
+- 现状（12/17 00:55）：**上板完成**（5/5 48/48；拍数 +0.08%；E1/E2 已并入 hw_measure.csv）；生产 = v27。
+- 回退 v26 见 README §0「复现」第 5 条（`git checkout 3073587 -- rtl/ tb/ tools/tessera/ results/vectors` + v21 权重重跑 run_all + 烧 `results/bit_v26/tessera_ps_v26.bit`）。

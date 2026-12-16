@@ -1,0 +1,17 @@
+[ablate] variant=base steps=100 seed=20261210 ckpt=abl_smoke.npz
+[ablate] calib pinned=[80, 388, 96, 61, 3]
+[dev] cuda:0 NVIDIA GeForce RTX 5070 Laptop GPU (torch 2.11.0+cu130, TF32=off)
+[data] BPE tokens: train+val = 29,226,298 tok (val=435,060 tok, V=512, EOS id=0)
+[calib] phase=float SH_ADD extra=2
+[loss] 学生 logits 逐 token std=31954.3（固定温度口径，CE 起始 ≈ 6.24）
+[teacher] logits 逐 token std=2.699；T=1.0 alpha=0.5
+  step   100  loss 4.5904  lr 6.0e-06     5.0s (19.8 it/s)
+  [val @ 100] loss 7.2274 acc 0.61%  最好 7.2274  <- best（记住）
+[distill] best val loss 7.2513  acc 0.63%  （T=1 裸 logits acc 0.63%）  100 步 / 5s
+[save] tools\tessera\bpe\abl_smoke.npz
+[ablate] train done 12.9s  meta={'val_loss': 7.2513, 'val_acc': 0.0063, 'val_acc_t1': 0.0063, 'steps': 100, 'best_step': None, 'lscale': 31954.3}
+[eval eval_old_100k hard=1] acc=0.41% bpb=4.4541 (ce=7.1937, sigma=32352.9)
+[eval eval_new_1m hard=1] acc=0.46% bpb=4.4519 (ce=7.1957, sigma=32218.9)
+[eval eval_old_100k hard=0] acc=0.41% bpb=4.4672 (ce=7.2149, sigma=32643.1)
+[eval eval_new_1m hard=0] acc=0.46% bpb=4.4641 (ce=7.2153, sigma=32521.5)
+[ablate] saved results\exp\abl_smoke.json

@@ -12,7 +12,7 @@
 |---|---|---|
 | `tb_gemm_simple` | int4 半字选择 + per-channel 重量化（MUL=127/SH=1） | `[PASS] 16/16`，168 拍 |
 | `tb_gemm_row` | 3 token × 16 行 × K=32 随机对拍；参考模型独立解包 int4、独立灌 MUL/SH 表 | `[PASS] 144/144`，912 拍 |
-| `tb_norm` | 3 token × 128 维 Pow2-RMSNorm（含 γ 与 bitlen） | `[PASS] 71/71`，336 拍 |
+| `tb_norm` | 归一化（v27 精确 RMSNorm：3 token × 128 维 + 13 个 T 边界；旧 Pow2 71/71 已废） | `[PASS] 84/84`，387 拍 |
 | `tb_softmax` | 4 行 × 32 元素：max / exp LUT / 2^30/S 除法 / p | `[PASS] 16/16`，272 拍 |
 | `tb_kv` | KV cache 全量（TMAX=128 → 2048 字）+ 256 次随机字节使能 | `[PASS] 2048/2048` |
 | `tb_lcd_text` | 一帧时序 + 字模像素抽样 | `[PASS] 16/16` |
@@ -330,3 +330,14 @@ GEMM 输出上，救不了起点精度；emb 占参数量的 16.6%，留 int8 �
 - 产物：`results/bit_v26/tessera_ps_v26.bit`（4045674 B，SHA256 `FB0C296DE6BC79700684FA3878F80D71D26923586C368A33CBEC2C60E0E14BE3`）、`results/bit_v26/tessera_ps_v26.xsa`（1249112 B，SHA256 `0DAEB0A36328B2CA36C6665FFAD3094742A25A654C4BE0C25236A4FD4A2ECDAA`）；副本 `prj/tessera_ps/tessera_ps_v26.{bit,xsa}`。
 - **上板 ✅**（12/16 15:17 板卡重连）：`_program_v26.tcl` → `_v26_board_all.tcl` → `_v26_verify_board.py` **ALL OK**（5/5 贪心 48/48、采样 T1 两次一致、T1/T2=tb RUN1/RUN3）；`[5]` 拍数 5,312,001–6,062,097（v24 的 −8.0~8.1%）；COM11 安静固件 E1/E2（`results/hw_measure_v26.*`）：**TTFT(12) 4.890 ms、TPOT 2.191–2.294 ms、48-token e2e 105.1–121.2 ms（456.6–395.8 tok/s）**；e2e ≈ `[5] cycles`/50 MHz。
 - **打印瓶颈 + 固件安静模式**（`docs/90` §18.4）：旧固件逐 token 打印 `[tok]`（≈2.3–2.6 ms/token）在 v26 下成为墙钟瓶颈（TTFT 地板 3.47 ms、e2e 111–128 ms）；改为 `TESS_TOK_LOG 0` + `[4] start` 打印移到 `t_start` 前 → 新 ELF 286,232 B `ACC60341…AB17`（`results/fw/v26_quiet_report.md`、`results/fw/build_v26_quiet.log`）。`results/hw_measure.csv` 已并入 v26 行（total 65）。
+
+## 16. v27（精确 RMSNorm + 重训 BPE-int8）构建 + 上板验收（12/17 00:29–00:55；生产）
+
+- 仿真（`results/exp/deploy_v27_sim.log`）：**10/10 ALL PASS**；tb_model E2E 8 步 × 512 logits 逐值相等，总拍 **1,002,549**（v26 1,001,121 → +1,428 = +833 prefill(12) + 7×85 decode）；tb_norm **84/84** cycles=387（含 13 个 T 边界）；tb_axil **118/118**（DBG slot48 改为 `{10'd0,T[21:0]}`）；tb_sample golden `[61,98,121,73,109,163,108,79]`。
+- 构建（`results/bd_vivado_v27.log`，00:30:35–00:45:04，exit 0）：post-synth WNS **+5.987**；impl **WNS +2.381 / WHS +0.058**（TNS/THS 0、0 失败端点）；LUT **16,266（30.58%；logic 15,072 + mem 1,194）**、F7 977、FF **6,286**、BRAM **116.5/140**（116 RAMB36 + 1 RAMB18）、DSP **66**。
+- 产物：`results/bit_v27/tessera_ps_v27.bit`（4,045,674 B，SHA256 `BBB5FF7C9061F4319F66D95D60DB6644913E4729BFDD8BA30D8AB6D48D27EFC9`）、`tessera_ps_v27.xsa`（1,250,808 B，`4F29EDA4…80FE31`）；报告 `results/exp/int8_v27_synth/`。
+- **上板 ✅**（12/17 00:46–00:50）：`_program_v27.tcl` → `_v27_board_all.tcl` → `_v27_verify_board.py` **ALL OK**（5/5 贪心 48/48；T1 两次逐位一致；T1/T2 = `tb_sample` RUN1/RUN3；T1/T2 ≠ greedy；tokens 0..511）。
+- 拍数：`tessera!`(5)+48 = **5,316,353**（v26 5,312,001，**+0.082%**）、`First:\n\n`/`ROMEO:`(6) = 5,330,821、`zzzzzzzz`(8) = 5,376,941、`ItWas`(12) = 5,485,549；采样 T1 5,437,799（×2 同）、T2 5,439,369。
+- E1/E2（COM11 安静固件，`results/hw_measure_v27.{csv,log}`）：TTFT(12) **4.907 ms**、TTFT(32) **13.440 ms**、TPOT **2.193–2.296 ms**、e2e 456.2 tok/s（NP1）→ 395.4 tok/s（NP32）；相对 v26 prefill +0.3%、decode +0.09%（与 +85 拍/token 一致）。
+- 精度：old **17.113% / 2.6793 bpb**、new **20.143% / 2.5695 bpb**（v21 部署 14.347/2.8165、16.233/2.7364 → −0.137/−0.167 bpb）；详见 `docs/90` §21–§22。
+- **v26 起 debug slot 48/49 语义**：48 = `{10'd0,T[21:0]}`、49 = `ss[20:0]`（旧为 `ksh`）。

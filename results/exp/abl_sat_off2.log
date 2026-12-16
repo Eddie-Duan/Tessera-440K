@@ -1,0 +1,255 @@
+[ablate] variant=sat_off steps=15000 seed=20261210 ckpt=abl_sat_off.npz
+[ablate] calib pinned=[80, 388, 96, 61, 3]
+[dev] cuda:0 NVIDIA GeForce RTX 5070 Laptop GPU (torch 2.11.0+cu130, TF32=off)
+[data] BPE tokens: train+val = 29,226,298 tok (val=435,060 tok, V=512, EOS id=0)
+[calib] phase=float SH_ADD extra=2
+[loss] 学生 logits 逐 token std=42952.3（固定温度口径，CE 起始 ≈ 6.24）
+[teacher] logits 逐 token std=2.699；T=1.0 alpha=0.5
+  step   100  loss 3.9569  lr 6.0e-05     7.5s (13.3 it/s)
+  step   200  loss 3.3345  lr 1.2e-04    14.3s (14.0 it/s)
+  [recal @ 250] SH_ADD extra=2
+  step   300  loss 3.2004  lr 1.8e-04    21.3s (14.1 it/s)
+  step   400  loss 2.8603  lr 2.4e-04    28.2s (14.2 it/s)
+  step   500  loss 2.5722  lr 3.0e-04    35.1s (14.2 it/s)
+  [recal @ 500] SH_ADD extra=2
+  [val @ 500] loss 5.2106 acc 3.98%  最好 5.2106  <- best（记住）
+  step   600  loss 2.5548  lr 3.0e-04    42.1s (14.3 it/s)
+  step   700  loss 2.4025  lr 3.0e-04    48.9s (14.3 it/s)
+  [recal @ 750] SH_ADD extra=2
+  step   800  loss 2.4070  lr 3.0e-04    55.7s (14.4 it/s)
+  step   900  loss 2.3278  lr 3.0e-04    62.5s (14.4 it/s)
+  step  1000  loss 2.2810  lr 3.0e-04    69.4s (14.4 it/s)
+  [recal @ 1000] SH_ADD extra=2
+  [val @ 1000] loss 5.0764 acc 4.87%  最好 5.0764  <- best（记住）
+  step  1100  loss 2.3480  lr 3.0e-04    76.3s (14.4 it/s)
+  step  1200  loss 2.2328  lr 3.0e-04    83.2s (14.4 it/s)
+  [recal @ 1250] SH_ADD extra=2
+  step  1300  loss 2.2962  lr 3.0e-04    89.9s (14.5 it/s)
+  step  1400  loss 2.2131  lr 2.9e-04    96.7s (14.5 it/s)
+  step  1500  loss 2.1778  lr 2.9e-04   103.5s (14.5 it/s)
+  [recal @ 1500] SH_ADD extra=2
+  [val @ 1500] loss 5.1185 acc 5.02%  最好 5.0764
+  step  1600  loss 2.2988  lr 2.9e-04   110.5s (14.5 it/s)
+  step  1700  loss 2.1628  lr 2.9e-04   117.3s (14.5 it/s)
+  [recal @ 1750] SH_ADD extra=2
+  step  1800  loss 2.2803  lr 2.9e-04   124.0s (14.5 it/s)
+  step  1900  loss 2.1764  lr 2.9e-04   130.7s (14.5 it/s)
+  step  2000  loss 2.1424  lr 2.9e-04   137.4s (14.6 it/s)
+  [recal @ 2000] SH_ADD extra=2
+  [val @ 2000] loss 4.7380 acc 9.84%  最好 4.7380  <- best（记住）
+  step  2100  loss 2.2107  lr 2.9e-04   144.3s (14.6 it/s)
+  step  2200  loss 2.1358  lr 2.9e-04   150.9s (14.6 it/s)
+  [recal @ 2250] SH_ADD extra=2
+  step  2300  loss 2.1889  lr 2.8e-04   157.7s (14.6 it/s)
+  step  2400  loss 2.1432  lr 2.8e-04   164.6s (14.6 it/s)
+  step  2500  loss 2.1213  lr 2.8e-04   171.4s (14.6 it/s)
+  [recal @ 2500] SH_ADD extra=1
+  [val @ 2500] loss 5.5278 acc 2.78%  最好 4.7380
+  step  2600  loss 2.2886  lr 2.8e-04   178.5s (14.6 it/s)
+  step  2700  loss 2.1230  lr 2.8e-04   185.4s (14.6 it/s)
+  [recal @ 2750] SH_ADD extra=2
+  step  2800  loss 2.2173  lr 2.8e-04   192.3s (14.6 it/s)
+  step  2900  loss 2.1264  lr 2.8e-04   199.1s (14.6 it/s)
+  step  3000  loss 2.0964  lr 2.7e-04   205.8s (14.6 it/s)
+  [recal @ 3000] SH_ADD extra=2
+  [val @ 3000] loss 4.6695 acc 8.89%  最好 4.6695  <- best（记住）
+  step  3100  loss 2.1754  lr 2.7e-04   212.7s (14.6 it/s)
+  step  3200  loss 2.0882  lr 2.7e-04   219.4s (14.6 it/s)
+  [recal @ 3250] SH_ADD extra=2
+  step  3300  loss 2.1577  lr 2.7e-04   226.2s (14.6 it/s)
+  step  3400  loss 2.0983  lr 2.7e-04   232.9s (14.6 it/s)
+  step  3500  loss 2.0732  lr 2.7e-04   239.7s (14.6 it/s)
+  [recal @ 3500] SH_ADD extra=2
+  [val @ 3500] loss 4.6080 acc 9.69%  最好 4.6080  <- best（记住）
+  step  3600  loss 2.1633  lr 2.6e-04   246.6s (14.6 it/s)
+  step  3700  loss 2.0804  lr 2.6e-04   253.2s (14.6 it/s)
+  [recal @ 3750] SH_ADD extra=1
+  step  3800  loss 2.2166  lr 2.6e-04   259.9s (14.6 it/s)
+  step  3900  loss 2.1202  lr 2.6e-04   266.6s (14.6 it/s)
+  step  4000  loss 2.0942  lr 2.6e-04   273.3s (14.6 it/s)
+  [recal @ 4000] SH_ADD extra=2
+  [val @ 4000] loss 4.6739 acc 9.26%  最好 4.6080
+  step  4100  loss 2.1743  lr 2.5e-04   280.2s (14.6 it/s)
+  step  4200  loss 2.0935  lr 2.5e-04   286.9s (14.6 it/s)
+  [recal @ 4250] SH_ADD extra=1
+  step  4300  loss 2.2049  lr 2.5e-04   293.7s (14.6 it/s)
+  step  4400  loss 2.1285  lr 2.5e-04   300.5s (14.6 it/s)
+  step  4500  loss 2.1117  lr 2.4e-04   307.3s (14.6 it/s)
+  [recal @ 4500] SH_ADD extra=2
+  [val @ 4500] loss 4.5842 acc 10.99%  最好 4.5842  <- best（记住）
+  step  4600  loss 2.1944  lr 2.4e-04   314.3s (14.6 it/s)
+  step  4700  loss 2.1189  lr 2.4e-04   321.1s (14.6 it/s)
+  [recal @ 4750] SH_ADD extra=2
+  step  4800  loss 2.2306  lr 2.4e-04   328.0s (14.6 it/s)
+  step  4900  loss 2.1487  lr 2.3e-04   334.8s (14.6 it/s)
+  step  5000  loss 2.1195  lr 2.3e-04   341.5s (14.6 it/s)
+  [recal @ 5000] SH_ADD extra=1
+  [val @ 5000] loss 4.9922 acc 7.32%  最好 4.5842
+  step  5100  loss 2.2694  lr 2.3e-04   348.5s (14.6 it/s)
+  step  5200  loss 2.1435  lr 2.3e-04   355.3s (14.6 it/s)
+  [recal @ 5250] SH_ADD extra=2
+  step  5300  loss 2.1901  lr 2.3e-04   362.1s (14.6 it/s)
+  step  5400  loss 2.1375  lr 2.2e-04   368.9s (14.6 it/s)
+  step  5500  loss 2.1171  lr 2.2e-04   375.7s (14.6 it/s)
+  [recal @ 5500] SH_ADD extra=2
+  [val @ 5500] loss 5.0078 acc 7.80%  最好 4.5842
+  step  5600  loss 2.2289  lr 2.2e-04   382.7s (14.6 it/s)
+  step  5700  loss 2.1274  lr 2.1e-04   389.7s (14.6 it/s)
+  [recal @ 5750] SH_ADD extra=1
+  step  5800  loss 2.2839  lr 2.1e-04   396.6s (14.6 it/s)
+  step  5900  loss 2.2265  lr 2.1e-04   403.6s (14.6 it/s)
+  step  6000  loss 2.1750  lr 2.1e-04   410.6s (14.6 it/s)
+  [recal @ 6000] SH_ADD extra=1
+  [val @ 6000] loss 5.4495 acc 4.60%  最好 4.5842
+  step  6100  loss 2.3634  lr 2.0e-04   417.6s (14.6 it/s)
+  step  6200  loss 2.2103  lr 2.0e-04   424.5s (14.6 it/s)
+  [recal @ 6250] SH_ADD extra=2
+  step  6300  loss 2.2807  lr 2.0e-04   431.4s (14.6 it/s)
+  step  6400  loss 2.2095  lr 2.0e-04   438.2s (14.6 it/s)
+  step  6500  loss 2.1737  lr 1.9e-04   445.0s (14.6 it/s)
+  [recal @ 6500] SH_ADD extra=1
+  [val @ 6500] loss 4.9320 acc 7.69%  最好 4.5842
+  step  6600  loss 2.2955  lr 1.9e-04   451.9s (14.6 it/s)
+  step  6700  loss 2.1922  lr 1.9e-04   458.6s (14.6 it/s)
+  [recal @ 6750] SH_ADD extra=2
+  step  6800  loss 2.2235  lr 1.8e-04   465.3s (14.6 it/s)
+  step  6900  loss 2.1696  lr 1.8e-04   472.0s (14.6 it/s)
+  step  7000  loss 2.1454  lr 1.8e-04   478.7s (14.6 it/s)
+  [recal @ 7000] SH_ADD extra=2
+  [val @ 7000] loss 4.6187 acc 12.41%  最好 4.5842
+  step  7100  loss 2.2240  lr 1.8e-04   485.7s (14.6 it/s)
+  step  7200  loss 2.1543  lr 1.7e-04   492.3s (14.6 it/s)
+  [recal @ 7250] SH_ADD extra=1
+  step  7300  loss 2.2444  lr 1.7e-04   499.0s (14.6 it/s)
+  step  7400  loss 2.2042  lr 1.7e-04   505.7s (14.6 it/s)
+  step  7500  loss 2.1762  lr 1.7e-04   512.3s (14.6 it/s)
+  [recal @ 7500] SH_ADD extra=1
+  [val @ 7500] loss 4.9452 acc 7.88%  最好 4.5842
+  step  7600  loss 2.2579  lr 1.6e-04   519.1s (14.6 it/s)
+  step  7700  loss 2.1912  lr 1.6e-04   525.8s (14.6 it/s)
+  [recal @ 7750] SH_ADD extra=1
+  step  7800  loss 2.2720  lr 1.6e-04   532.4s (14.6 it/s)
+  step  7900  loss 2.2325  lr 1.5e-04   539.1s (14.7 it/s)
+  step  8000  loss 2.1972  lr 1.5e-04   545.8s (14.7 it/s)
+  [recal @ 8000] SH_ADD extra=2
+  [val @ 8000] loss 4.6333 acc 12.38%  最好 4.5842
+  step  8100  loss 2.2526  lr 1.5e-04   552.7s (14.7 it/s)
+  step  8200  loss 2.1797  lr 1.5e-04   559.4s (14.7 it/s)
+  [recal @ 8250] SH_ADD extra=2
+  step  8300  loss 2.2206  lr 1.4e-04   566.0s (14.7 it/s)
+  step  8400  loss 2.1927  lr 1.4e-04   572.7s (14.7 it/s)
+  step  8500  loss 2.1713  lr 1.4e-04   579.3s (14.7 it/s)
+  [recal @ 8500] SH_ADD extra=2
+  [val @ 8500] loss 4.6069 acc 11.44%  最好 4.5842
+  step  8600  loss 2.2481  lr 1.3e-04   586.2s (14.7 it/s)
+  step  8700  loss 2.1847  lr 1.3e-04   592.9s (14.7 it/s)
+  [recal @ 8750] SH_ADD extra=2
+  step  8800  loss 2.2207  lr 1.3e-04   599.7s (14.7 it/s)
+  step  8900  loss 2.1850  lr 1.3e-04   606.4s (14.7 it/s)
+  step  9000  loss 2.1714  lr 1.2e-04   613.1s (14.7 it/s)
+  [recal @ 9000] SH_ADD extra=2
+  [val @ 9000] loss 4.6289 acc 12.12%  最好 4.5842
+  step  9100  loss 2.2460  lr 1.2e-04   619.9s (14.7 it/s)
+  step  9200  loss 2.1813  lr 1.2e-04   626.5s (14.7 it/s)
+  [recal @ 9250] SH_ADD extra=2
+  step  9300  loss 2.2300  lr 1.2e-04   633.3s (14.7 it/s)
+  step  9400  loss 2.1976  lr 1.1e-04   640.1s (14.7 it/s)
+  step  9500  loss 2.1765  lr 1.1e-04   646.8s (14.7 it/s)
+  [recal @ 9500] SH_ADD extra=2
+  [val @ 9500] loss 4.4808 acc 14.57%  最好 4.4808  <- best（记住）
+  step  9600  loss 2.2383  lr 1.1e-04   653.6s (14.7 it/s)
+  step  9700  loss 2.1867  lr 1.0e-04   660.3s (14.7 it/s)
+  [recal @ 9750] SH_ADD extra=2
+  step  9800  loss 2.2355  lr 1.0e-04   666.9s (14.7 it/s)
+  step  9900  loss 2.2189  lr 1.0e-04   673.6s (14.7 it/s)
+  step 10000  loss 2.1877  lr 9.8e-05   680.3s (14.7 it/s)
+  [recal @ 10000] SH_ADD extra=2
+  [val @ 10000] loss 4.5673 acc 11.92%  最好 4.4808
+  step 10100  loss 2.3167  lr 9.5e-05   687.1s (14.7 it/s)
+  step 10200  loss 2.2096  lr 9.3e-05   694.0s (14.7 it/s)
+  [recal @ 10250] SH_ADD extra=2
+  step 10300  loss 2.2503  lr 9.0e-05   700.8s (14.7 it/s)
+  step 10400  loss 2.2243  lr 8.8e-05   707.8s (14.7 it/s)
+  step 10500  loss 2.1984  lr 8.6e-05   714.8s (14.7 it/s)
+  [recal @ 10500] SH_ADD extra=2
+  [val @ 10500] loss 4.6159 acc 11.15%  最好 4.4808
+  step 10600  loss 2.2530  lr 8.3e-05   722.0s (14.7 it/s)
+  step 10700  loss 2.1822  lr 8.1e-05   728.8s (14.7 it/s)
+  [recal @ 10750] SH_ADD extra=2
+  step 10800  loss 2.2403  lr 7.9e-05   735.6s (14.7 it/s)
+  step 10900  loss 2.2259  lr 7.7e-05   742.4s (14.7 it/s)
+  step 11000  loss 2.2059  lr 7.5e-05   749.2s (14.7 it/s)
+  [recal @ 11000] SH_ADD extra=2
+  [val @ 11000] loss 4.5649 acc 12.53%  最好 4.4808
+  step 11100  loss 2.2507  lr 7.3e-05   756.1s (14.7 it/s)
+  step 11200  loss 2.1884  lr 7.1e-05   762.8s (14.7 it/s)
+  [recal @ 11250] SH_ADD extra=2
+  step 11300  loss 2.2304  lr 6.9e-05   769.5s (14.7 it/s)
+  step 11400  loss 2.2065  lr 6.7e-05   776.2s (14.7 it/s)
+  step 11500  loss 2.1827  lr 6.5e-05   782.9s (14.7 it/s)
+  [recal @ 11500] SH_ADD extra=2
+  [val @ 11500] loss 4.4400 acc 13.79%  最好 4.4400  <- best（记住）
+  step 11600  loss 2.2404  lr 6.3e-05   789.9s (14.7 it/s)
+  step 11700  loss 2.1860  lr 6.1e-05   796.7s (14.7 it/s)
+  [recal @ 11750] SH_ADD extra=2
+  step 11800  loss 2.2525  lr 5.9e-05   803.4s (14.7 it/s)
+  step 11900  loss 2.2244  lr 5.7e-05   810.2s (14.7 it/s)
+  step 12000  loss 2.1945  lr 5.6e-05   816.9s (14.7 it/s)
+  [recal @ 12000] SH_ADD extra=2
+  [val @ 12000] loss 4.5194 acc 12.21%  最好 4.4400
+  step 12100  loss 2.2336  lr 5.4e-05   823.8s (14.7 it/s)
+  step 12200  loss 2.1812  lr 5.3e-05   830.5s (14.7 it/s)
+  [recal @ 12250] SH_ADD extra=2
+  step 12300  loss 2.2286  lr 5.1e-05   837.3s (14.7 it/s)
+  step 12400  loss 2.2100  lr 5.0e-05   844.0s (14.7 it/s)
+  step 12500  loss 2.1883  lr 4.8e-05   850.7s (14.7 it/s)
+  [recal @ 12500] SH_ADD extra=2
+  [val @ 12500] loss 4.6801 acc 10.42%  最好 4.4400
+  step 12600  loss 2.3120  lr 4.7e-05   857.5s (14.7 it/s)
+  step 12700  loss 2.2379  lr 4.5e-05   864.2s (14.7 it/s)
+  [recal @ 12750] SH_ADD extra=2
+  step 12800  loss 2.3514  lr 4.4e-05   870.9s (14.7 it/s)
+  step 12900  loss 2.3260  lr 4.3e-05   877.5s (14.7 it/s)
+  step 13000  loss 2.2755  lr 4.2e-05   884.2s (14.7 it/s)
+  [recal @ 13000] SH_ADD extra=2
+  [val @ 13000] loss 4.8105 acc 8.10%  最好 4.4400
+  step 13100  loss 2.4176  lr 4.1e-05   891.0s (14.7 it/s)
+  step 13200  loss 2.3156  lr 3.9e-05   897.7s (14.7 it/s)
+  [recal @ 13250] SH_ADD extra=2
+  step 13300  loss 2.3143  lr 3.8e-05   904.4s (14.7 it/s)
+  step 13400  loss 2.2573  lr 3.8e-05   911.1s (14.7 it/s)
+  step 13500  loss 2.2229  lr 3.7e-05   917.7s (14.7 it/s)
+  [recal @ 13500] SH_ADD extra=2
+  [val @ 13500] loss 4.8341 acc 8.86%  最好 4.4400
+  step 13600  loss 2.3574  lr 3.6e-05   924.6s (14.7 it/s)
+  step 13700  loss 2.2729  lr 3.5e-05   931.3s (14.7 it/s)
+  [recal @ 13750] SH_ADD extra=2
+  step 13800  loss 2.3305  lr 3.4e-05   937.9s (14.7 it/s)
+  step 13900  loss 2.3163  lr 3.4e-05   944.7s (14.7 it/s)
+  step 14000  loss 2.2785  lr 3.3e-05   951.3s (14.7 it/s)
+  [recal @ 14000] SH_ADD extra=2
+  [val @ 14000] loss 4.7648 acc 9.88%  最好 4.4400
+  step 14100  loss 2.3617  lr 3.2e-05   958.2s (14.7 it/s)
+  step 14200  loss 2.2808  lr 3.2e-05   964.9s (14.7 it/s)
+  [recal @ 14250] SH_ADD extra=2
+  step 14300  loss 2.3108  lr 3.1e-05   971.6s (14.7 it/s)
+  step 14400  loss 2.2825  lr 3.1e-05   978.3s (14.7 it/s)
+  step 14500  loss 2.2660  lr 3.1e-05   984.9s (14.7 it/s)
+  [recal @ 14500] SH_ADD extra=2
+  [val @ 14500] loss 4.5765 acc 12.94%  最好 4.4400
+  step 14600  loss 2.3368  lr 3.0e-05   991.9s (14.7 it/s)
+  step 14700  loss 2.2852  lr 3.0e-05   998.5s (14.7 it/s)
+  [recal @ 14750] SH_ADD extra=2
+  step 14800  loss 2.2865  lr 3.0e-05  1005.3s (14.7 it/s)
+  step 14900  loss 2.2702  lr 3.0e-05  1012.1s (14.7 it/s)
+  step 15000  loss 2.2473  lr 3.0e-05  1018.8s (14.7 it/s)
+  [recal @ 15000] SH_ADD extra=2
+  [val @ 15000] loss 4.7825 acc 9.64%  最好 4.4400
+[distill] best val loss 4.4364  acc 13.75%  （T=1 裸 logits acc 13.75%）  15000 步 / 1019s
+[save] C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\tools\tessera\bpe\abl_sat_off.npz
+[ablate] train done 1025.8s  meta={'val_loss': 4.4364, 'val_acc': 0.1375, 'val_acc_t1': 0.1375, 'steps': 15000, 'best_step': None, 'lscale': 42952.3}
+[eval eval_old_100k hard=1] acc=4.41% bpb=3.1972 (ce=5.1636, sigma=30382.7)
+[eval eval_new_1m hard=1] acc=5.38% bpb=3.1237 (ce=5.0489, sigma=30233.6)
+[eval eval_old_100k hard=0] acc=12.18% bpb=2.8540 (ce=4.6093, sigma=46272.9)
+[eval eval_new_1m hard=0] acc=13.56% bpb=2.7932 (ce=4.5146, sigma=46125.6)
+[ablate] saved C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\exp\abl_sat_off.json

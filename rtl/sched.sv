@@ -5,7 +5,7 @@
 //  一个 token（或一段 prefill token）的前向 = 下面这条固定流水，prefill 与
 //  decode 共用同一段代码，只有 nt（1..128）与 pos0 不同：
 //
-//    ① norm_pow2(X, γ=L{l}.g1)                    → X
+//    ① norm_rms(X, γ=L{l}.g1)                    → X
 //    ② gemm X·Wq  → Q       (N=128,K=128,SH_WQ)
 //    ③ gemm X·Wk  → KVK     (N=32 ,K=128,SH_WK, ystride=4)
 //    ④ gemm X·Wv  → KVV     (N=32 ,K=128,SH_WV, ystride=4)
@@ -16,7 +16,7 @@
 //         b) softmax_row(rows=nt, stride=16)         → P
 //         c) AV：acc[i][d]=Σ_j p[i][j]·KVV[j][h/4][d] → 写回 Q 的 h 段（SH_AV）
 //    ⑦ gemm Q·Wo → 暂存；残差 X += rs(·,SH_ADD)
-//    ⑧ norm_pow2(X, γ=L{l}.g2) → X
+//    ⑧ norm_rms(X, γ=L{l}.g2) → X
 //    ⑨ gemm X·gate → H，X·up → G
 //    ⑩ 逐字节 H = sat8(rs(SILU_LUT[H+128]·G, 7))
 //    ⑪ gemm H·down → 暂存；残差 X += rs(·,SH_ADD)
@@ -33,7 +33,7 @@
 //  下标 0..7 寻址（prefill 时块内下标 = pos0..pos0+nt-1 且 pos0=0，decode 时
 //  块里只有 1 个 token）——否则 pos0≥8 会顶穿到 KV/P 区。
 //
-//  地址口宽度：gemm_row/norm_pow2/softmax_row/rope 的 amem 地址口是 14 位
+//  地址口宽度：gemm_row/norm_rms/softmax_row/rope 的 amem 地址口是 14 位
 //  （≤16383 字）。本布局最大地址 8191，仍在范围内。
 //
 //  RoPE LUT 适配：既有 rope.sv 的 caddr = pos*16 + j，而 mem/rope_cos.mem 是
@@ -118,7 +118,7 @@ module sched (
   localparam logic [16:0] BWO1 = AN_L1_WO, BGA1 = AN_L1_GATE;
   localparam logic [16:0] BUP1 = AN_L1_UP, BDN1 = AN_L1_DOWN;
   // γ 走独立 gram ROM：行 r=0..3 依次 L0_G1/L0_G2/L1_G1/L1_G2，每行 16 个 64-bit 字，
-  // 所以行基址（gram 字地址）= r*16 = 0/16/32/48。（norm_pow2 的 gam_base + j 直接是 gram 地址。）
+  // 所以行基址（gram 字地址）= r*16 = 0/16/32/48。（norm_rms 的 gam_base + j 直接是 gram 地址。）
   localparam logic [15:0] BG10 = 16'd0,  BG20 = 16'd16;   // γ 行 0 / 行 1
   localparam logic [15:0] BG11 = 16'd32, BG21 = 16'd48;   // γ 行 2 / 行 3
 
@@ -394,7 +394,7 @@ module sched (
     .wraddr(gemm_wraddr), .wrdata(gemm_wrdata), .wrsel(gemm_wrsel), .wr_en(gemm_wr_en)
   );
 
-  norm_pow2 u_norm (
+  norm_rms u_norm (
     .clk(clk), .rst_n(rst_n), .start(n_start),
     .nt(n_nt), .base(n_base), .stride_w(n_stride), .gam_base(n_gam),
     .busy(n_busy), .done(n_done),
@@ -498,7 +498,7 @@ module sched (
       default: waddr = 17'd0;
     endcase
   end
-  // γ 读地址：norm_pow2 登记的 gam_base + j（行 r*16+q）；gram 1 拍同步读。
+  // γ 读地址：norm_rms 登记的 gam_base + j（行 r*16+q）；gram 1 拍同步读。
   assign gaddr = norm_gaddr[5:0];
 
   // ============================================================ 主状态机

@@ -276,10 +276,10 @@ module tb_axil;
   // 与 tb_model 对拍同一份权重；2026-12-16 08:37 冻结版 sha16 725BDEC26BA6329B）。
   // 权重/golden 重导后更新这两个常量对即可。
   //   First:\n\n → tokens[0..1]；ROMEO: → tokens[0..1]
-  localparam logic [8:0] GOLD_FIRST0 = 9'd39;
-  localparam logic [8:0] GOLD_FIRST1 = 9'd117;
+  localparam logic [8:0] GOLD_FIRST0 = 9'd107;
+  localparam logic [8:0] GOLD_FIRST1 = 9'd121;
   localparam logic [8:0] GOLD_ROMEO0 = 9'd2;
-  localparam logic [8:0] GOLD_ROMEO1 = 9'd39;
+  localparam logic [8:0] GOLD_ROMEO1 = 9'd38;
 
   // First prompt 的首 token = 'F' = 36（协议固定）；emb 槽 16/17 = 该 token 的 emb 行
   // 前 8 字节：行首字地址 = 36*32 = 0x480 → f_wmem64(36*16 = 0x240) = {w32[0x481],w32[0x480]}。
@@ -755,15 +755,15 @@ module tb_axil;
     axr(32'h008, v);
     chk("after soft_reset: prompt pointer = 0", (v[4:0] == 5'd0));
 
-    // 槽 48 = layer0 norm2 的 ksh；槽 49 = ss（走 0x100 第一窗口；缓冲为 ROMEO run）
+    // 槽 48 = layer0 norm2 的 T（v27：22-bit）；槽 49 = ss（走 0x100 第一窗口；缓冲为 ROMEO run）
     axw(32'h108, 16);
     axr(32'h108, v);
     $display("[TB] DBG ry slot80=0x%08h", v);
     chk("DBG ry slot80 (res_yb dims64..127) captured", (^v !== 1'bx));
     axw(32'h100, 48);
     axr(32'h100, v);
-    $display("[TB] DBG ksh2 slot48=0x%08h (ksh=%0d)", v, v[4:0]);
-    chk("DBG ksh2 slot48: {27'd0, ksh[4:0]}", (v[31:5] === 27'd0) && (v[4:0] <= 5'd31));
+    $display("[TB] DBG T2 slot48=0x%08h (T=%0d)", v, v[21:0]);
+    chk("DBG T2 slot48: {10'd0, T[21:0]}", (v[31:22] === 10'd0) && (v[21:0] != 22'd0) && (v[21:0] <= 22'd1483024));
     axw(32'h100, 49);
     axr(32'h100, v);
     $display("[TB] DBG ss2 slot49=0x%08h", v);

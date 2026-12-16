@@ -21,6 +21,8 @@ from pathlib import Path
 
 import numpy as np
 
+import norm_exact as NX          # 精确 RMSNorm 整数配方（v27，见 docs/90 §21）
+
 # ---------------------------------------------------------------- 模型常量
 V, D, L, H, HD = 512, 128, 2, 8, 16
 KVH, TMAX = 2, 128
@@ -378,15 +380,14 @@ class Tessera:
         return sat8_arr(X + rs_arr(y, self.sh[key]))
 
     def _norm(self, X, gname):
-        """Pow2-RMSNorm：ss=Σx²；k=max(0,bitlen(ss)-7)>>1；y=sat8(rs(x*γ, k))
+        """精确 RMSNorm（v27，docs/90 §21）：y = sat8((x·γ·T + 2^16) >> 17)，
+        T ≈ 2^17·√128/√ss（见 norm_exact.py；RTL 的 norm_rms.sv / tb_norm 用同一配方）。
 
-        指数取半（向下取整）：2^k ≈ 2^(bitlen-7)/2 ≈ r（均方根），即除 r 而不是 r²，
-        这样 norm 输出才保留足够电平（原 k=bitlen-7 等效除以 r²，输出只剩 3~4 个电平）。
-        RTL 的 norm_pow2.sv 用 `((nbl-7)>>1)`，与此逐位一致。
+        旧口径（v≤26）是 Pow2-RMSNorm：y=sat8(rs(x·γ, k))，2^k 近似 rms（误差可达 ×√2）。
         """
         ss = (X * X).sum(axis=1)
-        k = np.array([max(0, bitlen(int(v)) - POW2_SHIFT) >> 1 for v in ss], dtype=np.int64)
-        return sat8_arr(rs_arr(X * self.w[gname], k[:, None]))
+        T = NX.t_of_ss(ss)
+        return sat8_arr(rs_arr(X * self.w[gname] * T[:, None], NX.S))
 
     def _rope(self, X, pos0, heads):
         """RoPE：按 (pos, dim/2) 查 Q15 表，对每个头的相邻维对做复数旋转
@@ -551,10 +552,13 @@ class TesseraFP32:
         return self._q(y)
 
     def _norm(self, X, gname):
+        # v27 精确 RMSNorm 的实数版（与 train.TessNet.norm 非硬口径一致）：
+        #   y = sat8(x·γ / sqrt(mean(x²)))＝x·γ·√128/√ss（ss=0 → 0）
         ss = (X * X).sum(axis=1)
-        k = np.array([max(0, bitlen(int(v)) - POW2_SHIFT) >> 1 for v in ss],
-                     dtype=np.float32)
-        return self._q(X * self.w[gname] / (2.0 ** k)[:, None])
+        rms = np.sqrt(ss / np.float32(D))
+        inv = np.where(rms > 0, np.float32(1.0) / np.maximum(rms, np.float32(1e-12)),
+                       np.float32(0.0)).astype(np.float32)
+        return self._q(X * self.w[gname] * inv[:, None])
 
     def _rope(self, X, pos0, heads):
         T = X.shape[0]

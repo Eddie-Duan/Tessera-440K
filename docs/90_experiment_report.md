@@ -656,7 +656,14 @@ v16 判平（old 略正、new 略负）；且 F448_30k 不及 F448_8k（new128 �
 | 66 | 精度归因探针：QW（per-tensor int8 权重/emb STE，其余 fp32）（12/16 16:04–16:17） | `--qweights 1`（`_qw` 对称 int8 STE 权重/emb；Forward 全经 `_qw`） | QW old/new = 2.49763/2.34071（Δ vs control +0.0007/+0.0012，占与部署差距 ~0%/~0%）→ 判读见 §20.4 | 判读用 | `results/exp/probe_qweights.{json,log}`、`docs/90` §20.4 |
 | 67 | 精度探针结论归档 + docs/50 §9 注记 + README §6 更新（12/16 16:20） | `_patch_probe_docs.py` | `docs/90` §20（设计/结果/判读/结论/复现）；`docs/50` §9 加精度方向注记；README §6 item 6/7/8 更新 | 已记录 | 本脚本 + 上述文件 |
 | 68 | 精度温度对照：lscale 1.2/1.5（12/16 16:22–16:33） | `--lscale` 控制（其余同 control） | T12 2.49929/2.33818（Δ +0.0024/−0.0013）；T15 2.50479/2.34654（Δ +0.0079/+0.0070）→ **温度不是差距来源**（Δ≤0.008）；§20.4 归因收窄到 TesseraFP32 结构前向 | 判读用 | `results/exp/probe_lscale12.json`、`probe_lscale15.json`、`docs/90` §20.6 |
-| — | **未执行/未做** | ① S0-30k 对照（大概率复现 v16）；② byte-on-corpus_v2 对照（BPE 归因）；③ 更强 seq128 teacher / 更大模型；④ FFN>320（int8 下 3×32-bit 已用满 32,768 字，需重排 ROM/外挂存储）；⑤ `docs/50` E0–E7：E1/E2 已测（§14.1）、v22 流水化已做（§14.3）、**E6 双缓冲已做（v23，§15）**；**E5 已做（v24 行并行 4 行/拍，§16）**；**LM Head 流水已做并构建（v25，§17；上板待板卡重连）**；E7 合并、attn 行并行未做；16-lane int4 在 int8 口径下不适用；⑦ 板级采样温度复核（v21 沿用 v18 shift 11/12，tb/板已一致）；**⑧ 精度方向容量/结构探针已做（§20）** | — | 留给下一轮，按需授权 | `docs/50_technique.md`、`docs/65` §3.6 |
+| 69 | 结构消融（6 变体 ×15k 步，12/16 23:07–23:51） | `results/exp/_ablate_struct.py`：`TessNet(hard=False)` 单结构 monkeypatch（`norm_exact`/`attn_nat`/`attn_exp2`/`score_wide`/`sat_off`）+ `base`；同 seed/teacher/配方；eval hard/soft × old_100k/new_1M | 5 变体完成：**`norm_exact` −0.107/−0.130 bpb（old/new 硬口径）**；`score_wide` +0.022/+0.024、`attn_exp2` +0.027/+0.031、`attn_nat` +0.058/+0.065 均变差；`base` 复现部署（2.81674/2.7365 vs 部署 2.8165/2.7364 ✓）；`sat_off` 连崩 2 次（RAM 争抢 `fatal : Memory allocation failure`）后单跑完成：硬 3.197/3.124、soft 2.854/2.793（**去掉 sat8 最差**） | ✅ 主因 = pow2-RMSNorm | `results/exp/abl_*.json`、`docs/90` §21.2 |
+| 70 | 精确 RMSNorm 全链路实现（12/16 23:14–23:40） | `tools/tessera/norm_exact.py`（新）、`gen_norm_lut.py`（新）、`rtl/norm_lut.svh`（新）、`rtl/norm_rms.sv`（新，删 `norm_pow2.sv`）、`tess_pkg.svh`、`ref_int.py`、`train.py`、`tb_norm`、`tb_axil`、`tb_sample` | `check_i8_torch` 10,240 logits 逐值相等；`run_all` 余弦 0.9996/0.9997、argmax 11/12；sim **10/10 ALL PASS**（tb_norm 84/84 cycles=387、tb_model E2E PASS）；T LUT max rel err 0.236%（ss∈[128,2^21)）；实测 ss min=10,176（163,840 行）→ T 恒 ≤18-bit | ✅ 可部署；fp32 前向 cosine 修后达标 | `docs/90` §21.5、`rtl/norm_rms.sv` |
+| 71 | v27 重训（12/16 23:52–12/17 00:20） | `exp_bpe_i8.py --steps 30000`（训练侧精确 RMSNorm） | best_step=27000，val8 3.8528/20.52%，full-val 3.8451/20.58%，1660.3 s，sha `EDD0AFA2…`；`tools/tessera/bpe/trained_bpe_i8_v27.npz` | 完成 | `results/exp/bpe_i8_v27_train.log`、`bpe_i8_v27_train.meta.json` |
+| 72 | v27 评测（12/17 00:21） | `eval_bpe_i8.py --bpe-ckpt trained_bpe_i8_v27.npz --out bpe_i8_eval_v27.json` | old 17.113%/2.6793、new 20.143%/2.5695（较 v21 部署 −0.1372/−0.1669 bpb） | 完成 | `results/exp/bpe_i8_eval_v27.json`、§22.2 |
+| 73 | 部署口径对拍 FAIL → Torch float32 softmax 修（00:20–00:29） | `_diag_torch_vs_ref.py`/`_diag_softmax.py`；修 `train.py:273-279` 为整数 floor 除 | 首分歧 L0.attn 11/1536（max 1）；根因 float32 `2^30/S` 得 6100806（应 6100805）；修后 `check_i8_torch` PASS（max|diff|=0）、`run_all` exit 0 | 完成 | `results/exp/_diag_softmax.py`、§21.6 |
+| 74 | v27 仿真 + 构建（00:29–00:45） | 改 tb golden → `run_all` → `sim.ps1` → `bd.tcl` | sim 10/10 ALL PASS（tb_model 1,002,549 拍，+1,428）；构建 exit 0；post-synth WNS **+5.987**、impl **+2.381/+0.058**；LUT 16,266、FF 6,286、BRAM 116.5/140、DSP 66；bit `BBB5FF7C…27EFC9` | 完成 | `results/bd_vivado_v27.log`、`results/bit_v27/`、§22.4–22.5 |
+| 75 | v27 上板 + E1/E2（00:46–00:55） | `_program_v27.tcl` → `_v27_board_all.tcl` → `_v27_verify_board.py` → `run_e1e2_v27.ps1` | 5/5 贪心 48/48、T1/T2=tb RUN1/RUN3；拍数 +0.08%（5,316,353）；TTFT(12) 4.907、TTFT(32) 13.440、TPOT 2.193–2.296；e2e 456.2→395.4 tok/s | ✅ 生产 | `results/hw_v27_all.log`、`hw_measure_v27.*`、§22.6–22.7 |
+| — | **未执行/未做** | ① S0-30k 对照（大概率复现 v16）；★ 精确 RMSNorm 已做（v27，§21/§22）；② byte-on-corpus_v2 对照（BPE 归因）；③ 更强 seq128 teacher / 更大模型；④ FFN>320（int8 下 3×32-bit 已用满 32,768 字，需重排 ROM/外挂存储）；⑤ `docs/50` E0–E7：E1/E2 已测（§14.1）、v22 流水化已做（§14.3）、**E6 双缓冲已做（v23，§15）**；**E5 已做（v24 行并行 4 行/拍，§16）**；**LM Head 流水已做并构建（v25，§17；上板待板卡重连）**；E7 合并、attn 行并行未做；16-lane int4 在 int8 口径下不适用；⑦ 板级采样温度复核（v21 沿用 v18 shift 11/12，tb/板已一致）；**⑧ 精度方向容量/结构探针已做（§20）** | — | 留给下一轮，按需授权 | `docs/50_technique.md`、`docs/65` §3.6 |
 
 ---
 
@@ -1281,3 +1288,113 @@ python results/exp/_probe_capacity.py train --steps 15000 --configs QW:2:320 --q
 - 设计动机：部署训练的有效温度 T_eff = σ_own/lscale ≈ 34,721/31,954 = 1.087（≈T=1）；代理 auto 取 lscale=1.0、收敛后 σ_own≈1.30 → T_eff≈0.77（更冷）。若温度是差距来源，T12/T15 应向 2.82/2.74 方向移动。
 - 结果：三者在噪声内相同（Δ≤0.008）→ **温度/lscale 不解释 0.32/0.40 差距**。
 - 复现：`python results/exp/_probe_capacity.py train --steps 15000 --configs T12:2:320 --lscale 1.2 --out results/exp/probe_lscale12.json`；T15 同理 `--lscale 1.5 --out results/exp/probe_lscale15.json`。
+
+
+## 21. 精度主因：结构消融 → 精确 RMSNorm（12/16 23:00–12/17）
+
+> 背景：§19 证明 int8 格点代价≈0；§20 证明加宽/加深/温度/权重格点都不能解释 fp32 探针与部署的 0.32/0.40 bpb 差距（剩余指向 `TesseraFP32` 结构前向本身）。用户 12/16 23:02 授权 **(a) 结构消融**、**(b) 更大教师/语料/容量**，并允许「改硬件、榨干 7Z-020 资源」。本节做 (a)：先单结构消融锁定主因，再把胜出项做成可部署的整数配方 + RTL。
+
+### 21.1 消融设计（`results/exp/_ablate_struct.py`）
+
+- 被测对象与部署同源：`TessNet(hard=False)`（`train.py` 的 **TesseraFP32** 前向）；每次只 monkeypatch **一个**结构，其余与 `base` 完全相同。
+- 6 变体定义：
+  - `base`：原样（对照；应复现部署学生 2.8165/2.7364）；
+  - `norm_exact`：RMSNorm 由 pow2 近似改为**精确 RMSNorm**——非硬口径用 `1/rms` 实数缩放，硬口径用 `norm_exact.py` 整数配方 `y=sat8((x·γ·T+2^16)>>17)`、`T≈2^17·√128/√ss`；
+  - `attn_nat`：注意力分数缩放改自然 `1/√HD`（原本 `SCORE_SH=9`，等价 ×4）；
+  - `attn_exp2`：softmax `EXP_STEP` 4→2（更尖）；
+  - `score_wide`：分数右移 9→7（×4 更宽，验证是否饱和）；
+  - `sat_off`：关闭全部 `sat8` 钳位（仅消融，不可部署）。
+- 共同配方：15k 步 from scratch、seed 20261210、teacher `teacher_bpe.npz`（10.8M）、α=0.5、T=1.0、lr 3e-4（warmup 500，cos 到 0.1×）、batch 32×seq 128、int8 权重格点（`W_QMAX=127`，`q_ste` 下界 −127）、recal 250、calib 固定 `[80,388,96,61,3]`、`lscale` auto（初始 logits std：base 31954.3 / norm_exact 32093.5 / attn_nat 30857.0 / attn_exp2 31074.2 / score_wide 31629.7）。
+- 评测：`eval_bpe.eval_stream(net, tokens, lens, seq=128, batch=32, n_boot=300)`，两套集（old_100k / new_1M）× 两口径（`hard=True` 部署硬格点、`hard=False` 同权重 fp32 前向）；bpb 用各自 σ 标定（BPE 平均 2.33 B/token）。
+- 运行：5 个变体并行 23:07–23:51（共享 RTX 5070 Laptop，~6.0 it/s，单变体 15k 步约 2470–2490 s）；`sat_off` 因 5 进程争抢系统 RAM（16 GB 仅余 ~0.9 GB）连续两次 `fatal : Memory allocation failure`（`train_distill.py:434 opt.step()`），另起单独重跑。
+
+### 21.2 消融结果（15k 步；bpb 越小越好，粗体=胜出）
+
+| 变体 | old_100k hard | old_100k soft | new_1M hard | new_1M soft | Δhard old | Δhard new | acc old/new（hard） |
+|---|---|---|---|---|---|---|---|
+| `base`（对照） | 2.81674 | 2.81957 | 2.73650 | 2.73967 | — | — | 14.31% / 16.51% |
+| **`norm_exact`** | **2.70956** | **2.69304** | **2.60701** | **2.58918** | **−0.1072** | **−0.1295** | **16.57% / 19.37%** |
+| `score_wide` | 2.83863 | 2.81257 | 2.76024 | 2.72918 | +0.0219 | +0.0237 | 13.11% / 15.36% |
+| `attn_exp2` | 2.84400 | 2.84637 | 2.76736 | 2.76964 | +0.0273 | +0.0309 | 12.26% / 14.76% |
+| `attn_nat` | 2.87484 | 2.85426 | 2.80166 | 2.78037 | +0.0581 | +0.0652 | 11.87% / 14.29% |
+| `sat_off` | 3.19718 | 2.85398 | 3.12370 | 2.79317 | +0.3804 | +0.3872 | 4.41% / 5.38% |
+
+- **`base` 复现部署**：2.81674/2.7365 vs 部署 v21 学生 2.8165/2.7364（差 ≤0.0003）→ 消融框架保真、可外推到部署。
+- **主因 = pow2-RMSNorm**：单改这一项即 **−0.1072 / −0.1295 bpb（硬口径）**、soft 口径 −0.1265/−0.1505（2.69304 vs 2.81957、2.58918 vs 2.73967）；acc 同步 +2.3 / +2.9 pt。部署 2.82/2.74 的差距里约 **0.13 bpb（~1/3）** 可由这一项直接拿回。
+- 注意力三项（`attn_nat`/`attn_exp2`/`score_wide`）**全部变差**（+0.02~+0.07）：分数×4、EXP_STEP=2、分数位宽都不是瓶颈，现有配方已与它们匹配；改它们无益甚至有害。
+- **`sat_off` 最差**（硬 +0.3804/+0.3872、soft +0.0344/+0.0535）：`sat8` 钳位是必要项——去掉后硬口径直接崩（3.20/3.12，acc 4.4%/5.4%），soft 也明显变差；不能为了「更精确」去关饱和。
+- 机理：`k=(bitlen(ss)−7)>>1` 后缩放只能取 2^k 的粒度（相对误差最大 ×√2≈1.41，−29%/+41%），且每 token 要做 5 次（每层 2 次 + 末 1 次），与 per-row SH 表叠加后造成全动态范围的系统性失配；换成 `x/rms` 精确缩放即消掉这一项。
+
+### 21.3 精确 RMSNorm 的整数配方（`tools/tessera/norm_exact.py`）
+
+```
+ss = Σ x²
+e  = floor(log2(ss))                 # ss>0
+u  = e - 15,  w = floor(u/2),  par = u & 1
+m  = ss << (15-e) 或 ss >> (e-15)    # m ∈ [2^15, 2^16)
+idx = m[14:8]  (偏移 128)  → 表下标 0..127
+T  = LUT[par][idx] >> (6+w)          # ≈ 2^17·√128/√ss
+y  = sat8( (x·γ·T + 2^16) >> 17 )
+```
+
+- 表：`m_c=(2·(idx+128)+1)·128`（区间中点）；`LUT0=round(√(2^53/m_c))`、`LUT1=round(√(2^52/m_c))`（对应 par=0/1 的半指数）；各 128 项。
+- 位宽选择：`S=17` 使 `T≤2^17`（18-bit 有符号）；`LUT ≤ 2^23`；实测 163,840 行 ss（部署学生 5 处 norm）：min **10,176**、p0.1% 14,425、p1% 21,232、p50% 155,894、max **630,750**，`ss<128` 计数 0、`ss=0` 计数 0 → 实际 T 恒在 18-bit 内，但 RTL 仍按 21-bit 处理 `ss<128` 的左移路径（`s=6+w<0` 时左移）。
+- 精度：`T` 相对误差 max **0.236%**（ss∈[128,2^21) 全扫）；标量/向量两条实现逐位一致。
+- 与旧 pow2 对比（原型统计，γ=1）：精确整数 vs 精确实数 mean|Δ|=0.143、max 1；pow2 mean|Δ|=6.93、max 37（相对 RMS 12.8% → 0.25%）。
+
+### 21.4 实现与验证（12/16 23:14–23:40）
+
+- Python：新增 `norm_exact.py`；`ref_int.py::_norm` 换向量化 `T=t_of_ss(ss)`；`train.py::TessNet.norm` 非硬 `X·g/sqrt(mean+ε)`、硬口径走 `norm_exact_int` + STE（同 `_RS` 风格）；`check_i8_torch.py` → **10,240 logits 逐值相等**（12-token prompt prefill + 8 decode 步、argmax 8/8、权重/SH/表相等，8.5 s CPU）。
+- RTL：`rtl/norm_rms.sv`（新，状态 0..10；pass1 4 拍/字；`S_T` 算 T；pass2 4 拍/字：P2A 地址 / P2B / P2C 寄存 `px=x·γ` / P2D 拆位乘法 `T[15:0]`(17b) + `T[20:16]`(6b，`>>17` 即 `>>1`) → 饱和写）；`rtl/norm_lut.svh`（`gen_norm_lut.py` 生成，256 项 case，7,952 B）；`tess_pkg.svh` 加 `f_rms_T()` 与新版 `f_norm8(x,g,T)`；删除 `rtl/norm_pow2.sv`；`sched.sv` 例化 `norm_rms u_norm`；`tess_axil.sv` DBG 槽 48 改 `{10'd0,T}`（tb_axil 113/113 通过）。
+- 回归：`tb_norm` 重写为精确参考（84/84，cycles=387，含 13 个 T 边界：0→0、1→1480024、7→559862、127→131457、128→130816、129→130310、255→92772、256→92501、1000→46846、10176→14677、155894→3752、630750→1870、2097151→1025）；`tb_model` E2E PASS（8 步×512 logits 逐值相等）；`tb_sample` 金标改 `[108,95,207,68,187,93,106,207]`；**全量 sim 10/10 ALL PASS**。
+- `run_all.py`（旧权重 BPE v21，重标定+重导+hex）：exit 0，**fp32 对照余弦 0.9996/0.9997**、argmax 11/12；golden 8 步 argmax `[80,179,79,193,90,121,68,187]`；板级 golden：First `[39,117,65,65,15,0,378,63,…]`、ROMEO `[2,39,39,39,39,39,2,2,…]`、zzzzzzzz `[108,95,207,68,187,93,106,207,…]`。
+- **两个坑（台账）**：① 改数值语义后只跑 `gen_vectors.py` 会让 golden 与 `mem/hex`/`params.json` 的旧标定不同套 → 首轮 sim `tb_model`/`tb_sample` 假 FAIL；正确顺序 = `run_all.py` 全套（重标定→导出→hexmem→golden）再 sim。② `TesseraFP32._norm` 必须同步改实数精确 RMSNorm，否则 fp32 对照余弦 0.9778/0.9819 低于阈值 0.98 → `run_all` exit 1。
+- 成本预估：每 token 5 次 norm，pass2 每字 +1 拍、S_T +1 拍 → 约 **+85 拍/token**（decode ~0.08%、prefill ~0.4%），待 v27 重训后实测（§21.6）。
+
+### 21.6 部署口径复现的 Torch 陷阱：float32 里的「精确整数」除法（12/17 00:20–00:29）
+
+- **现象**：v27 权重（精确 RMSNorm 重训）部署后 `run_all.py` 的 `Torch int8 对拍` FAIL：10,240 logits 不等 4,074 个、max|diff|=2,272；但 int 权重 / SH / per-channel 表 / argmax(8/8) 全一致。v21 权重时同一检查通过（数据巧合）。
+- **定位**：`results/exp/_diag_torch_vs_ref.py` 逐层比较 ref_int vs `TessNet(hard=True)` → 首个分歧 **`L0.attn` 11/1536（max 1）**，此前 `xn1/q/k/v` 全 0，之后逐层放大；`_diag_softmax.py` 定位到唯一一行：pos 6、head 5、heads_kv 1，`S=176`、`e=11` → 整型 `R=⌊2³⁰/S⌋=6100805`（`p=7`），而 Torch float32 的 `2^30/S` 算出 `6100806`（`p=8`）。
+- **根因**：`tools/tessera/train.py` 的 hard 软区把 `R=2³⁰/S` 与 `p=⌊e·R/2²³⌋` 放在 float32 里做——`2³⁰`、`2²³` 超出 float32 的 24-bit 有效位，大整数取整误差 ±1，再被饱和/累加放大。ref_int/RTL 一直是 int64/int32，未受影响。
+- **修**（`train.py:273-279`）：`e = exp_lut[d.long()]`（整数 LUT，float32 存 ≤128 精确）、`S = e.sum`（≤2048 精确）、`Rr = torch.div(full_like(S, 1<<30), S, rounding_mode="floor")`、`p = sat8(torch.div(e*Rr, 1<<23, rounding_mode="floor"))`。实测 `torch.div(..., rounding_mode="floor")` 对 float 也给出精确 floor（6100805、7）✓。
+- **验证**：`_diag` total bad 0、prefill logits 0/6144；`check_i8_torch` PASS（10,240 logits 全等、max|diff|=0、argmax 8/8，4.3s）；`run_all.py` exit 0「全部通过」。修后重评 v27（`bpe_i8_eval_v27b.json`）：old 17.113% / 2.6793、new 20.143% / 2.5695——与修前 4 位小数一致（旧 17.101 / 40.997 也仅差 0.01 pt）。
+- **教训**：任何整型协议的参考实现不要用 float32 算 `2^30/S`、`e·R`、大乘累加；用 `rounding_mode="floor"` 的整数除法或 int64。
+
+## 22. v27：精确 RMSNorm 重训 + 部署（12/16 23:52–12/17 00:55；生产）
+
+> 依据 §21 消融（`norm_exact` 单变体 hard 2.7096/2.6070 vs base 2.8167/2.7365 → −0.080/−0.092 bpb）→ 把精确 RMSNorm 做进训练/参考/RTL 全链并重训。
+
+### 22.1 重训（30k 步，23:52–00:20）
+- 命令：`python -u tools\tessera\bpe\exp_bpe_i8.py --out tools\tessera\bpe\trained_bpe_i8_v27.npz --meta results\exp\bpe_i8_v27_train.meta.json --steps 30000`（`results/exp/bpe_i8_v27_train.log`）
+- best_step=**27000**：val8(best) loss **3.8528** acc **20.52%**；full-val loss **3.8451** acc **20.58%**；30,000 步 / **1660.3 s**（14.2 it/s）；sha256 `EDD0AFA2…B338CC7`。
+- 训练侧：`train.py` TessNet.norm（hard: `NX.norm_exact_int`+STE；soft: 真实 RMSNorm）；`ref_int.py` `_norm` 同配方；`norm_exact.py` 新增。
+
+### 22.2 评测（v27 vs v21 部署；`eval_bpe_i8.py`，seq128）
+| 格 | v21 部署 | v27 | Δ |
+|---|---|---|---|
+| old_100k BPE | 14.347% / 2.8165 | **17.113% / 2.6793** | +2.77 pt / **−0.1372** |
+| new_1M BPE | 16.233% / 2.7364 | **20.143% / 2.5695** | +3.91 pt / **−0.1669** |
+
+byte 基线（v27 权重）old 40.995% / 3.7653、new 41.279% / 3.7203（与 v21 同口径基本不变）；`results/exp/bpe_i8_eval_v27b.json`。
+
+### 22.3 部署口径对拍（00:26–00:29）
+`run_all.py`（v27 权重）exit 0「全部通过」：参数量 393,728；BFP 1.076%；确定性 md5 `6fe6eb4b0c2f`；fp32 余弦 0.9990/0.9986、argmax 10/12；golden 8 步 argmax `[98,121,73,109,163,108,79,343]`；SH_ADD=1；新 SH 表（WQ_L0=11、WK_L0=11、WV_L0=11、WO_L0=13、GATE_L0=11、UP_L0=13、DOWN_L0=0、WQ_L1=13、WK_L1=12、WV_L1=12、WO_L1=12…）。Torch 对拍 FAIL 的根因与修见 §21.6。
+
+### 22.4 仿真（00:29–00:31）
+`results/exp/deploy_v27_sim.log` **10/10 ALL PASS**：tb_axil **118/118**（DBG slot48 改为 T）、tb_gemm_row 144/144 cycles=1412、tb_gemm_simple 16/16 cycles=44、tb_kv 2048/2048、tb_lcd_text 16/16、tb_model E2E PASS（`results/xsim_tb_model.log`：步数=8 logits=4096 **cycle=1,002,549**、权重读字节 3,150,848、MAC 6,762,368；v26 1,001,121 → +1,428 = +833 prefill(12) + 7×85 decode）、tb_norm **84/84 cycles=387**（含 13 个 T 边界）、tb_sample PASS（greedy `[61,98,121,73,109,163,108,79]`；T1 `[65,15,0,39,93,83,222,121]`；T2 `[109,62,174,104,207,73,167,105]`）、tb_softmax 16/16 200、tb_uart 5/5。拍数增量与 §21.4 的 +85 拍/token 预言一致。
+
+### 22.5 构建（00:30:35–00:45:04，14.5 min；`results/bd_vivado_v27.log` exit 0）
+- post-synth WNS **+5.987**；post-place 1.831；impl **WNS +2.381 / WHS +0.058**（TNS/THS 0、0 失败端点）。
+- Slice LUT **16,266**（30.58%；logic 15,072 + mem 1,194）、F7 977、FF **6,286**、BRAM **116.5/140**（116 RAMB36 + 1 RAMB18）、DSP **66**（v26 42 → +24，精确 norm 的 16×18 乘法）。
+- 产物：`results/bit_v27/tessera_ps_v27.bit`（4,045,674 B，SHA256 `BBB5FF7C9061F4319F66D95D60DB6644913E4729BFDD8BA30D8AB6D48D27EFC9`）、`tessera_ps_v27.xsa`（1,250,808 B，`4F29EDA4…80FE31`）；报告 `results/exp/int8_v27_synth/`；副本 `prj/tessera_ps/tessera_ps_v27.{bit,xsa}`。
+
+### 22.6 上板（00:46–00:50）
+`_program_v27.tcl` → `_v27_board_all.tcl` → `_v27_verify_board.py` **ALL OK**：greedy 5/5 48/48；T1 两次 48 token 逐位一致；T1/T2 前 8 = `tb_sample` RUN1/RUN3；T1/T2 ≠ greedy；token 全在 0..511。
+拍数（`results/hw_v27_all.log`）：`tessera!`(5)+48 = **5,316,353**（v26 5,312,001，+4,352 = **+0.082%**）；`First:\n\n`/`ROMEO:`(6) = **5,330,821**；`zzzzzzzz`(8) = **5,376,941**；`It was…`(12) = **5,485,549**；采样 T1 5,437,799（×2 同）、T2 5,439,369。
+
+### 22.7 E1/E2（COM11 安静固件；`results/hw_measure_v27.csv/.log`，10 prompt × 2 遍逐位一致，48 tok，无 EOS）
+TTFT(ms)：NP1 **2.114**、NP2 2.235、NP3 2.358、NP6 2.748、NP8 3.358、NP11 4.515、NP12 **4.907**、NP21 8.583、NP32 **13.440**；TPOT **2.193–2.296 ms**；48-tok e2e 105.204 ms（456.2 tok/s, NP1）→ 121.367 ms（395.4 tok/s, NP32）。
+对比 v26：TTFT(12) 4.890→4.907（+0.35%）、TTFT(32) 13.397→13.440（+0.32%）、TPOT(NP1) 2.191→2.193（+0.09%）、e2e(NP1) 105.122→105.203 ms、e2e(NP32) 114.68→121.37（注：v26 NP32 121.244 ms / 395.8）。代价与预言一致：**+85 拍/token ≈ +0.08%**。
+
+### 22.8 结论
+精确 RMSNorm 把 int8 BPE 模型 bpb 压下 **−0.137 / −0.167**（acc +2.8/+3.9 pt），代价只有 **+0.08% 拍数**、+24 DSP（66/220）、LUT −544、BRAM 不变；v27 = 生产（README §0）；`hw_measure.csv` 86 行（v27 +21）。

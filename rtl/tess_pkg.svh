@@ -2,6 +2,8 @@
 `ifndef TESS_PKG_SVH
 `define TESS_PKG_SVH
 
+`include "norm_lut.svh"   // 精确 RMSNorm（v27）rsqrt 表（自动生成）
+
 localparam int D       = 128;   // d_model
 localparam int VOCAB   = 512;   // 词表
 localparam int NLAYER  = 2;     // 层数
@@ -134,12 +136,41 @@ function automatic logic [63:0] f_prob8(input logic [63:0] e, input logic [31:0]
   return o;
 endfunction
 
-// 8 字节归一：y = sat8(rs(x*γ, k))
-function automatic logic [63:0] f_norm8(input logic [63:0] x, input logic [63:0] g, input int k);
-  logic [63:0] o; int p;
+// 精确 RMSNorm（v27，docs/90 §21）：由 ss=Σx²(≤2^21) 求 T ≈ 2^17·√128/√ss
+//   与 tools/tessera/norm_exact.py 的 t_of_ss() 逐位一致：
+//   e=floor(log2 ss), u=e-15, w=floor(u/2), par=u&1；
+//   m = ss<<(15-e) (e<15) 或 ss>>(e-15)（m∈[2^15,2^16)），idx=m[14:8]；
+//   T = LUT[par][idx] >> (6+w)（6+w<0 时左移）；ss=0 → T=0。
+function automatic logic [21:0] f_rms_T(input logic [20:0] ss);
+  logic [20:0] m, lut, t;
+  logic [4:0]  e;
+  logic signed [5:0] u, w, s;
+  logic par;
+  int bl;
+  if (ss == 21'd0) return 22'd0;
+  bl  = f_bitlen(int'(ss));              // bitlen(ss) ∈ 1..21
+  e   = bl[4:0] - 5'd1;                  // floor(log2 ss) ∈ 0..20
+  u   = $signed({1'b0, e}) - 6'sd15;     // u ∈ -15..5
+  w   = u >>> 1;                         // floor(u/2)
+  par = u[0];
+  m   = (e >= 5'd15) ? (ss >> (e - 5'd15)) : (ss << (5'd15 - e));
+  lut = f_rsqrt_lut(par, m[14:8]);
+  s   = 6'sd6 + w;                       // 2..8（ss≥128）/ 0..1 甚至负（ss<128 → 左移）
+  t   = (s >= 0) ? (lut >> s) : (lut << (-s));
+  return {1'b0, t};
+endfunction
+
+// 8 字节精确归一：y = sat8( (x*γ*T + 2^16) >>> 17 )（x*γ 16-bit signed，乘积 35-bit）
+function automatic logic [63:0] f_norm8(input logic [63:0] x, input logic [63:0] g,
+                                        input logic [21:0] T);
+  logic [63:0] o;
+  longint p, prod;
+  int q;
   for (int i = 0; i < 8; i++) begin
-    p = int'($signed(x[i*8 +: 8])) * int'($signed(g[i*8 +: 8]));
-    o[i*8 +: 8] = f_sat8(f_rsh(p, k));
+    p    = longint'($signed(x[i*8 +: 8])) * longint'($signed(g[i*8 +: 8]));
+    prod = p * longint'(T);
+    q    = int'((prod + 64'sd65536) >>> 17);
+    o[i*8 +: 8] = f_sat8(q);
   end
   return o;
 endfunction

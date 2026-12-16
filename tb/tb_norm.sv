@@ -1,5 +1,7 @@
 `timescale 1ns/1ps
-// norm_pow2 自检（整字比对，参考函数与 RTL 共用 tess_pkg.svh）
+// norm_rms 自检（整字比对，参考函数与 RTL 共用 tess_pkg.svh）
+//   v27：精确 RMSNorm。先查 f_rms_T 边界值（与 norm_exact.t_of_ss 对拍），
+//   再查整字 norm = f_norm8(x, γ=100, T)。
 `include "tess_pkg.svh"
 module tb_norm;
   logic clk = 0, rst_n = 0, start = 0, busy, done;
@@ -26,7 +28,7 @@ module tb_norm;
     if (wrsel[6]) amem[wraddr][55:48] <= wrdata[55:48];
     if (wrsel[7]) amem[wraddr][63:56] <= wrdata[63:56];
   end
-  norm_pow2 dut(.clk(clk),.rst_n(rst_n),.start(start),.nt(nt),.base(base),
+  norm_rms dut(.clk(clk),.rst_n(rst_n),.start(start),.nt(nt),.base(base),
     .stride_w(stride_w),.gam_base(gam_base),.busy(busy),.done(done),
     .araddr(araddr),.ardata(ardata),.wraddr(wraddr),.wrdata(wrdata),
     .wrsel(wrsel),.wr_en(wr_en),.gaddr(gaddr),.gdata(gdata));
@@ -44,7 +46,8 @@ module tb_norm;
       if (errs < 10) $display("[FAIL] f_sat8(%0d)=%0d exp %0d [%s]", x, g, e, nm);
     end
   endtask
-  int ss, bl, ksh;
+  int ss, bl;
+  logic [21:0] T;
   logic [63:0] expw, gotw;
 
   initial begin
@@ -69,17 +72,34 @@ module tb_norm;
     for (m = 0; m < nt; m++) begin
       ss = 0;
       for (j = 0; j < stride_w; j++) ss = ss + f_sq8(xin[m*stride_w + j]);
-      bl  = f_bitlen(ss);
-      ksh = (bl > 7) ? ((bl - 7) >> 1) : 0;   // 指数取半（向下取整），与 RTL/ref_int 一致
+      T = f_rms_T(ss[20:0]);
       for (j = 0; j < stride_w; j++) begin
-        expw = f_norm8(xin[m*stride_w + j], {8{8'sd100}}, ksh);
+        expw = f_norm8(xin[m*stride_w + j], {8{8'sd100}}, T);
         gotw = amem[base + m*stride_w + j];
         checks++;
         if (gotw !== expw) begin
           errs++;
-          if (errs < 5) $display("[FAIL] m=%0d j=%0d got=%h exp=%h k=%0d", m, j, gotw, expw, ksh);
+          if (errs < 5) $display("[FAIL] m=%0d j=%0d got=%h exp=%h T=%0d", m, j, gotw, expw, T);
         end
       end
+    end
+    // ---------------- 回归：f_rms_T 边界值（norm_exact.t_of_ss 对拍） ----------------
+    // 期望值由 tools/tessera/norm_exact.py 的 t_of_ss_scalar() 生成
+    begin
+      automatic logic [21:0] t;
+      t = f_rms_T(21'd0);       checks++; if (t !== 22'd0)       begin errs++; $display("[FAIL] T(0)=%0d", t); end
+      t = f_rms_T(21'd1);       checks++; if (t !== 22'd1480024) begin errs++; $display("[FAIL] T(1)=%0d", t); end
+      t = f_rms_T(21'd7);       checks++; if (t !== 22'd559862)  begin errs++; $display("[FAIL] T(7)=%0d", t); end
+      t = f_rms_T(21'd127);     checks++; if (t !== 22'd131457)  begin errs++; $display("[FAIL] T(127)=%0d", t); end
+      t = f_rms_T(21'd128);     checks++; if (t !== 22'd130816)  begin errs++; $display("[FAIL] T(128)=%0d", t); end
+      t = f_rms_T(21'd129);     checks++; if (t !== 22'd130310)  begin errs++; $display("[FAIL] T(129)=%0d", t); end
+      t = f_rms_T(21'd255);     checks++; if (t !== 22'd92772)   begin errs++; $display("[FAIL] T(255)=%0d", t); end
+      t = f_rms_T(21'd256);     checks++; if (t !== 22'd92501)   begin errs++; $display("[FAIL] T(256)=%0d", t); end
+      t = f_rms_T(21'd1000);    checks++; if (t !== 22'd46846)   begin errs++; $display("[FAIL] T(1000)=%0d", t); end
+      t = f_rms_T(21'd10176);   checks++; if (t !== 22'd14677)   begin errs++; $display("[FAIL] T(10176)=%0d", t); end
+      t = f_rms_T(21'd155894);  checks++; if (t !== 22'd3752)    begin errs++; $display("[FAIL] T(155894)=%0d", t); end
+      t = f_rms_T(21'd630750);  checks++; if (t !== 22'd1870)    begin errs++; $display("[FAIL] T(630750)=%0d", t); end
+      t = f_rms_T(21'd2097151); checks++; if (t !== 22'd1025)    begin errs++; $display("[FAIL] T(2097151)=%0d", t); end
     end
     // ---------------- 回归：f_sat8 负向/正向饱和边界 ----------------
     // 锁住 v15 板上暴露的 bug：负向溢出不能回绕成低 8 位，必须钳到 -127。

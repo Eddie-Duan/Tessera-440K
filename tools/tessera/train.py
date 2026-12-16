@@ -48,6 +48,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import ref_int as R          # noqa: E402
 import quantize as Q         # noqa: E402
+import norm_exact as NX      # noqa: E402  (精确 RMSNorm 整数配方，v27)
 
 DATA = HERE / "data" / "tinyshakespeare.txt"
 OUT = HERE / "trained.npz"
@@ -196,17 +197,25 @@ class TessNet(torch.nn.Module):
 
     # ---- 算子
     def norm(self, X: torch.Tensor, g: torch.Tensor, tag: str = "") -> torch.Tensor:
-        """Pow2-RMSNorm：k = max(0, bitlen(Σx²) − 7) >> 1，y = sat8(rs(x·γ, k))
+        """精确 RMSNorm（v27，docs/90 §21）：y = sat8(X·γ / rms)，rms = √(mean(X²))
 
-        frexp 的 e 就是 bitlen（ss = m·2^e，m∈[0.5,1)）；取半用 floor，与
-        ref_int._norm() 的 `(bitlen-7)>>1`、RTL 的 `((nbl-7)>>1)` 逐位一致。
+        hard 口径：整数配方 y = sat8((x·γ·T + 2^16) >> 17)，T 由 norm_exact.t_of_ss()
+        给出（与 ref_int._norm()、RTL norm_rms.sv / tb_norm 逐位一致）；
+        软口径（float 阶段训练）：实数除 rms（与 _ablate_struct._norm_exact 一致）。
+        旧口径（v≤26）是 Pow2-RMSNorm：k=(bitlen(ss)-7)>>1、y=sat8(rs(x·γ,k))，
+        2^k 近似 rms，误差最大 ×√2。
         """
-        ss = (X * X).sum(-1, keepdim=True)
-        _m, e = torch.frexp(ss)                      # e = floor(log2)+1 = bitlen
-        kk = (e.to(torch.float32) - R.POW2_SHIFT).clamp_min(0.0)
-        k = torch.floor(kk / 2.0)                    # 指数取半，向下取整
-        y = X * g / torch.exp2(k)
-        out = self.rs.sat8(y if not self.hard else self.rs.shift(X * g, k))
+        ss = (X * X).mean(-1, keepdim=True)
+        if not self.hard:
+            out = self.rs.sat8(X * g / torch.sqrt(ss + 1e-12))
+        else:
+            # 整数配方（逐位 = ref_int / RTL）：X、g 在 hard 口径下都是整数值
+            Xn = X.detach().cpu().numpy().round().astype(np.int64)
+            gn = g.detach().cpu().numpy().round().astype(np.int64)
+            out = torch.from_numpy(NX.norm_exact_int(Xn, gn)).to(
+                device=X.device, dtype=torch.float32)
+            yf = X * g / torch.sqrt(ss + 1e-12)      # STE 梯度通路
+            out = out + (yf - yf.detach())
         if self.stats is not None:
             self.stats.setdefault(f"xn{tag}", []).append(out.detach())
         return out
@@ -260,10 +269,14 @@ class TessNet(torch.nn.Module):
         if self.hard:
             m = s.max(dim=-1, keepdim=True).values
             d = torch.clamp(m - s, max=31.0)                          # -inf → 31
-            e = self.exp_lut[d.long()].to(torch.float32)
-            S = e.sum(-1, keepdim=True)
-            Rr = torch.floor(2.0 ** 30 / S)                           # 整数 R
-            p = self.rs.sat8(torch.floor(e * Rr / 2.0 ** 23))
+            e = self.exp_lut[d.long()]                                # 整数 LUT：128·e^(-d/4)
+            # 整数精确 softmax（v27 修，docs/90 §21.6）：R=⌊2³⁰/S⌋、p=⌊e·R/2²³⌋
+            # 必须走 int64 —— 用 float32 算 2^30/S 或 e·R 会在边界差 1（如 S=176 时
+            # R 应 6100805 而 float32 给 6100806），与 RTL f_softmax / ref_int 失配。
+            S = e.sum(-1, keepdim=True)                               # ≤ 16×128，精确
+            Rr = torch.div(torch.full_like(S, 1 << 30), S, rounding_mode="floor")
+            p = self.rs.sat8(torch.div(e * Rr, 1 << 23,
+                                       rounding_mode="floor").to(torch.float32))
         else:
             m = s.max(dim=-1, keepdim=True).values
             d = torch.clamp(m - s, max=31.0)
