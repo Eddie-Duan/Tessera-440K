@@ -152,8 +152,8 @@ D:\Xilinx\Vivado\2020.2\bin\xsdb.bat results\_v23_board_all.tcl
 6. **FFN 未扩容**：生产 FFN=320；`tess_pkg.FFN` 可配，但 int8 下 3×32-bit ROM 每组 32,768 字已用满
    （加宽即 96→128 块，超 BRAM）；int4 下 FFN=448 会超出位平面 ROM 的 32,768 字悬崖，FFN=384 精度
    低于 v16 → 未采用（`docs/90_experiment_report.md` §10）。
+   **12/16 容量探针复核**（§20）：FFN=384 Δbpb +0.002/−0.009（加宽无效）；L=3 为 −0.041/−0.064 但 int8 装不下；L3F176（同参数深窄）−0.011/−0.024 需 RTL 层循环 → 暂不做。
 
 7. **生成文本弱**：44 万参数 + 512 BPE 词表，贪心/采样文本时常循环或不成句（bpb 已明显变好，但语言质量仍远低于人写；
-   这是规模上限而非 bug，下一轮方向见 `docs/90_experiment_report.md` §13.9）。
-8. **吞吐仍可再上台阶**：v23 decode ≈ 117.7k 拍/token（2.35 ms @50 MHz，418 tok/s）、prefill(12) 14.3 ms；E1/E2 已测（§0），
-   E5 4-token prefill 与 LM Head 流水未做；16-lane 在 int8 口径下不适用；见 `docs/50_technique.md` §4/§8。
+   这是规模上限而非 bug，下一轮方向见 `docs/90_experiment_report.md` §13.9 / §20）。
+8. **吞吐仍可再上台阶**：v26 decode 108.1k 拍/token（2.16 ms @50 MHz，实测 456 tok/s）、prefill(12) 244.5k 拍（4.89 ms）、prefill(32) 13.4 ms；E6 双缓冲/LM Head 流水/softmax 流水均已做（§0），剩余候选 C（64-bit 权重口，decode 1.57×）/ B（attn 流水，prefill −2.2%）/ D（attn 行并行）；16-lane 在 int8 口径下不适用；见 `docs/50_technique.md` §9。

@@ -1,0 +1,31 @@
+{
+ "mode": "validate",
+ "proxy": {
+  "old": {
+   "n_windows": 335,
+   "n_tokens": 42880,
+   "acc_pct": 0.133,
+   "ce_cal": 6.9452,
+   "bpb": 4.30028,
+   "bpb_ci": [
+    4.275,
+    4.3297
+   ],
+   "sigma": 1241.9216,
+   "seconds": 0.86
+  },
+  "new": {
+   "n_windows": 3350,
+   "n_tokens": 428800,
+   "acc_pct": 0.154,
+   "ce_cal": 6.91383,
+   "bpb": 4.27753,
+   "bpb_ci": [
+    4.2683,
+    4.2858
+   ],
+   "sigma": 1246.1165,
+   "seconds": 0.51
+  }
+ }
+}

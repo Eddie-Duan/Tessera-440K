@@ -1,0 +1,143 @@
+{
+ "mode": "train",
+ "configs": {
+  "control": {
+   "layers": 2,
+   "ffn": 320,
+   "params": 393728,
+   "steps": 15000,
+   "seconds": 333.8,
+   "best_val_loss": 3.3351,
+   "old": {
+    "n_windows": 335,
+    "n_tokens": 42880,
+    "acc_pct": 23.354,
+    "ce_cal": 4.03271,
+    "bpb": 2.49694,
+    "bpb_ci": [
+     2.4807,
+     2.5162
+    ],
+    "sigma": 1.3047,
+    "seconds": 0.15
+   },
+   "new": {
+    "n_windows": 3350,
+    "n_tokens": 428800,
+    "acc_pct": 27.762,
+    "ce_cal": 3.78138,
+    "bpb": 2.33951,
+    "bpb_ci": [
+     2.3343,
+     2.345
+    ],
+    "sigma": 1.3015,
+    "seconds": 0.37
+   }
+  },
+  "L3": {
+   "layers": 3,
+   "ffn": 320,
+   "params": 557824,
+   "steps": 15000,
+   "seconds": 374.2,
+   "best_val_loss": 3.234,
+   "old": {
+    "n_windows": 335,
+    "n_tokens": 42880,
+    "acc_pct": 24.228,
+    "ce_cal": 3.96691,
+    "bpb": 2.4562,
+    "bpb_ci": [
+     2.4396,
+     2.4756
+    ],
+    "sigma": 1.2964,
+    "seconds": 0.1
+   },
+   "new": {
+    "n_windows": 3350,
+    "n_tokens": 428800,
+    "acc_pct": 29.762,
+    "ce_cal": 3.67727,
+    "bpb": 2.2751,
+    "bpb_ci": [
+     2.2701,
+     2.2805
+    ],
+    "sigma": 1.2894,
+    "seconds": 0.47
+   }
+  },
+  "F384": {
+   "layers": 2,
+   "ffn": 384,
+   "params": 442880,
+   "steps": 15000,
+   "seconds": 331.4,
+   "best_val_loss": 3.3302,
+   "old": {
+    "n_windows": 335,
+    "n_tokens": 42880,
+    "acc_pct": 23.162,
+    "ce_cal": 4.03569,
+    "bpb": 2.49879,
+    "bpb_ci": [
+     2.4821,
+     2.5179
+    ],
+    "sigma": 1.3075,
+    "seconds": 0.14
+   },
+   "new": {
+    "n_windows": 3350,
+    "n_tokens": 428800,
+    "acc_pct": 27.863,
+    "ce_cal": 3.76765,
+    "bpb": 2.33101,
+    "bpb_ci": [
+     2.326,
+     2.3363
+    ],
+    "sigma": 1.3021,
+    "seconds": 0.47
+   }
+  },
+  "L3F176": {
+   "layers": 3,
+   "ffn": 176,
+   "params": 391936,
+   "steps": 15000,
+   "seconds": 535.2,
+   "best_val_loss": 3.3242,
+   "old": {
+    "n_windows": 335,
+    "n_tokens": 42880,
+    "acc_pct": 23.542,
+    "ce_cal": 4.01472,
+    "bpb": 2.48581,
+    "bpb_ci": [
+     2.4695,
+     2.5055
+    ],
+    "sigma": 1.2994,
+    "seconds": 0.15
+   },
+   "new": {
+    "n_windows": 3350,
+    "n_tokens": 428800,
+    "acc_pct": 28.442,
+    "ce_cal": 3.74315,
+    "bpb": 2.31586,
+    "bpb_ci": [
+     2.3109,
+     2.3211
+    ],
+    "sigma": 1.2929,
+    "seconds": 0.8
+   }
+  }
+ },
+ "lscale": 1.0,
+ "tscale": 2.699
+}
