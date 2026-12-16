@@ -299,3 +299,16 @@ GEMM 输出上，救不了起点精度；emb 占参数量的 16.6%，留 int8 �
 - 串口（COM11，`run_e1e2_v23.ps1`，`results/hw_measure_v23.{csv,log}`，两遍逐位一致）：TTFT(12)=**14.291 ms**、TPOT(12)=**2.420 ms**、decode 413.0 tok/s、48-token e2e **128.077 ms（374.7 tok/s）**；NP32 TPOT 2.487 ms（402.0 tok/s）；拟合（NP≥3）TTFT ≈ 0.4 ms + 1.18 ms×NP、TPOT ≈ 2.38 ms + 3.5 µs×NP；NP≤2 的 TTFT 被固件 ~3.47 ms 固定开销封底。E1/E2 与 v22 对比见 `docs/90` §15.4。
 - 坑：`_v23_board_all.tcl` 同 v22（`rst -system` + 只 `fpga`/`ps7_init`，不 `dow`/`con`）→ 跑完固件停；测串口前先跑 `_program_v23.tcl`。另：`sample1_again` 那次丢 4 token 是 JTAG 读循环瞬态（同配置重测 3/3 一致，`results/exp/v23_sample_retest.log`），非 RTL 问题。
 - 回退：v22 = `prj/tessera_ps/tessera_ps_v22.bit` + 同一 ELF；v21 = `tessera_ps_v21.bit` + 同一 ELF。
+
+---
+
+## 13. v24 构建 / 时序 / 资源 / 上板（12/16 12:18–12:52，E5 行并行 4 行/拍，生产）
+
+- 改动：`rtl/gemm_row.sv` 改 4 行并行（quad = n..n+3；4 组 8 路乘积+加法树+int32 累加；4×2 组行缓冲 128×64 bit 分布式 RAM；单拍 4 字节写回 `wrdata` 64-bit + `wrsel` 半字节）、`rtl/sched.sv` 写口 mux；`tess_pkg`/协议/权重/mem/golden/固件均不变。tb：`tb_gemm_row`/`tb_gemm_simple` 写模型改 64-bit，`tb_axil` 拍数上界放宽。
+- 仿真（`results/exp/deploy_v24_sim_final.log`，**10/10 ALL PASS**）：tb_axil 113/113；tb_gemm_row 144/144 **cycles=1412**（v23 2192）；tb_gemm_simple 16/16 **cycles=44**（v23 100）；tb_kv 2048/2048；tb_lcd_text 16/16；tb_model E2E 8 步 × 512 logits 逐值相等（总拍 **1,094,009**，v23 1,549,790）；tb_norm 71/71 cycles=336；tb_sample 贪心金标 PASS；tb_softmax 16/16 cycles=272；tb_uart 5/5。
+- 构建（`results/bd_vivado_v24.log`，12:32:57→12:54:21，exit 0，0 error；删 `prj/tessera_ps` 干净重建）：post-synth WNS **+6.236 ns**；post-impl **WNS +2.406 ns / WHS +0.069 ns**（TNS/THS 0，0 失败端点）；LUT **16,770（31.52%；logic 15,576 + mem 1,194）**、FF 6,247、BRAM **116.5/140（83.21%；116 RAMB36 + 1 RAMB18）**、DSP 42。报告归档 `results/exp/int8_v24_synth/`、`results/synth_ps/`。
+- 产物：`results/bit_v24/tessera_ps_v24.bit`（4,045,674 B，SHA256 `B997415E…AF5790AE`）、`results/bit_v24/tessera_ps_v24.xsa`（SHA256 `C1BE1098…572D0D70`）。**⚠️** 12:32:56 重建时把 `prj/tessera_ps/tessera_ps_v16…v23.{bit,xsa}` 一并删了（gitignore 无备份）；v24 起归档 `results/bit_vN/`；v23 可由 `106a9cc` 重建。
+- 上板（`_program_v24.tcl` → `_v24_board_all.tcl` → `_v24_verify_board.py`；`results/hw_v24_all.log`）：**5/5 prompt 贪心 48/48** 逐 token 对 v21 golden；采样 T=1 连跑 3 次一致、T=1/T=2 前 8 = `tb_sample` RUN1/RUN3；`CYCLES`：`tessera!`+48 **5,780,049**、`First:\n\n`/`ROMEO:`+48 **5,795,889**、`zzzzzzzz`+48 **5,844,753**、`It was…`+48 **5,958,849**（v23 ×1.03–1.07；v21 ×2.49–2.71）。
+- 串口（COM11，`run_e1e2_v24.ps1`，`results/hw_measure_v24.{csv,log}`，两遍逐位一致）：TTFT(12)=**5.400 ms**、TPOT(12)=**2.420 ms**、decode 413.0 tok/s、48-token e2e **119.186 ms（402.7 tok/s）**；NP32 TTFT **14.482 ms**、TPOT 2.487 ms（402.0 tok/s）；拟合（NP≥8）TTFT ≈ 3.47 ms 地板 + 0.454 ms×NP、TPOT ≈ 2.35 ms + 3.6 µs×NP；NP≤6 的 3.47 ms 是固件 `[4] start` 串口打印地板（`sw/tess_main.c:477-486`）。v23 对比：TTFT(12) 14.291、TTFT(32) 38.273 → **2.65× / 2.64×**；TPOT 2.376–2.487 不变。
+- 坑：`_v24_board_all.tcl` 初版每轮读 STATUS，JTAG 读循环 stalling 会丢固件 16 深 TOKEN FIFO（`First:\n\n` 少 [162,121]）→ 改 `run_once`/`run_prompt` 只读 TOKEN + 最多 5 次重试至 48 个；紧读复测 48/48 全对 → **传输伪影非 RTL**。
+- 回退：v21–v24 权重/协议/固件/golden 全同 → 回退只换 bit（旧 bit 已误删，v23 可重建）；v20 = `trained_i8.npz` 重导 + `_tess_main_v20_backup.c` 重编 ELF；v16 = `trained_v16.npz` + `results/mem_v16_backup/mem/`。

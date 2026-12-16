@@ -357,7 +357,8 @@ module sched (
   logic        g_busy, g_done;
   logic [16:0] gemm_waddr;
   logic [13:0] gemm_araddr, gemm_wraddr;
-  logic [7:0]  gemm_wrbyte, gemm_wrsel;
+  logic [63:0] gemm_wrdata;
+  logic [7:0]  gemm_wrsel;
   logic        gemm_wr_en;
 
   logic        n_busy, n_done;
@@ -393,7 +394,7 @@ module sched (
     .busy(g_busy), .done(g_done),
     .waddr(gemm_waddr), .wdata(wdata),
     .araddr(gemm_araddr), .ardata(ardata),
-    .wraddr(gemm_wraddr), .wrbyte(gemm_wrbyte), .wrsel(gemm_wrsel), .wr_en(gemm_wr_en)
+    .wraddr(gemm_wraddr), .wrdata(gemm_wrdata), .wrsel(gemm_wrsel), .wr_en(gemm_wr_en)
   );
 
   norm_pow2 u_norm (
@@ -456,7 +457,7 @@ module sched (
       4'd1: begin
         araddr = {1'b0, gemm_araddr};
         wraddr = {1'b0, gemm_wraddr};
-        wrdata = {8{gemm_wrbyte}};
+        wrdata = gemm_wrdata;
         wrsel  = gemm_wrsel;
         wr_en  = gemm_wr_en;
       end

@@ -1,0 +1,32 @@
+attempting to launch hw_server
+
+****** Xilinx hw_server v2020.2
+  **** Build date : Nov 18 2020 at 10:01:48
+    ** Copyright 1986-2020 Xilinx, Inc. All Rights Reserved.
+
+INFO: hw_server application started
+INFO: Use Ctrl-C to exit hw_server application
+
+
+
+****** Xilinx hw_server v2020.2
+
+  **** Build date : Nov 18 2020 at 10:01:48
+
+    ** Copyright 1986-2020 Xilinx, Inc. All Rights Reserved.
+
+
+
+INFO: hw_server application started
+
+INFO: Use Ctrl-C to exit hw_server application
+
+
+
+
+INFO: To connect to this hw_server instance use url: TCP:127.0.0.1:3121
+
+
+
+RUN1 n=48 : 39 117 65 90 121 66 61 166 121 66 69 65 66 2 104 116 62 231 121 66 163 340 94 106 117 75 130 65 113 2 39 93 162 121 73 75 75 366 106 117 75 130 105 90 73 483 121 66
+RUN2 n=38 : 39 117 65 90 121 66 61 166 121 66 69 65 66 2 104 116 62 231 121 66 163 340 94 106 117 75 130 65 113 2 39 93 162 121 73 483 121 66

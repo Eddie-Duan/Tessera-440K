@@ -1,0 +1,21 @@
+== prefill (np=12) total=269977  decode total=824037 (7 tok, avg 117720/tok) ==
+WQ 128x128                         pre=    15618 (  5.8%)  dec=    57638 (  7.0%)  dec/tok=    8234
+WK 32x128                          pre=     4098 (  1.5%)  dec=    14630 (  1.8%)  dec/tok=    2090
+WV 32x128                          pre=     4098 (  1.5%)  dec=    14630 (  1.8%)  dec/tok=    2090
+WO 128x128                         pre=    15618 (  5.8%)  dec=    57638 (  7.0%)  dec/tok=    8234
+GATE 320x128                       pre=    39174 ( 14.5%)  dec=   144242 ( 17.5%)  dec/tok=   20606
+UP 320x128                         pre=    39174 ( 14.5%)  dec=   144242 ( 17.5%)  dec/tok=   20606
+DOWN 128x320                       pre=    34434 ( 12.8%)  dec=   143990 ( 17.5%)  dec/tok=   20570
+norm                               pre=     5493 (  2.0%)  dec=     3955 (  0.5%)  dec/tok=     565
+rope                               pre=     1442 (  0.5%)  dec=      854 (  0.1%)  dec/tok=     122
+attn(S_A_*)                        pre=    58288 ( 21.6%)  dec=    45728 (  5.5%)  dec/tok=    6533
+LM_head(M*/C*, note C in copy)     pre=    25650 (  9.5%)  dec=   179550 ( 21.8%)  dec/tok=   25650
+emb(E*)                            pre=     1153 (  0.4%)  dec=      679 (  0.1%)  dec/tok=      97
+residual(R*)                       pre=     3076 (  1.1%)  dec=     1820 (  0.2%)  dec/tok=     260
+swiglu(U*)                         pre=    20162 (  7.5%)  dec=    11774 (  1.4%)  dec/tok=    1682
+copy(C0-C2)                        pre=     2357 (  0.9%)  dec=     1715 (  0.2%)  dec/tok=     245
+[sum tracked]                      pre=   269835 ( 99.9%)  dec=   823085 ( 99.9%)  dec/tok=  117584
+[misc: IDLE/DISP/L_*/NEXT/FIN/DONE] pre=      142  dec=      952
+
+decode step cycles: 117219, 117379, 117539, 117699, 117907, 118067, 118227
+prefill per-token: 22498 ; decode per-token: 117720 ; ratio 0.19

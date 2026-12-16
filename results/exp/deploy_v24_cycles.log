@@ -1,0 +1,9 @@
+xsim exit=0
+[PROG] cyc=999999 st=6 seq=10 pos=18 nt=1 layer=0
+[STEP 7] token=193  cycle=1094014  logits=4096
+[TB] 步数=8  logits=4096  cycle=1094009  权重读字节=3150848  MAC=6762368
+[TB-DONE] 已写 results/exp/_cyc_logits.txt（512 值）
+$finish called at time : 21880870 ns : File "C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K/results/exp/tb_cycles.sv" Line 237
+run: Time (s): cpu = 00:00:02 ; elapsed = 00:00:20 . Memory (MB): peak = 917.191 ; gain = 367.262
+exit
+INFO: [Common 17-206] Exiting xsim at Wed Dec 16 12:28:38 2026...

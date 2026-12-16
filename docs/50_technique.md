@@ -130,13 +130,12 @@
 - **风险**：16 输入加法树变长，时序可能再次为负 → 需要多打一拍。
 - **状态**：**不适用**（12/15 起权重已切 int8，int4 双半字前提消失；保留为历史方案）。
 
-### E5　token 并行：prefill 一次算 4 个 token
+### E5　行并行：每拍 4 行（原设想是 4-token 并行；因 BRAM 读口限制改为行并行）
 
-- **假设**：prefill 的 4 个 token 互相独立（因果 mask 允许），同一份权重喂 4 份激活 → 算力 4×，权重带宽不变。
-- **做法**：`gemm_row` 加 `nt_par` 参数，4 组累加器。
-- **记录**：prefill 周期。
-- **判据**：prefill 应快 3–3.5×；若只有 2×，说明激活缓冲不够或地址计算成瓶颈。
-- **注意**：decode 完全不受影响（T=1），这是自回归的硬约束。
+- **假设**：prefill 每拍只读 1 个 64-bit 激活字（8 个 int8），8-MAC/拍的上限是**激活读口**而不是 MAC 单元；让 4 个输出行共享这 1 次激活读 → 32 MAC/拍。token 并行（4 token）需要 4 份激活读口（4× amem 复制，+48 RAMB36 → 164.5/140 装不下），行并行零复制、等价摊薄激活读带宽。
+- **做法**（v24，`rtl/gemm_row.sv`）：一次处理 4 行（quad = n..n+3）；4 组 8 路乘积 + 加法树 + int32 累加器；4 组行缓冲 `wb0..wb3`（各 128×64 bit 分布式 RAM = 32,768 bit，原 2 缓冲的 4 倍）；载入器不变（顺序载入 row 0..nrows-1，写 `wb[row[1:0]][{row[2], entry}]`）；每 token 每 quad：S_RUN kw8+3 拍 + S_WR 1 拍 = E+4 拍完成 4 行；**S_WR 一次写 4 字节**（`wrdata[63:0]` + `wrsel` 4 位掩码，lane 基址 n[2:0]∈{0,4}；尾 quad 按 `nrows%4` 屏蔽）；`sched.sv` 只改写总线 mux（`wrdata = gemm_wrdata`）。
+- **记录**：prefill 周期；判据：GEMM 应 ~4×，prefill 总拍 ~2.5–3×；decode 不变（nt=1 时载入 8E/quad=2E/行，仍 load-bound）。
+- **状态**：**已做完（v24，12/16 12:18–12:29）**：`tb_model` prefill(12) **714,553→269,977 拍（2.65×）**；GEMM 596,790→152,214（**3.92×**）；prefill 每 token 59,904→**22,498 拍**；decode 仍 **117,720 拍/token**（不变，符合判据）；8 步总拍 1,538,585→**1,094,009（1.41×）**。仿真 10/10 ALL PASS（首轮唯一失败：`tb_axil` 的 CYCLES 合理区间下界 0.35M 需放宽到 0.20M，实测 270,023）。详见 docs/90 §16。
 
 ### E6　双缓冲 / 权重预取
 
@@ -182,16 +181,16 @@ E1,32,16,,,,
 
 ## 7. 诚实清单：本设计不擅长什么
 
-1. **吞吐**：v23 后 prefill 每 token 59.9k 拍（权重流下限 49,216 拍 ×1.22）、decode 117.7k 拍/token（GEMM 70% + LM Head 21.8% + attn 5.5%）；decode 已是 load/run 对齐后的固定成本，比 systolic 阵列仍低一个数量级；prefill 要再上台阶只能靠跨 token 复用（E5）。
+1. **吞吐**：v24 后 prefill 每 token 22,498 拍（GEMM 12,685 + attn 4,857 + LM Head 2,137 + SwiGLU 1,680 + 其余 ~960；GEMM 已到“每拍 4 行 × 8 MAC”的激活读口上限，下一台阶是 attn 行并行 4 行与 LM Head 流水）、decode 117.7k 拍/token（GEMM 70% + LM Head 21.8% + attn 5.5%）；decode 仍是 load-bound 固定成本，比 systolic 阵列低一个数量级。
 2. **灵活性**：模型形状写死在 FSM 里，换模型要重写调度。
 3. **规模**：229,888 B 权重 ≈ 22 万参数，真实的 284B 模型差 10⁶ 倍——本项目是"数据流教学平台"，不是推理产品。
-4. **时序余量**：v23 实现后 WNS +2.691 ns（post-synth +5.819）；时序/资源见 docs/20_verify.md §12、`results/bd_vivado_v23.log`。
+4. **时序余量**：v24 实现后 **WNS +2.406 ns / WHS +0.069 ns**（post-synth +6.236 ns；见 docs/20_verify.md §13 与 `results/bd_vivado_v24.log`；v23 为 +2.691 / +5.819）。
 
 ---
 
 ## 8. 建议的上机顺序
 
 1. **E0 + E1 + E2**（一小时内可完成）：拿到基线曲线，验证"带宽受限/串行"这两个判断。→ **2026-12-16 已完成**（§4、docs/90 §14）：prefill 严格线性、decode 非带宽受限，两条判断都得到证实。
-2. 再看曲线决定做 E4 还是 E5：如果 decode 是瓶颈 → E4；如果 prefill 是瓶颈 → E5。→ E4 因 int8 作废；**E6 已做完**（v22 流水化 2.75× / 1.70× + v23 双缓冲 prefill 1.11× / decode 1.42×；累计 v21→v23 prefill 3.07×、decode 2.41×）；剩余：E5（4-token prefill，预期 prefill 再 ~2.5–3×）、LM Head 流水（~8%）、E7 合并。
+2. 再看曲线决定做 E4 还是 E5：如果 decode 是瓶颈 → E4；如果 prefill 是瓶颈 → E5。→ E4 因 int8 作废；**E6 已做完**（v22 流水化 2.75× / 1.70× + v23 双缓冲 prefill 1.11× / decode 1.42×；累计 v21→v23 prefill 3.07×、decode 2.41×）；**E5 已做完**（v24 行并行 4 行/拍：prefill 2.65× → 269,977 拍；decode 不变）；剩余：attn 行并行 / LM Head 流水（~8%）、E7 合并。
 3. E3 和 E6 作为对照实验，用来支撑报告里的因果链。
 4. **不要一次改两处**——本项目所有结论都建立在"逐值对拍"上，改两处就说不清是谁的功劳。

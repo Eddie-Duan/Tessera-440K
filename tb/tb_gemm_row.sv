@@ -21,8 +21,8 @@
 //    行基址作为 trow（例如第 2176..2687 行是 MUL=127/SH=0 的 LM 恒等行；找不到则回退 trow=0）；
 //    参考模型与 DUT 用同一 trow、同一份 mem/hex 表独立重算，逐字节相等仍是硬断言。
 //    期望 48/48 全饱和；任何表下仍要求 nsat>0（否则报“测试无效”），不弱化。
-//  另断言拍数 == 2*E + (nrows-1)*max(2E, nt*(E+4)) + nt*(E+4)（E=klen/8），把
-//  "每拍 1 个 32-bit 字载入 + 每拍 1 组 8-MAC" 的吞吐与双缓冲行间隔钉死（v23）。
+//  另断言拍数 == 8E + (nq-1)*max(8E, nt*(E+4)) + nt*(E+4)（E=klen/8，nq=ceil(nrows/4)），把
+//  "每拍 1 个 32-bit 字载入 + 每拍 4 行 × 8-MAC" 的吞吐与 quad 间隔钉死（v24 行并行）。
 // ============================================================================
 `include "tess_pkg.svh"
 
@@ -42,7 +42,7 @@ module tb_gemm_row;
   logic [11:0] trow = 12'd0;
   logic [16:0] waddr;  logic [31:0] wdata;
   logic [13:0] araddr; logic [63:0] ardata;
-  logic [13:0] wraddr; logic [7:0] wrbyte; logic [7:0] wrsel; logic wr_en;
+  logic [13:0] wraddr; logic [63:0] wrdata; logic [7:0] wrsel; logic wr_en;
 
   // ---------------------------------------------------------------- 存储模型
   // 按契约把 17-bit waddr 拆成 {arr[1:0], addr[14:0]} 查 3 个数组，验证 DUT 的地址编码。
@@ -63,14 +63,14 @@ module tb_gemm_row;
   assign ardata = ardata_r;
 
   always_ff @(posedge clk) if (wr_en) begin
-    if (wrsel[0]) amem[wraddr][ 7: 0] <= wrbyte;
-    if (wrsel[1]) amem[wraddr][15: 8] <= wrbyte;
-    if (wrsel[2]) amem[wraddr][23:16] <= wrbyte;
-    if (wrsel[3]) amem[wraddr][31:24] <= wrbyte;
-    if (wrsel[4]) amem[wraddr][39:32] <= wrbyte;
-    if (wrsel[5]) amem[wraddr][47:40] <= wrbyte;
-    if (wrsel[6]) amem[wraddr][55:48] <= wrbyte;
-    if (wrsel[7]) amem[wraddr][63:56] <= wrbyte;
+    if (wrsel[0]) amem[wraddr][ 7: 0] <= wrdata[ 7: 0];
+    if (wrsel[1]) amem[wraddr][15: 8] <= wrdata[15: 8];
+    if (wrsel[2]) amem[wraddr][23:16] <= wrdata[23:16];
+    if (wrsel[3]) amem[wraddr][31:24] <= wrdata[31:24];
+    if (wrsel[4]) amem[wraddr][39:32] <= wrdata[39:32];
+    if (wrsel[5]) amem[wraddr][47:40] <= wrdata[47:40];
+    if (wrsel[6]) amem[wraddr][55:48] <= wrdata[55:48];
+    if (wrsel[7]) amem[wraddr][63:56] <= wrdata[63:56];
   end
 
   // 参考模型：按 32-bit 字偏移从 3 个数组取字
@@ -89,7 +89,7 @@ module tb_gemm_row;
     .busy(busy), .done(done),
     .waddr(waddr), .wdata(wdata),
     .araddr(araddr), .ardata(ardata),
-    .wraddr(wraddr), .wrbyte(wrbyte), .wrsel(wrsel), .wr_en(wr_en)
+    .wraddr(wraddr), .wrdata(wrdata), .wrsel(wrsel), .wr_en(wr_en)
   );
 
   always #5 clk = ~clk;
@@ -113,14 +113,16 @@ module tb_gemm_row;
     end
   endtask
 
-  // 期望拍数（v23 双缓冲，见 rtl/gemm_row.sv 头注）：
-  //   E = klen/8；每行载入 2E 拍、运行 nt*(E+4) 拍；载入器与 runner 并行，行间隔 = max(2E, nt*(E+4))；
-  //   总拍数 = 2E + (nr-1)*max(2E, nt*(E+4)) + nt*(E+4)
+  // 期望拍数（v24 行并行 4 行/拍 + 双缓冲，见 rtl/gemm_row.sv 头注）：
+  //   E = klen/8；nq = ceil(nr/4) 个 quad；每 quad 载入 4 行 = 8E 拍、运行 nt*(E+4) 拍；
+  //   载入器与 runner 并行，quad 间隔 = max(8E, nt*(E+4))；
+  //   总拍数 = 8E + (nq-1)*max(8E, nt*(E+4)) + nt*(E+4)
   function automatic int exp_cycles(input int nr, input int ntt, input int kl);
-    int e, gap;
+    int e, nq, gap;
     e = kl / 8;
-    gap = (2 * e > ntt * (e + 4)) ? (2 * e) : (ntt * (e + 4));
-    exp_cycles = 2 * e + (nr - 1) * gap + ntt * (e + 4);
+    nq = (nr + 3) / 4;
+    gap = (8 * e > ntt * (e + 4)) ? (8 * e) : (ntt * (e + 4));
+    exp_cycles = 8 * e + (nq - 1) * gap + ntt * (e + 4);
   endfunction
 
   // 选定向相位的 trow：找 16 行连续且全部 SH<=10 的表行（MUL∈[64,127] → 正/负向必饱和）。
@@ -195,7 +197,7 @@ module tb_gemm_row;
     ecyc = exp_cycles(nrows, nt, klen);
     if (cyc != ecyc) begin
       errs++;
-      $display("[FAIL] %s cycles=%0d exp=%0d（v23 双缓冲：行间隔 max(2E, nt*(E+4))）", tag, cyc, ecyc);
+      $display("[FAIL] %s cycles=%0d exp=%0d（v24 行并行：quad 间隔 max(8E, nt*(E+4))）", tag, cyc, ecyc);
     end
   endtask
 
