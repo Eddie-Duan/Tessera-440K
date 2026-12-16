@@ -645,6 +645,7 @@ v16 判平（old 略正、new 略负）；且 F448_30k 不及 F448_8k（new128 �
 | 55 | v25 实现 + 仿真（12/16 13:18–13:38） | `rtl/sched.sv` LM FSM 重排（`msum_lo/hi`、`mp[0..3]`/`mp[4..7]`、S_M3/M4/M4C/M4B）；tb 零改动 | 10/10 ALL PASS；tb_model E2E cycle=**1,028,481**（v24 1,094,009，−6.0%）；prefill **261,786**、decode **109,529** | 采纳 | `results/exp/deploy_v25_sim.log`、`results/exp/cycles_summary_v25.txt` |
 | 56 | v25 构建（12/16 13:38–13:57） | 增量 `bd.tcl -tclargs bitstream`（保留 impl） | exit 0；post-synth WNS **+5.057**；impl **WNS +1.822 / WHS +0.049**；LUT 17,209 / FF 6,238 / BRAM 116.5 / DSP 42；bit SHA `89C74C33…19893F` | 采纳（生产候选） | `results/bd_vivado_v25.log`、`results/bit_v25/`、`results/exp/int8_v25_synth/` |
 | 57 | v25 上板 + 串口 E1/E2（12/16 13:57–） | 本机无 COM/FTDI、`xsdb` `no targets` → 板卡 USB 断开 | **未做**；板仍 v24；脚本已备，重连后执行 | 阻塞（外部） | `docs/90` §17.5、`docs/20` §14 |
+| 58 | 下一轮候选分析（12/16 14:05–14:20） | 读 v25 周期 + `cycles_hist.log` + `softmax_row.sv`：decode 109,529 = 权重流 32-bit 下限 98,432 的 90%；attn 里 softmax 等待 2,832/token（prefill 58,288 的 58% 是 softmax） | 候选：C 64-bit 权重口 decode **1.57×**（BRAM 96 不变）；A softmax 流水 prefill **−6.4%**；B PT/分数 流水 prefill −2~3%；D attn 行并行 ~1.5% | 待用户定序（v25 上板后） | `docs/50` §9 |
 | — | **未执行/未做** | ① S0-30k 对照（大概率复现 v16）；② byte-on-corpus_v2 对照（BPE 归因）；③ 更强 seq128 teacher / 更大模型；④ FFN>320（int8 下 3×32-bit 已用满 32,768 字，需重排 ROM/外挂存储）；⑤ `docs/50` E0–E7：E1/E2 已测（§14.1）、v22 流水化已做（§14.3）、**E6 双缓冲已做（v23，§15）**；**E5 已做（v24 行并行 4 行/拍，§16）**；**LM Head 流水已做并构建（v25，§17；上板待板卡重连）**；E7 合并、attn 行并行未做；16-lane int4 在 int8 口径下不适用；⑦ 板级采样温度复核（v21 沿用 v18 shift 11/12，tb/板已一致） | — | 留给下一轮，按需授权 | `docs/50_technique.md`、`docs/65` §3.6 |
 
 ---
@@ -1136,4 +1137,4 @@ esults/exp/deploy_v22_pipe_sim.log，tb_axil 113/113、tb_sample 贪心金标过
 ### 17.6 结论 / 决策
 
 - 采纳为生产候选（仿真 + 构建通过；**上板验收待重连**）。预期 v24→v25：decode 413→~455 tok/s（−6.9% 拍）、prefill(12) 5.40→~5.24 ms、e2e(NP12) 119.2→~109.7 ms。
-- 剩余大头：**attn 行并行**（prefill 22.3% / decode 6.0%）、GEMM K=128 行仍 load-bound（32 拍/token 已与 run 对齐）、64-bit 宽 ROM 构想（decode 权重流下限 49,216 拍 → 若改宽 ROM 约 2×，需先做 BRAM 探针）。
+- 剩余大头：**attn**（prefill 22.3% / decode 6.0%，其中 softmax 等待占 attn 的 43–58%）与 **decode 权重流**（109,529 拍 = 32-bit 端口下限 98,432 的 90%）。下一轮候选与实测预估见 `docs/50` §9：**C 64-bit 权重口（decode 1.57×，BRAM 96 不变、w64 49,152 字）**、A softmax 流水（prefill −6.4%）、B PT/分数流水（prefill −2~3%）。
