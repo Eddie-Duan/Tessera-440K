@@ -264,3 +264,14 @@ CONFIG.PCW_UART0_BAUD_RATE {115200}
   注意 `tessera!` 贪心首 token = EOS（id 0）：串口固件按 EOS 早停，JTAG 仍读满 48 token。
 - **回退**：v20 = `prj/tessera_ps/tessera_ps_v20.bit` + `results/fw/_tess_main_v20_backup.c`（拷回 `sw/`+`src/` 重编）+ `tools/tessera/trained_i8.npz`；
   v16 = `trained_v16.npz` + `results/mem_v16_backup/mem/` + v16 备份的 `params.svh`/tb（见 §10）。
+
+## 13. v22（gemm_row 流水化）构建 / 烧录 / E1-E2 复测（12/16 09:29–09:45）
+
+- 只需改 `rtl/gemm_row.sv`（+ tb 期望公式）；工具链/权重/固件均不动。
+- 仿真：`pwsh -File scripts/sim.ps1` → ALL PASS（10 tb，`results/exp/deploy_v22_pipe_sim.log`）。
+- 出 bit：`vivado -mode batch -source scripts/bd.tcl -log results\bd_vivado_v22.log -journal results\bd_vivado_v22.jou -tclargs bitstream`（约 760 s）→ 归档 `prj/tessera_ps/tessera_ps_v22.bit`（`9668D38A…7B34`）、`tessera_ps_v22.xsa`；实测后 **WNS +3.063 / WHS +0.073**、LUT 13,228、BRAM 118.5/140。
+- 烧录：`xsdb.bat results\_program_v22.tcl`（`fpga -file` v22 bit + 下 v21 ELF + `con`）。
+- JTAG 复核：`xsdb.bat results\_v22_board_all.tcl` → `python results\_v22_verify_board.py`（`results/hw_v22_all.log`：5/5 greedy 48/48 + 采样 T1/T2）。
+- 串口 E1/E2（COM11）：**先确认固件在跑**——`_v22_board_all.tcl` 以 `rst -system` 开场只 `fpga`+`ps7_init`，不 `dow`/`con`，跑完 ARM 停在复位态；须先 `xsdb.bat results\_program_v22.tcl` 再 `pwsh -File results\exp\run_e1e2_v22.ps1 -Port COM11` → `results/hw_measure_v22.{csv,log}`。
+- 实测：`ROMEO:`+48 8,402,217 拍（v21 14,568,873）；TTFT(12) 15.914 ms、TPOT(12) 3.404 ms、decode 293.7 tok/s、e2e 175.925 ms（272.8 tok/s）。
+- 回退：v21 = `tessera_ps_v21.bit` + 同一 ELF。

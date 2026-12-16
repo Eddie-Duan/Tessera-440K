@@ -277,3 +277,13 @@ GEMM 输出上，救不了起点精度；emb 占参数量的 16.6%，留 int8 �
   LCD 文本路径同帧（tb_axil/LCD 文本对拍已过；COM11 `[out]` 文本与 golden 文本逐字节一致）。
 - 完整账：`docs/90_experiment_report.md` §13；设计 `docs/66` §13、`docs/70` §18、`CONTRACT` §8。
 - 回退：v20 = `tessera_ps_v20.bit` + `results/fw/_tess_main_v20_backup.c`（重编 ELF）+ `tools/tessera/trained_i8.npz`（v20 mem 未单独备份，用 v20 权重重跑 `run_all`）；v16 = `trained_v16.npz` + `results/mem_v16_backup/mem/`。
+
+## 11. v22（gemm_row 流水化，吞吐 1.7–2.8×）构建与上板（12/16 09:29–09:45，生产）
+
+- 改动：仅 `rtl/gemm_row.sv` 的 S_RUN 流水（删 S_RUN2/3/4，每 8-MAC 组 1 拍）；`tb_gemm_row`/`tb_gemm_simple` 期望公式同步；整数语义逐位不变。**无协议/权重/固件改动**（v21 ELF 继续用）。
+- 仿真：`scripts/sim.ps1` → **10 tb ALL PASS**（`results/exp/deploy_v22_pipe_sim.log`；tb_gemm_row 144/144 cycles=3392、tb_gemm_simple 16/16 cycles=128、tb_model E2E 8 步×512 logits 逐值、tb_axil 113/113、tb_sample 金标过）。
+- 构建（`results/bd_vivado_v22.log`，09:29 启动 → 09:42:08，exit 0，0 error）：**post-impl WNS +3.063 ns / WHS +0.073 ns**（TNS/THS 0，0 失败端点；19,490 端点）；LUT **13,228（24.86%）**、FF 5,519、BRAM **118.5/140**（118 RAMB36 + 1 RAMB18）、DSP 36。综合侧仅归档利用率（`results/exp/int8_v22_synth/utilization_synth.rpt`）；v22 的 post-synth 时序报告未单独出（v21 为 +6.123）。
+- 产物：`prj/tessera_ps/tessera_ps_v22.bit`（4,045,674 B，SHA256 `9668D38A8987CD00F01F11113A82846EDC0F412856CCED6B71A0ADFA80527B34`）；`tessera_ps_v22.xsa`（SHA256 `BC9AD1D7025E4F3AC229A70621A49DBF2B003BB33EB634106D6C650522775CC5`）；报告归档 `results/exp/int8_v22_synth/`（routed timing + placed util + synth util）。
+- 上板（`_program_v22.tcl` → `_v22_board_all.tcl` → `_v22_verify_board.py`；`results/hw_v22_all.log`）：**5/5 prompt 贪心 48/48** 对 v21 golden；采样 T=1 两次一致、T=1/T=2 前 8 与 `tb_sample` RUN1/RUN3 一致；`CYCLES` ×1.73–1.78（`ROMEO:`+48 8,402,217；`It was…`+48 8,795,817；v21 14,568,873 / 15,660,585）。
+- 串口（COM11，`run_e1e2_v22.ps1`，`results/hw_measure_v22.{csv,log}`）：TTFT(12)=15.914 ms、TPOT(12)=3.404 ms、decode 293.7 tok/s、48-token e2e 175.925 ms（272.8 tok/s）；E1/E2 拟合与 v21 对比见 `docs/90` §14.4。**坑**：`_v22_board_all.tcl` 以 `rst -system` 开场且不 `dow`/`con`，跑完固件处于停止状态；测串口前先跑 `_program_v22.tcl`。
+- 回退：v21 = `prj/tessera_ps/tessera_ps_v21.bit` + 同一 ELF（协议/权重/golden 不变）；v20 = `tessera_ps_v20.bit` + v20 固件 + `trained_i8.npz` 重导 mem；v16 = `trained_v16.npz` + `results/mem_v16_backup/`。

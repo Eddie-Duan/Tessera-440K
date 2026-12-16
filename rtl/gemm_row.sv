@@ -21,8 +21,9 @@
 //   * S_LD 每一拍：wdata = 当前拍 j 的字（j 偶 → lo，奇 → hi），同时发第 j+1 字地址。
 // amem 读仍是旧的三拍节奏（S_x → S_x2 → S_x3）。
 //
-// run：每激活字 4 拍（S_RUN 发 araddr → S_RUN2 等 → S_RUN3 8 乘寄存 → S_RUN4 树+累加）；
-// 乘积/加法树两级流水与整数语义不变（int8×int8 乘积 ±16129，和 ±129032，int32 精确）。
+// run（v22 流水化）：每激活字 1 拍吞吐（S_RUN 内 t 计数：发地址 → +2 拍乘 → +3 拍树+累加），
+// 每组 8 MAC 走同一棵加法树，整数语义不变（int8×int8 乘积 ±16129，和 ±129032，int32 精确）；
+// 每行耗时 = 载入 2*kw8 + (kw8+3) + 写回 1 拍（旧版 = 2*kw8 + 4*kw8 + 1）。
 //
 // per-channel 表：本模块内两张 8 位 ROM（行数 TROWS），第 n 行就是矩阵第 n 行的
 // (MUL, SH)；trow 是本矩阵第 0 行在表里的行基址（sched 按矩阵/分块给）。
@@ -60,8 +61,7 @@ module gemm_row #(
 );
   localparam logic [3:0] S_IDLE = 4'd0,
                          S_LD   = 4'd1,
-                         S_RUN  = 4'd4, S_RUN2 = 4'd5, S_RUN3 = 4'd6,
-                         S_RUN4 = 4'd9,          // 点积流水第 2 级（树 + 累加）
+                         S_RUN  = 4'd4,          // 流水化点积：每拍发 1 个激活字地址
                          S_WR   = 4'd7, S_DONE = 4'd8;
 
   // ---- per-channel 表（MUL：Q7 尾数 64..127；SH：右移量 0..15）
@@ -78,7 +78,8 @@ module gemm_row #(
 
   logic [3:0]  st;
   logic [6:0]  n, m;
-  logic [7:0]  j;                     // 载入期：32-bit 字序号 0..rw32-1；运行期：激活字序号 0..kw8-1
+  logic [7:0]  j;                     // 载入期：32-bit 字序号 0..rw32-1
+  logic [7:0]  t;                     // 运行期：流水周期计数 0..kw8+2（见 S_RUN）
   logic [6:0]  kw8;                   // K/8：激活字数 = 行缓冲条目数
   logic [7:0]  rw32;                  // K/4：每行 32-bit 字数 = 2*kw8
   logic [63:0] wrow [0:KMAXW-1];
@@ -132,7 +133,7 @@ module gemm_row #(
       st     <= S_IDLE;
       done   <= 1'b0;
       wr_en  <= 1'b0;
-      n      <= '0;  m <= '0;  j <= '0;
+      n      <= '0;  m <= '0;  j <= '0;  t <= '0;
       acc    <= '0;
       araddr <= '0;
       wraddr <= '0;
@@ -161,6 +162,7 @@ module gemm_row #(
         n         <= '0;
         m         <= '0;
         j         <= '0;
+        t         <= '0;
         acc       <= '0;
         st        <= S_LD;
       end else begin
@@ -178,33 +180,32 @@ module gemm_row #(
             if (j == rw32 - 1'b1) begin
               j   <= '0;
               m   <= '0;
+              t   <= '0;
               acc <= '0;
               st  <= S_RUN;
             end else begin
               j <= j + 1'b1;
             end
           end
-          // ---- 逐激活字累加：kw8 拍，每拍 8 次 MAC（4 拍/字：发地址 → 等 → 乘积寄存 → 树+累加）
+          // ---- 逐激活字累加：流水化（吞吐 1 个 8-MAC 组/拍；总 kw8+3 拍）
+          //   周期 t：t=0..kw8-1 发 araddr(t)（同步读 1 拍 + 寄存 1 拍 → 数据在 t+2 到）
+          //           t=2..kw8+1 乘（prd ← ardata(t-2) × wrow[t-2]）
+          //           t=3..kw8+2 树+累加（acc ← acc + dot_s(prd)）
+          //   整数语义与串行版逐值相同（每个 8-MAC 组各自做同一棵加法树）
           S_RUN: begin
-            araddr <= abase_r + m * kw8 + {7'd0, j[6:0]};
-            st     <= S_RUN2;
-          end
-          S_RUN2: st <= S_RUN3;
-          S_RUN3: begin
-            // 级 1：8 个乘积寄存（lane i 权重 = 条目 j 的第 i 个 int8 字节）
-            for (int i = 0; i < 8; i++)
-              prd[i] <= $signed(ardata[i*8 +: 8]) * f_byte(wrow[j[5:0]], i);
-            st <= S_RUN4;
-          end
-          S_RUN4: begin
-            // 级 2：加法树 + 累加进 acc
-            acc <= acc + dot_s;
-            if (j == kw8 - 1'b1) begin
-              j  <= '0;
+            if (t < kw8)
+              araddr <= abase_r + m * kw8 + {7'd0, t[6:0]};
+            if ((t >= 8'd2) && ((t - 8'd2) < kw8)) begin
+              for (int i = 0; i < 8; i++)
+                prd[i] <= $signed(ardata[i*8 +: 8]) * f_byte(wrow[t[5:0] - 6'd2], i);
+            end
+            if ((t >= 8'd3) && ((t - 8'd3) < kw8))
+              acc <= acc + dot_s;
+            if (t == (kw8 + 8'd2)) begin
+              t  <= 8'd0;
               st <= S_WR;
             end else begin
-              j  <= j + 1'b1;
-              st <= S_RUN;
+              t <= t + 8'd1;
             end
           end
           S_WR: begin
@@ -224,6 +225,7 @@ module gemm_row #(
               end
             end else begin
               m  <= m + 1'b1;
+              t  <= '0;
               acc<= '0;
               st <= S_RUN;
             end

@@ -623,7 +623,12 @@ v16 判平（old 略正、new 略负）；且 F448_30k 不及 F448_8k（new128 �
 | 33 | v21 构建（08:44–08:58） | `bd.tcl -tclargs bitstream` | 843 s、0 error；post-synth WNS +6.123；**WNS +2.260 / WHS +0.065**；LUT **13,095**、FF 5,516、**BRAM 118.5/140**、DSP 36；bit `59498DAF…` | **采纳** | §13.8、`docs/20` §10、`results/bd_vivado_v21.log` |
 | 34 | v21 上板（08:59–09:05） | JTAG 5 prompt 贪心 48 + T=1/T=2；COM11 串口固件 | **5/5×48/48** 对 golden/预期；T=1 两次一致；T=1/T=2 = `tb_sample` RUN1/RUN3；串口 3 prompt + EOS 早停；拍数与 v20 **逐拍相同** | **采纳（生产 v21）** | §13.8、`results/hw_v21_all.log`、`results/hw_v21_fw_uart.log` |
 | 35 | 评测榜并入 + int4 重评修复（09:02） | v20 字节-int8 全量重评 + B.3；修 `eval_v2` int4 重评 bug | v20 = 45.199/44.254/44.949/44.029（vs v16 +1.34/+1.47/+0.66/+0.77，CI 不含 0）；加 `set_grid(7)`；CE_uni σ 口径写明 | 采纳 | `results/eval_v2/leaderboard.md` C.6 |
-| — | **未执行/未做** | ① S0-30k 对照（大概率复现 v16）；② byte-on-corpus_v2 对照（BPE 归因）；③ 更强 seq128 teacher / 更大模型；④ FFN>320（int8 下 3×32-bit 已用满 32,768 字，需重排 ROM/外挂存储）；⑤ `docs/50_technique.md` E0–E7 板级吞吐 ladder（板已连，未按该协议跑；本轮只测了固定拍数）；⑥ 16-lane int4 双 nibble / 4-token prefill / 双缓冲（吞吐实验设计在 `docs/50`）；⑦ 板级采样温度复核（v21 沿用 v18 shift 11/12，tb/板已一致） | — | 留给下一轮，按需授权 | `docs/50_technique.md`、`docs/65` §3.6 |
+| 36 | 吞吐基线 E1/E2（12/16 09:12–09:15） | COM11 固件 TTFT/TPOT，10 prompt×2 | v21：**TTFT = 2.11 ms + 3.51 ms×NP**（175,394 拍/token）、**TPOT = 5.694 ms + 3.2 µs×T**（160 拍/上下文 token）；prefill 严格线性、decode 非 attention 主导 | **采纳为基线** | §14.1、`results/hw_measure_v21.*` |
+| 37 | 周期归因（12/16 09:15–09:22） | `tb_cycles`（状态直方图 + S_WAIT 分项 + 每步拍数） | v21 prefill 2,191,897 拍：GEMM **94.6%**（GATE/UP 519,686 各、DOWN 515,074、WO/WQ 207,874 各、WK/WV 51,970 各）；decode 283,248：GEMM **87.6%**、LM 25,650、attn 6,533、SwiGLU 1,682、norm 565、rope 122；S_WAIT 中 load 84.9% | 定位 gemm_row「4 拍/8-MAC」为主空泡 | §14.2、`results/exp/cycles_hist.log` |
+| 38 | 实验 A / v22：gemm_row 流水化（12/16 09:16–09:22） | `rtl/gemm_row.sv` 删 S_RUN2/3/4，单计数器 `t=0..kw8+2`；tb 期望公式同步 | prefill **2.75×**（2,191,897→**795,673**）；decode **1.70×**（283,248→**166,896**/token）；GEMM MAC/cycle prefill 1.90→**5.80**、decode 1.32→**2.49**；sim **10/10 ALL PASS** | **采纳（v22）** | §14.3、`results/exp/deploy_v22_pipe_sim.log` |
+| 39 | v22 构建（12/16 09:29–09:42） | `bd.tcl -tclargs bitstream` | exit 0 / 约 760 s；**WNS +3.063 / WHS +0.073**（0 违例）；LUT 13,228（24.86%）、FF 5,519、BRAM 118.5/140、DSP 36；bit `9668D38A…7B34` | **采纳** | §14.4、`docs/20` §11、`results/bd_vivado_v22.log` |
+| 40 | v22 上板复核 + E1/E2（12/16 09:42–09:45） | JTAG 5 prompt 贪心 48 + 采样；COM11 10 prompt×2 | **5/5×48/48**、采样=tb RUN1/RUN3；CYCLES ×1.73–1.78；**TTFT(12)=15.914 ms（2.76×）、TPOT(12)=3.404 ms（1.68×）、e2e 175.925 ms（272.8 tok/s，1.78×）** | **采纳（生产 v22）** | §14.4、`results/hw_v22_all.log`、`results/hw_measure_v22.*` |
+| — | **未执行/未做** | ① S0-30k 对照（大概率复现 v16）；② byte-on-corpus_v2 对照（BPE 归因）；③ 更强 seq128 teacher / 更大模型；④ FFN>320（int8 下 3×32-bit 已用满 32,768 字，需重排 ROM/外挂存储）；⑤ `docs/50` E0–E7：E1/E2 已测（§14.1）、v22 流水化已做（§14.3）；**E5 4-token prefill、E6 双缓冲（v22 后 decode 变 load-bound，预计再 ~1.4×）、E7 合并未做**；16-lane int4 在 int8 口径下不适用；⑦ 板级采样温度复核（v21 沿用 v18 shift 11/12，tb/板已一致） | — | 留给下一轮，按需授权 | `docs/50_technique.md`、`docs/65` §3.6 |
 
 ---
 
@@ -893,3 +898,81 @@ tb_axil 的 xvlog 不支持对函数调用结果直接位选 → 先暂存。
   ④ byte-on-corpus_v2 归因对照；⑤ 板级温度/采样标定复核（v21 沿用 v18 映射；`tb_sample`/板上已一致）。
 - 证据汇总：`docs/20_verify.md` §10、`docs/30_build.md` §12、`results/exp/_v21_bpe_plan.md`、`results/fw/v21_report.md`、
   `results/exp/bpe_i8_eval.md`、`results/eval_v2/leaderboard.md`、`results/hw_v21_all.log`、`results/hw_v21_fw_uart.log`。
+
+---
+
+## 14. 吞吐极限实验（12/16 09:00–）：E1/E2 实测、周期归因、gemm_row 流水化（v22）
+
+背景：12/15 晚用户给出方向"推进吞吐"；docs/50_technique.md 的 E0–E7 阶梯此前只有纸面协议（旧数字还是 int4 时代的）。
+本轮先在**生产 v21 板子**上把 E1/E2 测完，再用 	b_cycles 做逐状态归因，定位到 gemm_row 每 8-MAC 组 4 拍的空泡，改掉它得到 v22。
+
+### 14.1 E1/E2 板级实测（v21，COM11）
+
+- 方法：v21 生产 bit（	essera_ps_v21.bit）+ v21 固件（COM11，UART1）；脚本 
+esults/exp/run_e1e2.ps1——对 10 个 prompt 各跑 2 遍，
+  从 [perf] 行取 TTFT/TPOT，生成 48 token（无 EOS）；两遍完全一致（确定性）。数据：
+esults/hw_measure_v21.csv、
+esults/hw_measure_v21.log。
+- 结果（ms）：
+
+| prompt | NP | TTFT | TPOT | prompt | NP | TTFT | TPOT |
+|---|---|---|---|---|---|---|---|
+|  / b | 1 | 5.616 | 5.694 | zzzzzzzz | 8 | 29.892 | 5.718 |
+| bc | 2 | 9.074 | 5.698 | 	he×10 | 11 | 40.347 | 5.728 |
+| bcd | 3 | 12.536 | 5.701 | It was the best of times, it was | 12 | 43.838 | 5.731 |
+| ROMEO: | 6 | 22.940 | 5.711 | 	he×20 | 21 | 75.409 | 5.761 |
+| | | | | 	he×32 | 32 | 114.360 | 5.797 |
+
+- 拟合：**TTFT = 2.11 ms + 3.51 ms × NP**（斜率 175,394 拍/token，严格线性）；**TPOT = 5.694 ms + 3.2 µs × T**（≈160 拍/上下文 token，T=NP+k/2）。
+  与周期归因互验：NP=12 预填 2,191,897 拍 = 43.838 ms ✓；NP=32 预填 3,770,450 拍 = 75.4 ms ✓；NP=12/48 token 的 TPOT≈286.5k 拍 = 5.73 ms ✓。
+- **判读**：① prefill 严格线性 → 权重不跨 token 复用（逐 token 重读 393,728 B）；② decode 非带宽受限（权重流理论下限 49,216 拍 ÷ 285k 实测 = 5.8× 空泡）、
+  attention 仅 ~2–3%（160 拍/token）→ 主因是流水空泡；③ E4（int4 双半字）在 int8 口径下不适用，记为"不适用"。
+- E0 基线（NP=12）：prefill 2,191,897 拍；decode 平均 283,248 拍/token（5.72 ms → 174.9 tok/s @50 MHz）。合并表：
+esults/hw_measure.csv。
+
+### 14.2 周期归因（tb_cycles，v21 基线）
+
+- 工具：
+esults/exp/tb_cycles.sv（在 	b_model 基础上加状态 histogram + S_WAIT 内按 sel/seq 分项 + 每步拍数；
+un_cycles.ps1 直接 xvlog/xelab/xsim，不改 	b/ 计数）；
+  输出 
+esults/cycles_hist.log、
+esults/cycles_summary.txt、summarize_cycles.py。
+- v21（np=12, ng=8）：**PREFILL 2,191,897 拍**；decode 步 282,747→283,755（+160/步），avg **283,248/token**。
+- 分项：prefill 中 GEMM 2,074,134 拍 = **94.6%**（WQ 207,874 / WK 51,970 / WV 51,970 / WO 207,874 / GATE 519,686 / UP 519,686 / DOWN 515,074），
+  attn 58,288（2.7%）、LM 25,650（1.2%）、SwiGLU 20,162（0.9%）、norm 5,493、rope 1,442、residual 3,076、copy 2,357、emb 1,153、misc 142；
+  decode 中 GEMM 247,956 = **87.6%**（WQ 24,834 / WK 6,210 / WV 6,210 / WO 24,834 / GATE 62,086 / UP 62,086 / DOWN 61,698）、LM 25,650（9.1%）、attn 6,533（2.3%）、SwiGLU 1,682、norm 565、rope 122、residual 260、copy 245、emb 97、misc 952。
+- 模型：gemm_row 旧时序 = 每行 load 2*kw8（1 字/拍）+ run 
+t*(4*kw8+1)（S_RUN→RUN2→RUN3→RUN4，每 8-MAC 组 4 拍）；nt=1 时每行 6*kw8+1（K=128 行 97 拍、K=320 行 241 拍）→ 峰值 1.32 MAC/拍。
+
+### 14.3 实验 A（v22）：gemm_row 运行流水化
+
+- 改动（
+tl/gemm_row.sv）：删 S_RUN2/3/4；S_RUN 内单计数器 	=0..kw8+2：	<kw8 发 raddr(t)；	≥2 乘 prd ← ardata × wrow[t-2]；	≥3 cc += dot_s；	==kw8+2 → S_WR。
+  每 8-MAC 组 1 拍（吞吐），run 从 4*kw8+1 → **kw8+3** 拍；整数语义逐值不变（同一加法树，只是结果晚 1 拍写回）。
+- 新行模型：2*kw8 + nt*(kw8+4)；K=128 行 nt=1 = 52 拍（旧 97）、K=320 行 = 124 拍（旧 241）。
+- 验证：tb 期望公式同步更新（	b_gemm_row.sv、	b_gemm_simple.sv）；	b_gemm_row 144/144（cycles 9008→**3392**）、	b_gemm_simple 16/16（176→**128**）、
+  	b_model E2E PASS（8 步×512 logits 逐值）、scripts/sim.ps1 **10 tb ALL PASS**（
+esults/exp/deploy_v22_pipe_sim.log，tb_axil 113/113、tb_sample 贪心金标过）。
+- **周期（tb_cycles，v22）**：PREFILL **795,673**（2,191,897 → **2.75×**）；decode 步 166,395→167,403，avg **166,896/token**（283,248 → **1.70×**）。
+  即 @50 MHz：prefill(12) 15.91 ms、decode 3.34 ms/token ≈ **300 tok/s**（v21：43.84 ms / 5.72 ms / 174.9 tok/s）。
+- MAC/cycle（GEMM）：prefill 1.90 → **5.80**（5.65 型 GEMM / DOWN 6.32）；decode 1.32 → **2.49**（2.46 / 2.58）；含非 GEMM 总口径 prefill 4.94。
+- 新瓶颈：decode 变 **load-bound**（K=128 行 load 32 拍 vs run 20 拍；K=320 行 load 80 vs run 44）→ 再 ~1.4× 靠双缓冲/预取（E6 剩余）；
+  prefill 为 **run-bound**（≈5.8/8 = 72% 峰值）→ 再上台阶靠 4-token prefill（E5）。
+
+### 14.4 上板复核（v22，12/16 09:42–09:45）
+
+- 产物：`prj/tessera_ps/tessera_ps_v22.bit`（SHA256 `9668D38A8987CD00F01F11113A82846EDC0F412856CCED6B71A0ADFA80527B34`，4,045,674 B）、`tessera_ps_v22.xsa`（`BC9AD1D7…75CC5`）；v21 bit/xsa 保留未覆盖；**ELF 未变**（`tess_app.elf` sha256 `48FE74B1…AF145`，协议/权重/golden 与 v21 相同）。
+- JTAG 对拍（`results/_program_v22.tcl` → `results/_v22_board_all.tcl` → `results/_v22_verify_board.py` OK；`results/hw_v22_all.log`）：贪心 **5/5 全 48/48** 与 v21 golden 逐 token 一致；采样 T=1 两次逐位一致、前 8 = `[108,95,207,68,187,92,149,66]`，T=2 前 8 = `[135,27,2,39,119,201,226,79]` = `tb_sample` RUN1/RUN3；token id 均 0..511。
+- 周期（`CYCLES` 寄存器，同 prompt 同 ELF，vs v21）：`tessera!`(5)+48 **8,337,201**（14,387,505）、`First:\n\n`/`ROMEO:`(6)+48 **8,402,217**（14,568,873）、`zzzzzzzz`(8)+48 **8,532,729**（14,932,089）、`It was…`(12)+48 **8,795,817**（15,660,585）→ **×1.73–1.78**，与 tb_cycles 预测（×1.70–1.75）吻合。
+- 串口固件 COM11 复测（`run_e1e2_v22.ps1`，10 prompt×2；`results/hw_measure_v22.{csv,log}`，两遍逐位一致）：**TTFT/TPOT (ms)**：NP1 3.471/3.363、NP2 4.421/3.371、NP3 5.555/3.374、NP6 8.978/3.384、NP8 11.276/3.391、NP11 14.750/3.400、NP12 15.914/3.404、NP21 26.541/3.434、NP32 39.895/3.470。
+  拟合：**TTFT = 2.30 ms + 1.175 ms×NP**（≈58,750 拍/token；与 tb 预测 57,150 差 ~2.8%）；**TPOT = 3.36 ms + 3.45 µs×NP**（≈173 拍/上下文 token，与 tb 160 拍 + 固件开销一致）；`[perf]`：NP12 `TTFT=15.914 TPOT=3.404 decode=293.7 tok/s e2e=272.8 tok/s (48 tok, 175.925ms)`；NP32 `decode=288.1 e2e=236.4 (203.028ms)`。
+- 与 v21 同测对比：prefill(12) 43.838→**15.914 ms（2.76×）**；decode(12) 5.731→**3.404 ms（1.68×）**；48-token e2e 313.221→**175.925 ms（1.78×；153.2→272.8 tok/s）**；NP1 e2e 161.584 ms（297.0 tok/s）。
+- 坑：`_v22_board_all.tcl` 以 `rst -system` 开场、只做 `fpga -file`+`ps7_init`，**不 `dow`/`con`** → 该脚本跑完后 ARM 停在复位态、固件不在跑（首轮 COM11 采集全空）；测串口前须先重跑 `_program_v22.tcl`（dow ELF + con）。
+
+### 14.5 结论、决策与遗留
+
+- **决策**：v22 采纳为生产（v22 bit + v21 ELF；只改 `gemm_row` 流水，整数语义逐位不变，回退只需换 bit）。v21 bit/xsa 保留；权重/mem/params 未动。
+- 判读：① prefill 斜率 1.175 ms/token ≈ 57–59k 拍 ≈ 权重流下限（393,728 B @ 8 B/拍 = **49,216 拍**）的 ~1.18×，GEMM 5.80/8 MAC/cycle（72% 峰值）→ 再上台阶主要靠**跨 token 复用（E5）**或加宽（受 ROM 限制）；② decode 166.9k 拍/token 中 GEMM ~87.6%，且 K=128 行 load 32 拍 vs run 20 拍 → decode 已变 **load-bound**，下一步 **E6 双缓冲/预取**预期再 ~1.4×；③ int8 口径下 E4 不适用。
+- 遗留（`docs/50`）：E5 4-token prefill（4 token 共享一次权重读，需改 amem 布局/多累加器，预期 prefill 再 ~2.5–3×）；E6 双缓冲（~1.4×）；E7 合并；FFN>320 仍受 3×32K 字 ROM 限制。
+- 复现：`results/exp/run_cycles.ps1`（周期/归因）→ `pwsh -File scripts/sim.ps1` → `scripts\bd.tcl -tclargs bitstream`（~13 min）→ `_program_v22.tcl` → `_v22_board_all.tcl` + `_v22_verify_board.py` → `run_e1e2_v22.ps1 -Port COM11`（先确认固件在跑）。

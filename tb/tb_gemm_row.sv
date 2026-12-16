@@ -9,7 +9,7 @@
 //      第 n 行、第 k 个权重在 字 = wbase + n*(klen/4) + k/4，字节 lane = k%4。
 //    * 行缓冲条目 = 2 个 32-bit 字（lo 先读、hi 后到）→ {hi, lo}；lane i 权重 = f_byte(条目, i)。
 //    * klen 仍为字节/权重数（8 的倍数）；每行 load = 2*(klen/8) 拍（2 拍/条目）；
-//      run 每拍 8 个 MAC（4 拍/条目：发地址→等→乘积→树+累加）；每 token 一次输出写。
+//      run（v22 流水化）每拍 8 个 MAC（每 token 每行 E+3 拍 + 1 拍写，E=klen/8）；
 //
 //  参考模型与 DUT 独立自洽：参考用同一份 amem/wmem 数据按语义逐字节重算。
 //  定向相位（klen=320 满载，sacc 幅值 10× 于 klen=32）：
@@ -21,7 +21,7 @@
 //    行基址作为 trow（例如第 2176..2687 行是 MUL=127/SH=0 的 LM 恒等行；找不到则回退 trow=0）；
 //    参考模型与 DUT 用同一 trow、同一份 mem/hex 表独立重算，逐字节相等仍是硬断言。
 //    期望 48/48 全饱和；任何表下仍要求 nsat>0（否则报“测试无效”），不弱化。
-//  另断言拍数 == nrows*(2*E + nt*(4*E+1))（E=klen/8），把"2 拍/条目"的 load 吞吐钉死。
+//  另断言拍数 == nrows*(2*E + nt*(E+4))（E=klen/8），把"2 拍/条目 load + 1 拍/组 run"的吞吐钉死。
 // ============================================================================
 `include "tess_pkg.svh"
 
@@ -112,11 +112,11 @@ module tb_gemm_row;
     end
   endtask
 
-  // 期望拍数：每行 2 拍/条目（E=klen/8 条目）+ 每 token (4 拍/条目 + 1 拍写)
+  // 期望拍数：每行 2 拍/条目（E=klen/8 条目）+ 每 token (E + 3 拍流水 + 1 拍写)
   function automatic int exp_cycles(input int nr, input int ntt, input int kl);
     int e;
     e = kl / 8;
-    exp_cycles = nr * (2 * e + ntt * (4 * e + 1));
+    exp_cycles = nr * (2 * e + ntt * (e + 4));
   endfunction
 
   // 选定向相位的 trow：找 16 行连续且全部 SH<=10 的表行（MUL∈[64,127] → 正/负向必饱和）。
@@ -191,7 +191,7 @@ module tb_gemm_row;
     ecyc = exp_cycles(nrows, nt, klen);
     if (cyc != ecyc) begin
       errs++;
-      $display("[FAIL] %s cycles=%0d exp=%0d（2 拍/条目 + 4 拍/条目 run）", tag, cyc, ecyc);
+      $display("[FAIL] %s cycles=%0d exp=%0d（2 拍/条目 load + (E+4) 拍/token run）", tag, cyc, ecyc);
     end
   endtask
 

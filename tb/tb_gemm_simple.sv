@@ -5,7 +5,7 @@
 //    * klen=16 字节 = 4 个 32-bit 字 = 2 个 64-bit 行条目；nt=2、nrows=8
 //    * wbase 单位是 32-bit 字；17-bit waddr = {arr[1:0], addr[14:0]}（arr=waddr[16:15]）
 //    * per-channel 表：MUL=127、SH=1 → 期望每个输出 = (16*127+128)>>8 = 8
-//    * 断言拍数 = nrows*(2*(klen/8) + nt*(4*(klen/8)+1))（load 2 拍/条目）
+//    * 断言拍数 = nrows*(2*(klen/8) + nt*((klen/8)+4))（load 2 拍/条目；run v22 流水化 E+3 拍 + 1 拍写）
 // ============================================================================
 module tb_gemm_simple;
   logic clk = 0, rst_n = 0, start = 0, busy, done;
@@ -88,11 +88,11 @@ module tb_gemm_simple;
           if (errs < 6) $display("[FAIL] m=%0d n=%0d got=%0d exp=%0d", m, n, got, exp);
         end
       end
-    // 拍数断言：load 2 拍/条目（E=klen/8 个条目）+ run 4 拍/条目 + 每 token 1 拍写
-    ecyc = nrows * (2*(klen/8) + nt*(4*(klen/8) + 1));
+    // 拍数断言：load 2 拍/条目（E=klen/8 个条目）+ run 流水 E+3 拍 + 每 token 1 拍写
+    ecyc = nrows * (2*(klen/8) + nt*((klen/8) + 4));
     if (cyc != ecyc) begin
       errs++;
-      $display("[FAIL] cycles=%0d exp=%0d（2 拍/条目 load）", cyc, ecyc);
+      $display("[FAIL] cycles=%0d exp=%0d（2 拍/条目 load + (E+4) 拍/token run）", cyc, ecyc);
     end
     if (errs == 0) $display("[PASS] %0d/%0d cycles=%0d", checks, checks, cyc);
     else           $display("[FAIL] %0d/%0d", checks-errs, checks);

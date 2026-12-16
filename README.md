@@ -9,31 +9,34 @@ Zynq-7020 上的一个 44 万参数 Transformer 推理加速器：**用真实硬
 
 ---
 
-## 0. 当前状态（2026-12-16，v21 = BPE 9-bit 词表 + int8 权重 + PL 去 token 化）
+## 0. 当前状态（2026-12-16，v22 = BPE 9-bit 词表 + int8 权重 + PL 去 token 化 + gemm_row 流水化，吞吐 1.7–2.8×）
 
 | 项 | 状态 |
 |---|---|
-| **板上逐 token 对拍** | ✅ **通过**（v21：`prj/tessera_ps/tessera_ps_v21.bit`，SHA256 `59498DAF…A519`；旧 v20 `tessera_ps_v20.bit`、v18/v16 存档） |
+| **板上逐 token 对拍** | ✅ **通过**（v22：`prj/tessera_ps/tessera_ps_v22.bit`，SHA256 `9668D38A…7B34`；v21 `59498DAF…A519`、v20、v18/v16 存档） |
 | 默认 prompt `It was the best of times, it was`（12 BPE token） | 贪心 48 token = 预期 **48/48**（`[out] , the most most side of fave the mooccertained and side the mootty of so me.  It was a days `） |
-| `zzzzzzzz` / `First:\n\n` / `ROMEO:` | 贪心 48 token = golden **48/48**（`zzzzzzzz` → `"ed in\nthe marge of his heard of so me.  It was not not not …"`；`First:\n\n` → `"I see the fave the fief to about the friends of so me.  It was the moother of so more made the f"`；`ROMEO:` → `" IIII         Marknion, I see the fave the fave the moother of so me.  It was "`）；`tessera!` 贪心首 token=EOS（JTAG 读满 48、串口固件早停） |
+| `zzzzzzzz` / `First:\n\n` / `ROMEO:` | 贪心 48 token = golden **48/48**；`tessera!` 贪心首 token=EOS（JTAG 读满 48、串口固件早停） |
 | **采样** | T=1 两次 48 token 逐位一致；T=1/T=2 前 8 = `[108,95,207,68,187,92,149,66]` / `[135,27,2,39,119,201,226,79]` = `tb_sample` RUN1/RUN3；v18 标定 shift 11/12 沿用 |
-| **仿真** | `pwsh -File scripts/sim.ps1` → **ALL PASS**（10 tb：tb_axil **113/113**、tb_gemm_row 144/144、tb_model E2E 8 步 × 512 logits **逐值相等**、tb_sample 7/7、…；`results/exp/deploy_v21_sim.log`） |
-| 时序/资源（v21） | 实现后 **WNS +2.260 ns / WHS +0.065 ns**（post-synth +6.123；50 MHz 满足，0 违例）；Slice LUT **13,095（24.61%）**、FF 5,516、BRAM **118.5/140（84.64%）**、DSP 36（`results/bd_vivado_v21.log`） |
+| **仿真** | `pwsh -File scripts/sim.ps1` → **ALL PASS**（10 tb：tb_axil **113/113**、tb_gemm_row 144/144 cycles=3392、tb_model E2E 8 步 × 512 logits **逐值相等**、tb_sample 7/7；`results/exp/deploy_v22_pipe_sim.log`） |
+| 时序/资源（v22） | 实现后 **WNS +3.063 ns / WHS +0.073 ns**（TNS/THS 0，0 违例；50 MHz 满足）；Slice LUT **13,228（24.86%）**、FF 5,519、BRAM **118.5/140（84.64%）**、DSP 36（`results/bd_vivado_v22.log`） |
+| **v22 改了什么** | 仅 `rtl/gemm_row.sv`：S_RUN 单计数器流水（去掉 S_RUN2/3/4），每 8-MAC 组 1 拍；行模型 4·kw8+1 → **kw8+3** 拍（K=128 行 97→52、K=320 行 241→124）；整数语义逐位不变，**协议/权重/固件/golden 全不变**（v21 ELF 继续用）。`docs/90` §14、`docs/20` §11 |
+| **吞吐实测（v22，50 MHz）** | E1/E2 板级（COM11，10 prompt×2）：**TTFT = 2.30 ms + 1.175 ms×NP**（~58.7k 拍/token）、**TPOT = 3.36 ms + 3.45 µs×NP**（~173 拍/上下文 token）；NP=12：TTFT **15.914 ms**（v21 43.838，**2.76×**）、TPOT **3.404 ms**（v21 5.731，**1.68×**）、48-token e2e **175.925 ms / 272.8 tok/s**（v21 313.221 ms / 153.2 tok/s，**1.78×**）；`results/hw_measure_v22.{csv,log}` |
+| 拍数（50 MHz，v22） | `tessera!`(5)+48 = 8,337,201、`ROMEO:`(6)+48 = 8,402,217、`zzzzzzzz`(8)+48 = 8,532,729、`It was…`(12)+48 = 8,795,817（v21 对应 14.39M–15.66M，×1.73–1.78）；decode ≈ 166.9k 拍/token（3.34 ms → 299 tok/s） |
 | **v21 改了什么** | BPE 512 词表（base 90 + 422 merges，id0=EOS）：**9-bit token 协议**（PROMPT 写 0x200 清指针 / 9-bit token；TOKEN 读 `{空,tok[8:0]}`；FIFO 16×9；NP 默认 12）、**PL 去 token 化** `rtl/tok_detok.sv`（512×64 ROM `mem/hex/detok.mem`，LCD 第 2 行 + UART 逐字节文本）、固件 BPE encode/decode（`sw/tess_tok.h`）；权重 = BPE-int8 重训（qmax=127、calib pin `[80,388,96,61,3]`、best_step 27500）；工具链/量化/golden/mem/tb 全切 BPE。`docs/90` §13、`docs/66` §13、`docs/70` §18 |
 | **BPE 集成收益（评测尺）** | 同尺 bpb：old100k **3.6349→2.8165**（Δ **+0.8184**，−22.5%）、new1m **3.5983→2.7364**（Δ **+0.8619**，−24.0%）；8/8 配对对照 CI 不含 0、跨 σ/两格点一致；同参 393,728、FFN=320；`results/exp/bpe_i8_eval.md` |
-| **无头固件构建** | 无需 Vitis GUI：`make clean && make all` → `tess_app.elf` **286,244 B**、sha256 `48FE74B1…AF145`；COM11 实测默认 prompt/T=1：`TTFT=43.839ms TPOT=5.731ms decode=174.4 tok/s e2e=153.2 tok/s`（`results/hw_v21_fw_uart.log`、`docs/30` §12） |
-| 拍数（50 MHz） | `ROMEO:`(6)+48 = **14,568,873**、`zzzzzzzz`(8)+48 = **14,932,089** = 与 v20 **逐拍相同**（9-bit/去 token 化 0 拍开销）；decode ≈ 285.9k 拍（5.72 ms → 174.9 tok/s） |
+| **无头固件构建** | 无需 Vitis GUI：`make clean && make all` → `tess_app.elf` **286,244 B**、sha256 `48FE74B1…AF145`；COM11 实测（v21）默认 prompt/T=1：`TTFT=43.839ms TPOT=5.731ms decode=174.4 tok/s e2e=153.2 tok/s`（v22 复测见上；`results/hw_v21_fw_uart.log`、`docs/30` §12） |
 | **评测尺（eval_v2）** | v20 字节-int8 四格 **45.199 / 44.254 / 44.949 / 44.029**（vs v16 **+1.34 / +1.47 / +0.66 / +0.77**，CI 不含 0）；v16 = 43.859 / 42.784 / 44.289 / 43.264；`results/eval_v2/leaderboard.md`（458 行，含 B.3 BPE 跨 tokenizer 章） |
+| **v21 历史（12/16 08:45，BPE 生产）** | 已被 v22 取代（仅 gemm_row 流水化差异；协议/权重/固件/golden 相同）；v21 bit 保留 `tessera_ps_v21.bit`；`docs/90` §13 |
 | **v20 历史（12/15，int8 字节模型）** | 上板 48/48×3；FFN=320；已被 v21 取代（权重/协议不兼容）；`docs/90` §12 |
-| **历史：v16/v18/v19** | v16（int4 权重 43.859/42.784/44.289/43.264）；v18（采样路径 shift 11/12）；v19（FFN=448 int4，BRAM 144.5/140 未出 bit，§10）；BPE 词表实验（int4 格点，bpb +0.74~+0.82，本轮已真上线 §13） |
-| **已知限制（仍在）** | 吞吐未优化：decode 285.9k 拍/token（5.72 ms，174.9 tok/s），顺序执行/无多 token/仅宽 8 lane（`docs/50` E0–E7 未跑）；FFN 仍 320（int8 3×32-bit ROM 每组 32,768 字已满，加宽即 96→128 块）；生成文本弱/循环（44 万参数上限）；byte-on-corpus_v2 归因对照未做 |
+| **历史：v16/v18/v19** | v16（int4 权重 43.859/42.784/44.289/43.264）；v18（采样路径 shift 11/12）；v19（FFN=448 int4，BRAM 144.5/140 未出 bit，§10）；BPE 词表实验（int4 格点，bpb +0.74~+0.82，已真上线 §13） |
+| **已知限制（仍在）** | ① 吞吐仍有余量：decode 166.9k 拍/token 中 ~88% 是 GEMM、load 占比高 → **E6 双缓冲**预期再 ~1.4×；prefill 57–59k 拍/token 已近权重流下限 49,216 拍 → 再上台阶须 **E5 4-token prefill**（跨 token 复用权重）；② FFN 仍 320（int8 3×32-bit ROM 每组 32,768 字已满，加宽即 96→128 块）；③ 生成文本弱/循环（44 万参数上限）；④ byte-on-corpus_v2 归因对照未做 |
 
 **复现**：
 1. 仿真：`pwsh -File scripts/sim.ps1` → ALL PASS（10 tb）
-2. 出 bit：`vivado -mode batch -source scripts/bd.tcl -tclargs bitstream` → 归档 `prj/tessera_ps/tessera_ps_v21.bit`（旧版 v20/v18/v16 在 `prj/tessera_ps/`）
-3. 上板（BOOT MODE=JTAG）：`xsdb.bat results\_program_v21.tcl`（烧 v21 bit + v21 ELF）→ `results/_v21_board_all.tcl`（5 prompt 贪心 48 + T=1 两次 + T=2；自动校验 `results/_v21_verify_board.py`）→ 对 `results/vectors/golden_board_prompts.json`/`results/fw/v21_report.md`；串口 COM11 采集 `results/hw_v21_fw_uart.log`（`_v21_verify_fw_uart.py`）
-4. 调试与账：`docs/90_experiment_report.md`（v21 见 §13）、`docs/20_verify.md` §10、`docs/30_build.md` §12、`results/fw/v21_report.md`、`results/exp/bpe_i8_eval.md`、`results/eval_v2/leaderboard.md`、`results/exp/_v21_bpe_plan.md`
-5. 回退：v20 = `tessera_ps_v20.bit` + `results/fw/_tess_main_v20_backup.c`（重编 ELF）+ `tools/tessera/trained_i8.npz`/`trained_v20.npz`（重跑 `run_all` 重建 v20 mem）；v16 = `trained_v16.npz` + `results/mem_v16_backup/mem/`
+2. 出 bit：`vivado -mode batch -source scripts/bd.tcl -tclargs bitstream` → 归档 `prj/tessera_ps/tessera_ps_v22.bit`（旧版 v21/v20/v18/v16 在 `prj/tessera_ps/`）
+3. 上板（BOOT MODE=JTAG）：`xsdb.bat results\_program_v22.tcl`（烧 v22 bit + v21 ELF）→ `xsdb.bat results\_v22_board_all.tcl`（5 prompt 贪心 48 + T=1 两次 + T=2；`python results\_v22_verify_board.py` 校验）→ 对 `results/vectors/golden_board_prompts.json`/`results/fw/v21_report.md`；串口 COM11：`pwsh -File results\exp\run_e1e2_v22.ps1 -Port COM11`（**先确保固件在跑**：`_v22_board_all.tcl` 结尾 ARM 是停的，测串口前重跑 `_program_v22.tcl`）
+4. 调试与账：`docs/90_experiment_report.md`（v22 见 §14、v21 见 §13、v20 见 §12）、`docs/20_verify.md` §11、`docs/30_build.md` §13、`docs/50_technique.md`、`results/hw_measure_v22.*`、`results/exp/deploy_v22_pipe_sim.log`、`results/exp/cycles_hist.log`
+5. 回退：v21 = `tessera_ps_v21.bit` + 同一 ELF；v20 = `tessera_ps_v20.bit` + `results/fw/_tess_main_v20_backup.c`（重编 ELF）+ `trained_i8.npz` 重导 mem；v16 = `trained_v16.npz` + `results/mem_v16_backup/mem/`
 
 ## 1. 模型
 
