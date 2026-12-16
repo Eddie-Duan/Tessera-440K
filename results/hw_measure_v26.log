@@ -1,0 +1,247 @@
+
+### [P1_a] rep=1 send=15:27:42.881
+a
+[3] enter pressed, n=1 token(s), prompt=1 byte(s)
+[enc] ids=[61]
+[4] start, CTRL=0x00000001 mode=greedy
+[5] done, cycles=5256001 (105.120 ms @50MHz)
+[perf] TTFT=2.112ms TPOT=2.191ms decode=456.2 tok/s e2e=456.6 tok/s (48 tok, 105.122ms)
+[out] \nshall redy side and and and side the bulllly side of patiently of so me.  It was the moother of s
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 BPE tokens, Enter to run; \n = newline):
+> 
+### [P1_a] rep=2 send=15:27:44.526
+a
+[3] enter pressed, n=1 token(s), prompt=1 byte(s)
+[enc] ids=[61]
+[4] start, CTRL=0x00000001 mode=greedy
+[5] done, cycles=5256001 (105.120 ms @50MHz)
+[perf] TTFT=2.113ms TPOT=2.191ms decode=456.2 tok/s e2e=456.6 tok/s (48 tok, 105.122ms)
+[out] \nshall redy side and and and side the bulllly side of patiently of so me.  It was the moother of s
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 BPE tokens, Enter to run; \n = newline):
+> 
+### [P2_ab] rep=1 send=15:27:46.088
+ab
+[3] enter pressed, n=1 token(s), prompt=2 byte(s)
+[enc] ids=[205]
+[4] start, CTRL=0x00000001 mode=greedy
+[5] done, cycles=5256001 (105.120 ms @50MHz)
+[perf] TTFT=2.113ms TPOT=2.191ms decode=456.2 tok/s e2e=456.6 tok/s (48 tok, 105.122ms)
+[out] out out out out out out out out out out out out out out out out out out out out out out out out out out out out out out out out out out out out out out out out out out out out out out out out 
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 BPE tokens, Enter to run; \n = newline):
+> 
+### [P2_ab] rep=2 send=15:27:47.647
+ab
+[3] enter pressed, n=1 token(s), prompt=2 byte(s)
+[enc] ids=[205]
+[4] start, CTRL=0x00000001 mode=greedy
+[5] done, cycles=5256001 (105.120 ms @50MHz)
+[perf] TTFT=2.113ms TPOT=2.191ms decode=456.2 tok/s e2e=456.6 tok/s (48 tok, 105.122ms)
+[out] out out out out out out out out out out out out out out out out out out out out out out out out out out out out out out out out out out out out out out out out out out out out out out out out 
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 BPE tokens, Enter to run; \n = newline):
+> 
+### [P3_abc] rep=1 send=15:27:49.225
+abc
+[3] enter pressed, n=2 token(s), prompt=3 byte(s)
+[enc] ids=[205,63]
+[4] start, CTRL=0x00000001 mode=greedy
+[5] done, cycles=5269761 (105.395 ms @50MHz)
+[perf] TTFT=2.232ms TPOT=2.194ms decode=455.5 tok/s e2e=455.4 tok/s (48 tok, 105.397ms)
+[out] les in\nthe moother in\nside of fave the mooccertained and side the moother in\nside of patiently 
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 BPE tokens, Enter to run; \n = newline):
+> 
+[tick] 20 s alive
+> 
+### [P3_abc] rep=2 send=15:27:50.808
+abc
+[3] enter pressed, n=2 token(s), prompt=3 byte(s)
+[enc] ids=[205,63]
+[4] start, CTRL=0x00000001 mode=greedy
+[5] done, cycles=5269761 (105.395 ms @50MHz)
+[perf] TTFT=2.232ms TPOT=2.194ms decode=455.5 tok/s e2e=455.4 tok/s (48 tok, 105.397ms)
+[out] les in\nthe moother in\nside of fave the mooccertained and side the moother in\nside of patiently 
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 BPE tokens, Enter to run; \n = newline):
+> 
+### [P4_abcd] rep=1 send=15:27:52.353
+abcd
+[3] enter pressed, n=3 token(s), prompt=4 byte(s)
+[enc] ids=[205,63,64]
+[4] start, CTRL=0x00000001 mode=greedy
+[5] done, cycles=5283681 (105.673 ms @50MHz)
+[perf] TTFT=2.354ms TPOT=2.198ms decode=454.8 tok/s e2e=454.2 tok/s (48 tok, 105.675ms)
+[out] y made the most of so mank, the moother fave the moother in\nside the moother in\nside the bulllly s
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 BPE tokens, Enter to run; \n = newline):
+> 
+### [P4_abcd] rep=2 send=15:27:53.898
+abcd
+[3] enter pressed, n=3 token(s), prompt=4 byte(s)
+[enc] ids=[205,63,64]
+[4] start, CTRL=0x00000001 mode=greedy
+[5] done, cycles=5283681 (105.673 ms @50MHz)
+[perf] TTFT=2.354ms TPOT=2.198ms decode=454.8 tok/s e2e=454.2 tok/s (48 tok, 105.675ms)
+[out] y made the most of so mank, the moother fave the moother in\nside the moother in\nside the bulllly s
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 BPE tokens, Enter to run; \n = newline):
+> 
+### [P5_romeo] rep=1 send=15:27:55.453
+ROMEO:
+[3] enter pressed, n=6 token(s), prompt=6 byte(s)
+[enc] ids=[48,45,43,35,45,27]
+[4] start, CTRL=0x00000001 mode=greedy
+[5] done, cycles=5326401 (106.528 ms @50MHz)
+[perf] TTFT=2.740ms TPOT=2.208ms decode=452.8 tok/s e2e=450.5 tok/s (48 tok, 106.530ms)
+[out]  IIII         Marknion, I see the fave the fave the moother of so me.  It was 
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 BPE tokens, Enter to run; \n = newline):
+> 
+### [P5_romeo] rep=2 send=15:27:57.000
+ROMEO:
+[3] enter pressed, n=6 token(s), prompt=6 byte(s)
+[enc] ids=[48,45,43,35,45,27]
+[4] start, CTRL=0x00000001 mode=greedy
+[5] done, cycles=5326401 (106.528 ms @50MHz)
+[perf] TTFT=2.740ms TPOT=2.208ms decode=452.8 tok/s e2e=450.5 tok/s (48 tok, 106.530ms)
+[out]  IIII         Marknion, I see the fave the fave the moother of so me.  It was 
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 BPE tokens, Enter to run; \n = newline):
+> 
+### [P6_zzz] rep=1 send=15:27:58.559
+zzzzzzzz
+[3] enter pressed, n=8 token(s), prompt=8 byte(s)
+[enc] ids=[86,86,86,86,86,86,86,86]
+[4] start, CTRL=0x00000001 mode=greedy
+[5] done, cycles=5372385 (107.447 ms @50MHz)
+[perf] TTFT=3.348ms TPOT=2.214ms decode=451.4 tok/s e2e=446.7 tok/s (48 tok, 107.449ms)
+[out] ed in\nthe marge of his heard of so me.  It was not not not not not not not not not not not not not not not not not not not not not not not not not 
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 BPE tokens, Enter to run; \n = newline):
+> 
+[tick] 30 s alive
+> 
+### [P6_zzz] rep=2 send=15:28:00.123
+zzzzzzzz
+[3] enter pressed, n=8 token(s), prompt=8 byte(s)
+[enc] ids=[86,86,86,86,86,86,86,86]
+[4] start, CTRL=0x00000001 mode=greedy
+[5] done, cycles=5372385 (107.447 ms @50MHz)
+[perf] TTFT=3.348ms TPOT=2.214ms decode=451.4 tok/s e2e=446.7 tok/s (48 tok, 107.450ms)
+[out] ed in\nthe marge of his heard of so me.  It was not not not not not not not not not not not not not not not not not not not not not not not not not 
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 BPE tokens, Enter to run; \n = newline):
+> 
+### [P7_itwas] rep=1 send=15:28:01.685
+It was the best of times, it was
+[3] enter pressed, n=12 token(s), prompt=32 byte(s)
+[enc] ids=[39,93,162,121,62,409,149,287,355,170,83,135]
+[4] start, CTRL=0x00000001 mode=greedy
+[5] done, cycles=5480721 (109.614 ms @50MHz)
+[perf] TTFT=4.890ms TPOT=2.228ms decode=448.7 tok/s e2e=437.8 tok/s (48 tok, 109.616ms)
+[out] , the most most side of fave the mooccertained and side the mootty of so me.  It was a days 
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 BPE tokens, Enter to run; \n = newline):
+> 
+### [P7_itwas] rep=2 send=15:28:03.267
+It was the best of times, it was
+[3] enter pressed, n=12 token(s), prompt=32 byte(s)
+[enc] ids=[39,93,162,121,62,409,149,287,355,170,83,135]
+[4] start, CTRL=0x00000001 mode=greedy
+[5] done, cycles=5480721 (109.614 ms @50MHz)
+[perf] TTFT=4.890ms TPOT=2.228ms decode=448.7 tok/s e2e=437.8 tok/s (48 tok, 109.616ms)
+[out] , the most most side of fave the mooccertained and side the mootty of so me.  It was a days 
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 BPE tokens, Enter to run; \n = newline):
+> 
+### [P8_the10] rep=1 send=15:28:04.832
+the the the the the the the the the the
+[3] enter pressed, n=11 token(s), prompt=39 byte(s)
+[enc] ids=[121,121,121,121,121,121,121,121,121,91,65]
+[4] start, CTRL=0x00000001 mode=greedy
+[5] done, cycles=5453385 (109.067 ms @50MHz)
+[perf] TTFT=4.500ms TPOT=2.224ms decode=449.4 tok/s e2e=440.0 tok/s (48 tok, 109.069ms)
+[out] e-----------------------------------------------
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 BPE tokens, Enter to run; \n = newline):
+> 
+### [P8_the10] rep=2 send=15:28:06.402
+the the the the the the the the the the
+[3] enter pressed, n=11 token(s), prompt=39 byte(s)
+[enc] ids=[121,121,121,121,121,121,121,121,121,91,65]
+[4] start, CTRL=0x00000001 mode=greedy
+[5] done, cycles=5453385 (109.067 ms @50MHz)
+[perf] TTFT=4.500ms TPOT=2.224ms decode=449.4 tok/s e2e=440.0 tok/s (48 tok, 109.069ms)
+[out] e-----------------------------------------------
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 BPE tokens, Enter to run; \n = newline):
+> 
+### [P9_the20] rep=1 send=15:28:07.957
+the the the the the the the the the the the the the the the the the the the the
+[3] enter pressed, n=21 token(s), prompt=79 byte(s)
+[enc] ids=[121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,91,65]
+[4] start, CTRL=0x00000001 mode=greedy
+[5] done, cycles=5734137 (114.682 ms @50MHz)
+[perf] TTFT=8.554ms TPOT=2.258ms decode=442.8 tok/s e2e=418.5 tok/s (48 tok, 114.684ms)
+[out] e-----------------------------------------------
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 BPE tokens, Enter to run; \n = newline):
+> 
+### [P9_the20] rep=2 send=15:28:09.535
+the the the the the the the the the the the the the the the the the the the the
+[3] enter pressed, n=21 token(s), prompt=79 byte(s)
+[enc] ids=[121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,91,65]
+[4] start, CTRL=0x00000001 mode=greedy
+[5] done, cycles=5734137 (114.682 ms @50MHz)
+[perf] TTFT=8.554ms TPOT=2.258ms decode=442.8 tok/s e2e=418.5 tok/s (48 tok, 114.684ms)
+[out] e-----------------------------------------------
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 BPE tokens, Enter to run; \n = newline):
+> 
+### [P10_the32] rep=1 send=15:28:11.098
+the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the
+[3] enter pressed, n=33 token(s), prompt=127 byte(s)
+[warn] prompt encodes to 33 tokens (> 32), truncated to first 32
+[enc] ids=[121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,91]
+[4] start, CTRL=0x00000001 mode=greedy
+[5] done, cycles=6062097 (121.241 ms @50MHz)
+[perf] TTFT=13.397ms TPOT=2.294ms decode=435.8 tok/s e2e=395.8 tok/s (48 tok, 121.244ms)
+[out] en\nside of patient of so man, the patient of so more made the friends of so me.  It was the friend
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 BPE tokens, Enter to run; \n = newline):
+> 
+### [P10_the32] rep=2 send=15:28:12.667
+the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the
+[3] enter pressed, n=33 token(s), prompt=127 byte(s)
+[warn] prompt encodes to 33 tokens (> 32), truncated to first 32
+[enc] ids=[121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,91]
+[4] start, CTRL=0x00000001 mode=greedy
+[5] done, cycles=6062097 (121.241 ms @50MHz)
+[perf] TTFT=13.397ms TPOT=2.294ms decode=435.8 tok/s e2e=395.8 tok/s (48 tok, 121.244ms)
+[out] en\nside of patient of so man, the patient of so more made the friends of so me.  It was the friend
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 BPE tokens, Enter to run; \n = newline):
+> 

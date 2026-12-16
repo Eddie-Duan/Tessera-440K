@@ -79,6 +79,12 @@
  * 必须与 Vitis BSP 的 stdin/stdout 设置一致。 */
 #define TESS_CONSOLE_UART   0
 
+/* 逐 token 的 [tok] 行开关：1 = 打印（调试/取证用），0 = 静默（默认）。
+ * 每行 [tok] 约 26–32 字符，xil_printf 阻塞写 UART 约 2.3–2.6 ms/token；v26 起
+ * decode 计算已降到 ~2.16 ms/token，打印会变成墙钟瓶颈（E1/E2 的 TPOT/e2e 会被
+ * 它限制，见 docs/90 §18.4 的"打印瓶颈"）。[out] 汇总行仍在结尾打印完整文本。 */
+#define TESS_TOK_LOG        0
+
 #define NP_MAX              32     /* prompt 最多 32 个 BPE token（PL 的 NP 范围 1..32） */
 #define TESS_NGEN           48     /* 单次推理生成 token 上限（硬件 NGEN=48，TMAX=128）。
                                     * 遇到 EOS（id 0）会提前停；这个上限只是兜底。 */
@@ -281,6 +287,7 @@ static void tok_drain(u32 *toks, u32 *eos, u32 *outn, char *outbuf,
         /* 解码成字节串（BPE token 可能是 0 字节？只有 EOS 才是 0 字节，已处理） */
         len = tess_tok_decode((u16)id, dec);
 
+#if TESS_TOK_LOG
         /* 终端：每个 token 一行（id + 可打印文本；换行/控制字节转义） */
         xil_printf("[tok] %u id=%u '", (unsigned)*toks, (unsigned)id);
         for (j = 0; j < len; j++) {
@@ -298,6 +305,7 @@ static void tok_drain(u32 *toks, u32 *eos, u32 *outn, char *outbuf,
             }
         }
         xil_printf("' (%d B)\r\n", len);
+#endif /* TESS_TOK_LOG */
 
         /* [out] 汇总：换行/控制字节写成两字符转义（保持 [out] 单行、纯 ASCII）；
          * 其余可打印原样，不可打印兜底打 '?'（BPE 词表里正常不会出现）。 */
@@ -474,15 +482,17 @@ int main(void)
         }
 
         /* ---------------- 3. 启动（TTFT 从 START 写入前开始计时） ---------------- */
-        XTime_GetTime(&t_start);
         /* start 前先排空 TOKEN FIFO（上一次运行残留会被误当成本次前几个 token）；
          * v21：bit9=1 表示空 */
         for (i = 0; i < 64u; i++) {
             if (tess_rd(TESS_TOKEN) & TOKEN_EMPTY) { break; }
         }
-        tess_wr(TESS_CTRL, TESS_GEN_CTRL);
+        /* 这行打印放在 t_start 之前：xil_printf 阻塞式写 UART（~2 ms），若放在
+         * t_start 之后会被算进 TTFT（见 docs/90 §18.4 的“打印瓶颈”）。 */
         xil_printf("[4] start, CTRL=0x%08x mode=%s\r\n",
-                   (unsigned)tess_rd(TESS_CTRL), TESS_GEN_MODE);
+                   (unsigned)TESS_GEN_CTRL, TESS_GEN_MODE);
+        XTime_GetTime(&t_start);
+        tess_wr(TESS_CTRL, TESS_GEN_CTRL);
 
         /* ---------------- 4. 边跑边收 token ----------------
          * 硬件 FIFO 只有 16 深、sched 一轮产 48 个，等 done 的 ~260 ms 里后 32 个

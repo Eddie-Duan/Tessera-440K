@@ -648,7 +648,9 @@ v16 判平（old 略正、new 略负）；且 F448_30k 不及 F448_8k（new128 �
 | 58 | 下一轮候选分析（12/16 14:05–14:20） | 读 v25 周期 + `cycles_hist.log` + `softmax_row.sv`：decode 109,529 = 权重流 32-bit 下限 98,432 的 90%；attn 里 softmax 等待 2,832/token（prefill 58,288 的 58% 是 softmax） | 候选：C 64-bit 权重口 decode **1.57×**（BRAM 96 不变）；A softmax 流水 prefill **−6.4%**；B PT/分数 流水 prefill −2~3%；D attn 行并行 ~1.5% | 待用户定序（v25 上板后） | `docs/50` §9 |
 | 59 | 实验 A / v26：softmax_row 三遍流水（12/16 14:09–14:16） | `rtl/softmax_row.sv` 单文件重写（108→约 160 行）：`iss` 发地址 + `q1/q2` 对齐 2 拍读延迟 + `prc` 按序处理；DIV 32 拍不变；tb 零改动 | 每行 176→**86** 拍（2.05×）；tb_softmax 272→**200**；tb_model E2E PASS 总拍 **1,001,121**；prefill 261,786→**244,506**（−6.6%）、decode 109,529→**108,089**（−1.3%）；10/10 ALL PASS | **采纳（v26）** | §18.2、`results/exp/deploy_v26_sim.log`、`results/exp/cycles_summary_v26.txt` |
 | 60 | v26 构建（12/16 14:14–14:44） | `bd.tcl -tclargs bitstream` | exit 0；post-synth WNS **+6.185**；impl **WNS +2.719 / WHS +0.052**（0 违例）；LUT **16810**、FF 6262、BRAM **116.5/140**、DSP 42；bit `FB0C296D…` | **采纳**（上板待重连） | §18.3、`docs/20` §15、`results/bd_vivado_v26.log` |
-| 61 | v26 上板 + 串口 E1/E2（12/16 —） | 本机无 COM/FTDI、`xsdb` `no targets` → 板卡 USB 断开（14:07 复查仍无） | **未做**；板仍 v24；脚本已备（`_program_v26.tcl`/`_v26_board_all.tcl`/`_v26_verify_board.py`/`run_e1e2_v26.ps1`） | 阻塞（外部） | §18.4、`docs/20` §15 |
+| 61 | v26 上板 + 串口 E1/E2（12/16 15:17–15:35） | 板卡重连；`_program_v26.tcl` + `_v26_board_all.tcl` + `_v26_verify_board.py`；`run_e1e2_v26.ps1`（安静固件） | ✅ 5/5 贪心 48/48、T1 两次一致、T1/T2=RUN1/RUN3；拍数 5.31–6.06M（−8.0~8.1%）；TTFT(12)=4.890 ms、TPOT 2.19–2.29 ms、e2e 105–121 ms | 通过 | `docs/90` §18.4/§18.6、`results/hw_v26_all.log` |
+| 62 | 打印瓶颈发现 + 固件安静模式（12/16 15:25–15:35） | `sw/tess_main.c`（`TESS_TOK_LOG 0`、`[4] start` 移到 t_start 前）→ 无头重编 `make all` | exit 0；新 ELF 286,232 B / `ACC60341…AB17`（旧 `results/fw/_tess_app_v21.elf`）；`[tok]` 行默认关闭 | 已采纳（默认安静） | `docs/90` §18.4、`results/fw/v26_quiet_report.md`、`results/fw/build_v26_quiet.log` |
+| 63 | hw_measure.csv 并入 v26 安静口径（12/16 15:35） | `results/exp/_merge_hw_measure_v26q.py` | +21 行（total 65）；v24 E0 行加注「v21 固件口径」 | 完成 | `results/hw_measure.csv` |
 | — | **未执行/未做** | ① S0-30k 对照（大概率复现 v16）；② byte-on-corpus_v2 对照（BPE 归因）；③ 更强 seq128 teacher / 更大模型；④ FFN>320（int8 下 3×32-bit 已用满 32,768 字，需重排 ROM/外挂存储）；⑤ `docs/50` E0–E7：E1/E2 已测（§14.1）、v22 流水化已做（§14.3）、**E6 双缓冲已做（v23，§15）**；**E5 已做（v24 行并行 4 行/拍，§16）**；**LM Head 流水已做并构建（v25，§17；上板待板卡重连）**；E7 合并、attn 行并行未做；16-lane int4 在 int8 口径下不适用；⑦ 板级采样温度复核（v21 沿用 v18 shift 11/12，tb/板已一致） | — | 留给下一轮，按需授权 | `docs/50_technique.md`、`docs/65` §3.6 |
 
 ---
@@ -1166,14 +1168,31 @@ esults/exp/deploy_v22_pipe_sim.log，tb_axil 113/113、tb_sample 贪心金标过
 - 产物：`results/bit_v26/tessera_ps_v26.bit`（4045674 B，SHA256 `FB0C296DE6BC79700684FA3878F80D71D26923586C368A33CBEC2C60E0E14BE3`）、`results/bit_v26/tessera_ps_v26.xsa`（1249112 B，SHA256 `0DAEB0A36328B2CA36C6665FFAD3094742A25A654C4BE0C25236A4FD4A2ECDAA`）；副本 `prj/tessera_ps/tessera_ps_v26.{bit,xsa}`；报告归档 `results/exp/int8_v26_synth/`。
 - 时序余量：v25 为 WNS +1.822 / post-synth +5.057；v26 为 WNS +2.719 / post-synth +6.185。
 
-### 18.4 上板：**待板卡重连**
+### 18.4 上板验收 + 打印瓶颈 + 固件安静模式（12/16 15:17–15:35）
 
-- 14:07 复查本机仍无任何 COM/FTDI（`[System.IO.Ports.SerialPort]::GetPortNames()` 为空、CIM 无 FT2232/CH340），`xsdb` `no targets`；板卡 USB 自 13:57 起断开 → **v26 未烧录、未上板对拍、未跑 E1/E2**；板上仍 v24。
-- 脚本已备（由 v25 同名脚本替换版本号生成）：`_program_v26.tcl`、`_v26_board_all.tcl`、`_v26_verify_board.py`、`run_e1e2_v26.ps1`；golden 与 v24/v25 **完全相同**（整数逐位不变），期望 5/5 贪心 48/48 + 采样 T1/T2 前 8 同 `tb_sample`。
-- 重连后执行：`xsdb.bat results\_program_v26.tcl` → `xsdb.bat results\_v26_board_all.tcl` → `python results\_v26_verify_board.py` → 重跑 `_program_v26.tcl` → `pwsh -File results\exp\run_e1e2_v26.ps1 -Port COM11` → 并入 `results/hw_measure.csv`（脚本 `_merge_hw_measure_v25.py` 可改版本号复用）。
+- 15:17 用户重连 JTAG：ports `[COM11, COM14]`、PnP 出现 CH340×2 + USB Serial Converter(FT2232)；`xsdb.bat results\_program_v26.tcl` → BIT OK / ELF OK / RUN → `xsdb.bat results\_v26_board_all.tcl` → `results/hw_v26_all.log`：**greedy 5/5 48/48**、**采样 T=1 连跑 2 次逐位一致**、T1/T2 前 8 = `[108,95,207,68,187,92,149,66]` / `[135,27,2,39,119,201,226,79]` = `tb_sample` RUN1/RUN3；`python results\_v26_verify_board.py` → **ALL OK**。
+- 拍数（`[5] done` 的 PL 计数器，50 MHz）：`tessera!`(5)+48 = **5,312,001**、`First:\n\n`/`ROMEO:`(6)+48 = **5,326,401**、`zzzzzzzz`(8)+48 = **5,372,385**、`It was…`(12)+48 = **5,480,721**、T1 5,433,229 / T2 5,432,865；相对 v24（5,780,049 / 5,795,889 / 5,844,753 / 5,958,849 / 5,905,597 / 5,905,233）**−8.0%~−8.1%**，与仿真（−6.6% prefill / −1.3% decode）一致。
+- **打印瓶颈发现**：首次用 v21 固件（逐 token 打印 `[tok]`）测 v26 时：TTFT 被 `[4] start` 打印（在 `t_start` 之后）压到 **3.47 ms 地板**；TPOT 2.29–2.59 ms、e2e 111–128 ms——**与 v24 几乎相同**，而 `[5]` 拍数明明降了 8%。归因：`tok_drain()` 每 token 一行 `[tok] …`（26–32 字符）× 阻塞 UART 86.8 µs/字符 ≈ **2.3–2.6 ms/token**；v24 时 打印≈计算（2.42 vs 2.354 ms）临界，v26 起计算 2.16 ms < 打印 → **墙钟被打印限制**。旁证：v24 口径下 P1_a 与 P2_ab（同 NP=1、同 cycles 5,256,001）e2e 不同（117.6 vs 127.7 ms）；v26 ItWas 计算 e2e = 5,480,721/50k = 109.61 ms 而打印口径测得 116.48 ms。
+- **修复**（`sw/tess_main.c`）：① 新增 `#define TESS_TOK_LOG 0`，`#if` 包住逐 token `[tok]` 打印（调试改 1）；② `[4] start` 打印移到 `XTime_GetTime(&t_start)` 之前（用 `TESS_GEN_CTRL` 常量）；③ 同步 `prj/vitis_gui/tess_app/src/tess_main.c` 后无头重编 `make all`（0 error，`results/fw/build_v26_quiet.log`）。新 ELF：**286,232 B**，SHA256 `ACC60341EFEA90E1877F23BF997A702B37D03EFD7A6F9C45858DF8B8E362AB17`（旧版备份 `results/fw/_tess_app_v21.elf`，286,244 B）；`results/elf/tess_app.elf` 已同步。
+- 重测（`results/exp/run_e1e2_v26.ps1 -Port COM11` → `results/hw_measure_v26.{csv,log}`；旧口径留 `hw_measure_v26_verbose.*`）：
+
+| prompt | NP | TTFT ms | TPOT ms | e2e ms (48 tok) | e2e tok/s | [5] cycles |
+|---|---|---|---|---|---|---|
+| a / ab | 1 | 2.112 / 2.113 | 2.191 | 105.122 | 456.6 | 5,256,001 |
+| abc | 2 | 2.232 | 2.194 | 105.397 | 455.4 | 5,269,761 |
+| abcd | 3 | 2.354 | 2.198 | 105.675 | 454.2 | 5,283,681 |
+| ROMEO: | 6 | 2.740 | 2.208 | 106.530 | 450.5 | 5,326,401 |
+| zzzzzzzz | 8 | 3.348 | 2.214 | 107.449 | 446.7 | 5,372,385 |
+| the×10 | 11 | 4.500 | 2.224 | 109.069 | 440.0 | 5,453,385 |
+| ItWas | 12 | 4.890 | 2.228 | 109.616 | 437.8 | 5,480,721 |
+| the×20 | 21 | 8.554 | 2.258 | 114.684 | 418.5 | 5,734,137 |
+| the×32 | 32 | 13.397 | 2.294 | 121.244 | 395.8 | 6,062,097 |
+
+- 现在 e2e ≈ `[5] cycles`/50 MHz（差 <0.01 ms）、TPOT ≈ cycles/47；`results/hw_measure.csv` 已并入 v26 安静口径 21 行（total 65；并给 v24 行加注"v21 固件口径，含打印开销"）。
+- 结论：**v26 真实吞吐 = decode 456 tok/s（NP=1）→ 396 tok/s（NP=32）；e2e(ItWas, 48 tok) 109.6 ms**（v24 真实计算 e2e 也 ≈117.7 ms，其"119.2 ms"是打印封顶；v26 相对 v24 实际快 ~7%）。**墙钟瓶颈从计算变成 UART 打印**，默认改安静模式；需要逐 token 取证时 `TESS_TOK_LOG 1` 重编。
 
 ### 18.5 结论 / 决策
 
-- 采纳为生产候选（仿真+构建通过；**上板验收待板卡重连**）。v24→v26 累计：prefill(12) 269,977→**244,506**（1.10×；相对 v21 2,191,897 ≈ **9.0×**）、decode 117,720→**108,089**（1.09×；相对 v21 283,248 ≈ **2.6×**）。
+- **v26 已上板验收通过，采纳为生产**（仿真 10/10 + 构建 + 板级 48/48×5 + 采样 + E1/E2；相对 v24 实测快 ~7%，拍数 −8.0~8.1%）。v24→v26 累计：prefill(12) 269,977→**244,506**（1.10×；相对 v21 2,191,897 ≈ **9.0×**）、decode 117,720→**108,089**（1.09×；相对 v21 283,248 ≈ **2.6×**）。
 - softmax 不再是 attn 大头：v26 prefill attn 41,008 = softmax **16,560**（40.4%，原 58%）+ PT 9,600 + 分数 6,240 + AV 6,240 + 其余 2,368；decode attn 5,093 = softmax 1,392 + 分数 1,280 + AV 1,280 + 其余 1,141。
 - 下一步候选仍是 **C 64-bit 权重口**（decode 1.57×，最大单项）、**B PT/分数流水**（prefill −2.2%）、**D attn 行并行**（~1.5%）；见 `docs/50` §9。

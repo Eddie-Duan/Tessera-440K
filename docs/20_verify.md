@@ -322,11 +322,11 @@ GEMM 输出上，救不了起点精度；emb 占参数量的 16.6%，留 int8 �
 - **上板：未做**——13:57 构建完成时本机已无 COM/FTDI 设备（板卡 USB 断开，`xsdb` `no targets`），板仍跑 v24；v25 与 v24 权重/协议/固件/golden 相同，回退只换 bit。
 - 重连后验收：`_program_v25.tcl` → `_v25_board_all.tcl` → `_v25_verify_board.py` → `_program_v25.tcl` → `run_e1e2_v25.ps1 -Port COM11`；预期 TTFT(12) ≈ 5.24 ms、TPOT(12) ≈ 2.19 ms、e2e(NP=12) ≈ 109.7 ms / 437 tok/s。
 
-## 15. v26（softmax_row 三遍流水）构建（12/16 14:14–14:44；生产候选，上板待板卡重连）
+## 15. v26（softmax_row 三遍流水）构建 + 上板验收（12/16 14:14–15:35；生产）
 
 - 仿真（`results/exp/deploy_v26_sim.log`）：**10/10 ALL PASS**；tb_model E2E 8 步 × 512 logits 逐值相等，总拍 **1,001,121**（v25 1,028,481）；tb_softmax 16/16 **cycles=200**（v25 272）；tb_axil 113/113；tb_gemm_row 144/144 cycles=1412；tb_sample PASS。
 - 周期（`results/exp/cycles_summary_v26.txt`）：prefill(12) **244,506 拍**（v25 261,786，−6.6%）、decode **108,089 拍/token**（v25 109,529，−1.3%）；attn prefill 41,008（softmax 16,560）、decode 5,093（softmax 1,392）。
 - 构建（`results/bd_vivado_v26.log`，exit 0）：post-synth WNS **+6.185**；impl **WNS +2.719 / WHS +0.052**（TNS/THS 0、0 失败端点）；LUT **16810（31.60%）**、FF 6262、BRAM **116.5/140（83.21%）**、DSP 42。报告副本 `results/exp/int8_v26_synth/`。
 - 产物：`results/bit_v26/tessera_ps_v26.bit`（4045674 B，SHA256 `FB0C296DE6BC79700684FA3878F80D71D26923586C368A33CBEC2C60E0E14BE3`）、`results/bit_v26/tessera_ps_v26.xsa`（1249112 B，SHA256 `0DAEB0A36328B2CA36C6665FFAD3094742A25A654C4BE0C25236A4FD4A2ECDAA`）；副本 `prj/tessera_ps/tessera_ps_v26.{bit,xsa}`。
-- **上板：未做**——本机仍无 COM/FTDI、`xsdb` `no targets`（板卡 USB 断开），板仍 v24；v26 与 v24/v25 权重/协议/固件/golden 完全相同 → 回退只换 bit。
-- 重连后验收：`xsdb.bat results\_program_v26.tcl` → `xsdb.bat results\_v26_board_all.tcl` → `python results\_v26_verify_board.py`（期望 5/5 贪心 48/48 + 采样 T1/T2 同 v24）→ 重跑 `_program_v26.tcl` → `pwsh -File results\exp\run_e1e2_v26.ps1 -Port COM11`（预期 TTFT(12) ≈ 4.89 ms、TPOT ≈ 2.16 ms、e2e(NP12) ≈ 107 ms / ~448 tok/s）→ 并入 `results/hw_measure.csv`。
+- **上板 ✅**（12/16 15:17 板卡重连）：`_program_v26.tcl` → `_v26_board_all.tcl` → `_v26_verify_board.py` **ALL OK**（5/5 贪心 48/48、采样 T1 两次一致、T1/T2=tb RUN1/RUN3）；`[5]` 拍数 5,312,001–6,062,097（v24 的 −8.0~8.1%）；COM11 安静固件 E1/E2（`results/hw_measure_v26.*`）：**TTFT(12) 4.890 ms、TPOT 2.191–2.294 ms、48-token e2e 105.1–121.2 ms（456.6–395.8 tok/s）**；e2e ≈ `[5] cycles`/50 MHz。
+- **打印瓶颈 + 固件安静模式**（`docs/90` §18.4）：旧固件逐 token 打印 `[tok]`（≈2.3–2.6 ms/token）在 v26 下成为墙钟瓶颈（TTFT 地板 3.47 ms、e2e 111–128 ms）；改为 `TESS_TOK_LOG 0` + `[4] start` 打印移到 `t_start` 前 → 新 ELF 286,232 B `ACC60341…AB17`（`results/fw/v26_quiet_report.md`、`results/fw/build_v26_quiet.log`）。`results/hw_measure.csv` 已并入 v26 行（total 65）。

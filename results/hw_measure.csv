@@ -42,4 +42,25 @@ E1,v24,the x10,11,48,249050,120850,4.981,2.417,,COM11 fw [perf]；两遍逐位�
 E1,v24,"It was the best of times, it was",12,48,270000,121000,5.4,2.42,,COM11 fw [perf]；两遍逐位一致；NP<=6 的 TTFT 被 ~3.47ms 固件串口打印地板封底
 E1,v24,the x20,21,48,466150,122500,9.323,2.45,,COM11 fw [perf]；两遍逐位一致；NP<=6 的 TTFT 被 ~3.47ms 固件串口打印地板封底
 E1,v24,the x32,32,48,724100,124350,14.482,2.487,,COM11 fw [perf]；两遍逐位一致；NP<=6 的 TTFT 被 ~3.47ms 固件串口打印地板封底
-E0,v24,"It was the best of times, it was",12,48,269977,117720,5.400,2.420,413.0,基线（v24 生产：E5 行并行+E6 双缓冲）：tb_cycles prefill=269977 / decode 平均=117720；板级 TTFT(12)=5.400ms TPOT(12)=2.420ms
+E0,v24,"It was the best of times, it was",12,48,269977,117720,5.400,2.420,413.0,基线（v24 生产：E5 行并行+E6 双缓冲）：tb_cycles prefill=269977 / decode 平均=117720；板级 TTFT(12)=5.400ms TPOT(12)=2.420ms；TTFT/TPOT/e2e 为 v21 固件口径（逐 token [tok] 打印，含打印开销）；cycles_* 为拍数换算
+E1,v26,a,1,48,105600,109550,2.112,2.191,456.6,"COM11 安静固件(TESS_TOK_LOG=0)；[perf] TTFT/TPOT，e2e=456.6 tok/s (48 tok, 105.122 ms)；[5]cycles=5256001"
+E1,v26,a,1,48,105650,109550,2.113,2.191,456.6,"COM11 安静固件(TESS_TOK_LOG=0)；[perf] TTFT/TPOT，e2e=456.6 tok/s (48 tok, 105.122 ms)；[5]cycles=5256001"
+E1,v26,ab,1,48,105650,109550,2.113,2.191,456.6,"COM11 安静固件(TESS_TOK_LOG=0)；[perf] TTFT/TPOT，e2e=456.6 tok/s (48 tok, 105.122 ms)；[5]cycles=5256001"
+E1,v26,ab,1,48,105650,109550,2.113,2.191,456.6,"COM11 安静固件(TESS_TOK_LOG=0)；[perf] TTFT/TPOT，e2e=456.6 tok/s (48 tok, 105.122 ms)；[5]cycles=5256001"
+E1,v26,abc,2,48,111600,109700,2.232,2.194,455.4,"COM11 安静固件(TESS_TOK_LOG=0)；[perf] TTFT/TPOT，e2e=455.4 tok/s (48 tok, 105.397 ms)；[5]cycles=5269761"
+E1,v26,abc,2,48,111600,109700,2.232,2.194,455.4,"COM11 安静固件(TESS_TOK_LOG=0)；[perf] TTFT/TPOT，e2e=455.4 tok/s (48 tok, 105.397 ms)；[5]cycles=5269761"
+E1,v26,abcd,3,48,117700,109900,2.354,2.198,454.2,"COM11 安静固件(TESS_TOK_LOG=0)；[perf] TTFT/TPOT，e2e=454.2 tok/s (48 tok, 105.675 ms)；[5]cycles=5283681"
+E1,v26,abcd,3,48,117700,109900,2.354,2.198,454.2,"COM11 安静固件(TESS_TOK_LOG=0)；[perf] TTFT/TPOT，e2e=454.2 tok/s (48 tok, 105.675 ms)；[5]cycles=5283681"
+E1,v26,ROMEO:,6,48,137000,110400,2.74,2.208,450.5,"COM11 安静固件(TESS_TOK_LOG=0)；[perf] TTFT/TPOT，e2e=450.5 tok/s (48 tok, 106.530 ms)；[5]cycles=5326401"
+E1,v26,ROMEO:,6,48,137000,110400,2.74,2.208,450.5,"COM11 安静固件(TESS_TOK_LOG=0)；[perf] TTFT/TPOT，e2e=450.5 tok/s (48 tok, 106.530 ms)；[5]cycles=5326401"
+E1,v26,zzzzzzzz,8,48,167400,110700,3.348,2.214,446.7,"COM11 安静固件(TESS_TOK_LOG=0)；[perf] TTFT/TPOT，e2e=446.7 tok/s (48 tok, 107.449 ms)；[5]cycles=5372385"
+E1,v26,zzzzzzzz,8,48,167400,110700,3.348,2.214,446.7,"COM11 安静固件(TESS_TOK_LOG=0)；[perf] TTFT/TPOT，e2e=446.7 tok/s (48 tok, 107.450 ms)；[5]cycles=5372385"
+E1,v26,"It was the best of times, it was",12,48,244500,111400,4.89,2.228,437.8,"COM11 安静固件(TESS_TOK_LOG=0)；[perf] TTFT/TPOT，e2e=437.8 tok/s (48 tok, 109.616 ms)；[5]cycles=5480721"
+E1,v26,"It was the best of times, it was",12,48,244500,111400,4.89,2.228,437.8,"COM11 安静固件(TESS_TOK_LOG=0)；[perf] TTFT/TPOT，e2e=437.8 tok/s (48 tok, 109.616 ms)；[5]cycles=5480721"
+E1,v26,the x10,11,48,225000,111200,4.5,2.224,440.0,"COM11 安静固件(TESS_TOK_LOG=0)；[perf] TTFT/TPOT，e2e=440.0 tok/s (48 tok, 109.069 ms)；[5]cycles=5453385"
+E1,v26,the x10,11,48,225000,111200,4.5,2.224,440.0,"COM11 安静固件(TESS_TOK_LOG=0)；[perf] TTFT/TPOT，e2e=440.0 tok/s (48 tok, 109.069 ms)；[5]cycles=5453385"
+E1,v26,the x20,21,48,427700,112900,8.554,2.258,418.5,"COM11 安静固件(TESS_TOK_LOG=0)；[perf] TTFT/TPOT，e2e=418.5 tok/s (48 tok, 114.684 ms)；[5]cycles=5734137"
+E1,v26,the x20,21,48,427700,112900,8.554,2.258,418.5,"COM11 安静固件(TESS_TOK_LOG=0)；[perf] TTFT/TPOT，e2e=418.5 tok/s (48 tok, 114.684 ms)；[5]cycles=5734137"
+E1,v26,the x32,32,48,669850,114700,13.397,2.294,395.8,"COM11 安静固件(TESS_TOK_LOG=0)；[perf] TTFT/TPOT，e2e=395.8 tok/s (48 tok, 121.244 ms)；[5]cycles=6062097"
+E1,v26,the x32,32,48,669850,114700,13.397,2.294,395.8,"COM11 安静固件(TESS_TOK_LOG=0)；[perf] TTFT/TPOT，e2e=395.8 tok/s (48 tok, 121.244 ms)；[5]cycles=6062097"
+E0,v26,"It was the best of times, it was",12,48,244506,108089,4.89,2.228,437.8,基线（v26 生产：softmax_row 三遍流水）；仿真 prefill=244506 / decode 平均=108089；板级安静固件实测

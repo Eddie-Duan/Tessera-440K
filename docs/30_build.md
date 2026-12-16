@@ -312,4 +312,4 @@ CONFIG.PCW_UART0_BAUD_RATE {115200}
 - 烧录（**板卡重连后**）：`xsdb.bat results\_program_v26.tcl`（`fpga -file results\bit_v26\tessera_ps_v26.bit` + 下 `prj/vitis_gui/tess_app/Debug/tess_app.elf` + `con`）。
 - JTAG 复核：`xsdb.bat results\_v26_board_all.tcl` → `python results\_v26_verify_board.py`（期望 5/5 贪心 48/48 + 采样 T1/T2 同 v24，`hw_v26_all.log`）。
 - 串口 E1/E2（COM11）：先 `_program_v26.tcl`（board_all 结尾 ARM 停）再 `pwsh -File results\exp\run_e1e2_v26.ps1 -Port COM11` → `results/hw_measure_v26.{csv,log}`。
-- 现状：**上板未做**（板卡 USB 断开）；v26 bit/xsa 已归档待烧；板仍 v24。
+- 现状（12/16 15:35）：**上板完成**（`_program_v26.tcl` → `_v26_board_all.tcl` → `_v26_verify_board.py` ALL OK；拍数 −8.0~8.1%；E1/E2 见 `docs/20` §15 / `docs/90` §18.4）；固件升级为**安静模式**（`TESS_TOK_LOG 0`）：改 `sw/tess_main.c` → 拷到 `prj/vitis_gui/tess_app/src/` → PATH 加 `D:\Xilinx\Vitis\2020.2\gnu\aarch32\nt\gcc-arm-none-eabi\bin;D:\Xilinx\Vitis\2020.2\gnuwin\bin` → `cd prj\vitis_gui\tess_app\Debug; make all`（log `results/fw/build_v26_quiet.log`，0 error；新 ELF 286,232 B `ACC60341…AB17`）→ 重烧 `_program_v26.tcl` → `run_e1e2_v26.ps1 -Port COM11`。
