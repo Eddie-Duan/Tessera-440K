@@ -181,10 +181,10 @@ E1,32,16,,,,
 
 ## 7. 诚实清单：本设计不擅长什么
 
-1. **吞吐**：v24 后 prefill 每 token 22,498 拍（GEMM 12,685 + attn 4,857 + LM Head 2,137 + SwiGLU 1,680 + 其余 ~960；GEMM 已到“每拍 4 行 × 8 MAC”的激活读口上限，下一台阶是 attn 行并行 4 行与 LM Head 流水）、decode 117.7k 拍/token（GEMM 70% + LM Head 21.8% + attn 5.5%）；decode 仍是 load-bound 固定成本，比 systolic 阵列低一个数量级。
+1. **吞吐**：v26 后 prefill 每 token **20,376** 拍（GEMM 12,685 + attn **3,417** + LM Head 1,455 + SwiGLU 1,680 + 其余 ~1,140；GEMM 已到“每拍 4 行 × 8 MAC”的激活读口上限）、decode **108,089** 拍/token（GEMM 76.3% + LM Head 16.2% + attn 4.7% + 其余 ~3.8%）；decode 仍是 load-bound 固定成本，比 systolic 阵列低一个数量级。
 2. **灵活性**：模型形状写死在 FSM 里，换模型要重写调度。
 3. **规模**：229,888 B 权重 ≈ 22 万参数，真实的 284B 模型差 10⁶ 倍——本项目是"数据流教学平台"，不是推理产品。
-4. **时序余量**：v24 实现后 **WNS +2.406 ns / WHS +0.069 ns**（post-synth +6.236 ns；见 docs/20_verify.md §13 与 `results/bd_vivado_v24.log`；v23 为 +2.691 / +5.819）。
+4. **时序余量**：v26 实现后 **WNS +2.719 ns / WHS +0.052 ns**（post-synth +6.185 ns；见 docs/20_verify.md §15 与 `results/bd_vivado_v26.log`；v25 为 +1.822 / +5.057）。
 
 ---
 
@@ -195,16 +195,18 @@ E1,32,16,,,,
 3. E3 和 E6 作为对照实验，用来支撑报告里的因果链。
 4. **不要一次改两处**——本项目所有结论都建立在"逐值对拍"上，改两处就说不清是谁的功劳。
 
-## 9. 下一轮候选（v26+，设计 + 实测预估，尚未实施）
+## 9. 下一轮候选（v27+，设计 + 实测预估，尚未实施；v26 已实施 A）
 
 基于 v25 实测周期（`results/exp/cycles_summary_v25.txt`、`results/cycles_hist.log`）：prefill(12) 261,786 拍 = GEMM 152,214（58.1%）+ attn 58,288（22.3%）+ SwiGLU 20,162 + LM Head 17,459 + norm/rope/emb/res/copy/misc 13,663；decode 109,529 拍/token = GEMM 82,430（75.3%）+ LM Head 17,459（15.9%）+ attn 6,533（6.0%）+ 其余 ~3,100。
+
+> **12/16 更新**：**A 已实施 = v26**（`docs/90` §18）：prefill 261,786→**244,506**（−6.6%）、decode 109,529→**108,089**（−1.3%），仿真 10/10 + 构建通过（WNS +2.719），上板待板卡重连；下表 A 行改为已做记录，剩余候选按 **C → B → D** 排。v26 周期：prefill(12) 244,506 = GEMM 152,214（62.2%）+ attn **41,008**（16.8%，softmax 16,560）+ SwiGLU 20,162 + LM 17,459 + 其余 13,663；decode 108,089 = GEMM 82,430（76.3%）+ LM 17,459（16.2%）+ attn 5,093（4.7%）+ 其余 ~3,107。
 
 | 候选 | 目标 | 实测依据 | 预估收益 | 代价/风险 |
 |---|---|---|---|---|
 | **C. 64-bit 权重口（w.mem 重排）** | **decode** | decode 109,529 = 权重流下限 98,432（393,728 B ÷ 4 B/拍）的 **90%**；GEMM 82,430 + LM 17,459 几乎全是"每拍读 32-bit 权重"的扫描 | 每拍 2 词 → 下限 49,216：GEMM ≈41,000、LM ≈9,300 → decode ≈**70k 拍/token（1.57×）**（2.19→1.40 ms，~714 tok/s）；e2e(NP12) 119→**~71 ms**；prefill −3%（LM 17.5k→~9.3k） | 中：`export_mem`/`make_hexmem` 打包 w64（**49,152×64 bit = 96 RAMB36，BRAM 不变**，与现 3×32,768×32 同为 96 块；w64[k] = {下一 32-bit 字, 当前 32-bit 字}）；`tess_top`/`tess_axil` 改单 64-bit ROM；`gemm_row` wdata 64-bit；LM Head 2 切片/拍；`sched` 的 wbase/waddr 按 64-bit 字重算；tb 权重模型；约 3–4 h |
-| **A. softmax_row 流水** | **prefill** | attn 58,288/12 = 4,857/token：softmax 等待（ST44）**2,832** = attn 的 43% / prefill 12.9%；`softmax_row` 实测 176 拍/行 = 3 遍×16 词×3 拍 + DIV 33 | 读地址/数据流水后每遍 16 词 ≈18 拍 → ~90 拍/行：prefill **−16.8k（−6.4%）**、decode −1.4k（−1.3%） | 低：只改 `rtl/softmax_row.sv`（108 行）+ tb_softmax 期望；约 1–2 h |
+| ~~A. softmax_row 流水~~ **已做（v26）** | prefill | 见 `docs/90` §18：prefill attn 58,288→**41,008**、decode attn 6,533→**5,093** | **实测**：每行 176→86 拍（2.05×）、tb_softmax 272→200；prefill **−17,280（−6.6%）**、decode **−1,440/tok（−1.3%）** | 已完成（12/16 14:09–14:16；仿真 10/10 + 构建通过；上板待重连） |
 | **B. attn PT/分数/AV 流水** | prefill | PT（ST38-41）9,600 = 800/token（每行 50 拍 × 16 头层）；分数 520/token、AV 520/token（每 key 5 拍） | PT 50→~20 拍/行：**−5.7k（−2.2%）**；key 循环 5→3 拍：−1.0k | 低–中：改 `sched` 的 S_A_* 状态；tb 拍数断言同步 |
 | **D. attn 行并行（多行共享 K/V 读）** | prefill | 分数+AV 合计 13,520/12 = 1,127/token（4.3% prefill）；因果掩码使各行 key 区间不同（row r 有 r+1 个 key），需按 key 外循环重排 | prefill −4k 量级（~1.5%）；decode 无收益 | 中：S_A_* 重排 + 多组 dot 树 |
 | **E7. 合并/调度清理** | — | misc + 状态切换 | <1% | — |
 
-建议：**先 C（decode 1.57×，最大单项）或 A（prefill −6.4%，最省事）**；可随后叠加（A+B+C → decode ~70k、prefill ~230k）。**前提纪律**：v25 先上板对拍（板卡重连后）；不变量是整数语义/权重/固件/golden 不变，回退只换 bit。
+建议：**下一步 C（decode 1.57×，最大单项）**；A 已做（v26，prefill −6.6%）；可随后叠加 B（prefill −2.2%）。**前提纪律**：v25/v26 先上板对拍（板卡重连后）；不变量是整数语义/权重/固件/golden 不变，回退只换 bit（v24→v26 仅 bit 不同）。

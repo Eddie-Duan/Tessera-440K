@@ -305,3 +305,11 @@ CONFIG.PCW_UART0_BAUD_RATE {115200}
 - JTAG 复核：`xsdb.bat results\_v25_board_all.tcl` → `python results\_v25_verify_board.py`（期望 5/5 贪心 48/48 + 采样 T1/T2 同 v24，`hw_v25_all.log`）。
 - 串口 E1/E2（COM11）：先 `_program_v25.tcl`（board_all 结尾 ARM 停）再 `pwsh -File results\exp\run_e1e2_v25.ps1 -Port COM11` → `results/hw_measure_v25.{csv,log}`；预期 TTFT(12)≈5.24 ms、TPOT(12)≈2.19 ms、e2e(NP12)≈109.7 ms/437 tok/s。
 - 现状：**上板未做**（板卡 USB 断开、`xsdb` `no targets`）；v25 bit/xsa 已归档待烧；板仍 v24。
+
+## 16. v26（softmax_row 三遍流水）构建（12/16 14:14–14:44）
+
+- 出 bit：`vivado -mode batch -source scripts\bd.tcl -log results\bd_vivado_v26.log -journal results\bd_vivado_v26.jou -tclargs bitstream`（14:14→14:44，exit 0；增量构建；post-synth WNS +6.185、impl WNS **+2.719**/WHS +0.052、LUT 16810、BRAM 116.5/140、DSP 42）→ 归档 `results/bit_v26/tessera_ps_v26.bit`（SHA256 `FB0C296DE6BC79700684FA3878F80D71D26923586C368A33CBEC2C60E0E14BE3`）+ 副本 `prj/tessera_ps/tessera_ps_v26.bit`；报告 `results/exp/int8_v26_synth/`。
+- 烧录（**板卡重连后**）：`xsdb.bat results\_program_v26.tcl`（`fpga -file results\bit_v26\tessera_ps_v26.bit` + 下 `prj/vitis_gui/tess_app/Debug/tess_app.elf` + `con`）。
+- JTAG 复核：`xsdb.bat results\_v26_board_all.tcl` → `python results\_v26_verify_board.py`（期望 5/5 贪心 48/48 + 采样 T1/T2 同 v24，`hw_v26_all.log`）。
+- 串口 E1/E2（COM11）：先 `_program_v26.tcl`（board_all 结尾 ARM 停）再 `pwsh -File results\exp\run_e1e2_v26.ps1 -Port COM11` → `results/hw_measure_v26.{csv,log}`。
+- 现状：**上板未做**（板卡 USB 断开）；v26 bit/xsa 已归档待烧；板仍 v24。

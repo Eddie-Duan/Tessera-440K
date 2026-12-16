@@ -646,6 +646,9 @@ v16 判平（old 略正、new 略负）；且 F448_30k 不及 F448_8k（new128 �
 | 56 | v25 构建（12/16 13:38–13:57） | 增量 `bd.tcl -tclargs bitstream`（保留 impl） | exit 0；post-synth WNS **+5.057**；impl **WNS +1.822 / WHS +0.049**；LUT 17,209 / FF 6,238 / BRAM 116.5 / DSP 42；bit SHA `89C74C33…19893F` | 采纳（生产候选） | `results/bd_vivado_v25.log`、`results/bit_v25/`、`results/exp/int8_v25_synth/` |
 | 57 | v25 上板 + 串口 E1/E2（12/16 13:57–） | 本机无 COM/FTDI、`xsdb` `no targets` → 板卡 USB 断开 | **未做**；板仍 v24；脚本已备，重连后执行 | 阻塞（外部） | `docs/90` §17.5、`docs/20` §14 |
 | 58 | 下一轮候选分析（12/16 14:05–14:20） | 读 v25 周期 + `cycles_hist.log` + `softmax_row.sv`：decode 109,529 = 权重流 32-bit 下限 98,432 的 90%；attn 里 softmax 等待 2,832/token（prefill 58,288 的 58% 是 softmax） | 候选：C 64-bit 权重口 decode **1.57×**（BRAM 96 不变）；A softmax 流水 prefill **−6.4%**；B PT/分数 流水 prefill −2~3%；D attn 行并行 ~1.5% | 待用户定序（v25 上板后） | `docs/50` §9 |
+| 59 | 实验 A / v26：softmax_row 三遍流水（12/16 14:09–14:16） | `rtl/softmax_row.sv` 单文件重写（108→约 160 行）：`iss` 发地址 + `q1/q2` 对齐 2 拍读延迟 + `prc` 按序处理；DIV 32 拍不变；tb 零改动 | 每行 176→**86** 拍（2.05×）；tb_softmax 272→**200**；tb_model E2E PASS 总拍 **1,001,121**；prefill 261,786→**244,506**（−6.6%）、decode 109,529→**108,089**（−1.3%）；10/10 ALL PASS | **采纳（v26）** | §18.2、`results/exp/deploy_v26_sim.log`、`results/exp/cycles_summary_v26.txt` |
+| 60 | v26 构建（12/16 14:14–14:44） | `bd.tcl -tclargs bitstream` | exit 0；post-synth WNS **+6.185**；impl **WNS +2.719 / WHS +0.052**（0 违例）；LUT **16810**、FF 6262、BRAM **116.5/140**、DSP 42；bit `FB0C296D…` | **采纳**（上板待重连） | §18.3、`docs/20` §15、`results/bd_vivado_v26.log` |
+| 61 | v26 上板 + 串口 E1/E2（12/16 —） | 本机无 COM/FTDI、`xsdb` `no targets` → 板卡 USB 断开（14:07 复查仍无） | **未做**；板仍 v24；脚本已备（`_program_v26.tcl`/`_v26_board_all.tcl`/`_v26_verify_board.py`/`run_e1e2_v26.ps1`） | 阻塞（外部） | §18.4、`docs/20` §15 |
 | — | **未执行/未做** | ① S0-30k 对照（大概率复现 v16）；② byte-on-corpus_v2 对照（BPE 归因）；③ 更强 seq128 teacher / 更大模型；④ FFN>320（int8 下 3×32-bit 已用满 32,768 字，需重排 ROM/外挂存储）；⑤ `docs/50` E0–E7：E1/E2 已测（§14.1）、v22 流水化已做（§14.3）、**E6 双缓冲已做（v23，§15）**；**E5 已做（v24 行并行 4 行/拍，§16）**；**LM Head 流水已做并构建（v25，§17；上板待板卡重连）**；E7 合并、attn 行并行未做；16-lane int4 在 int8 口径下不适用；⑦ 板级采样温度复核（v21 沿用 v18 shift 11/12，tb/板已一致） | — | 留给下一轮，按需授权 | `docs/50_technique.md`、`docs/65` §3.6 |
 
 ---
@@ -1138,3 +1141,39 @@ esults/exp/deploy_v22_pipe_sim.log，tb_axil 113/113、tb_sample 贪心金标过
 
 - 采纳为生产候选（仿真 + 构建通过；**上板验收待重连**）。预期 v24→v25：decode 413→~455 tok/s（−6.9% 拍）、prefill(12) 5.40→~5.24 ms、e2e(NP12) 119.2→~109.7 ms。
 - 剩余大头：**attn**（prefill 22.3% / decode 6.0%，其中 softmax 等待占 attn 的 43–58%）与 **decode 权重流**（109,529 拍 = 32-bit 端口下限 98,432 的 90%）。下一轮候选与实测预估见 `docs/50` §9：**C 64-bit 权重口（decode 1.57×，BRAM 96 不变、w64 49,152 字）**、A softmax 流水（prefill −6.4%）、B PT/分数流水（prefill −2~3%）。
+
+## 18. v26：softmax_row 三遍读流水（12/16 14:09–14:44）：prefill 244.5k 拍（−6.6%）、decode 108.1k 拍/token（−1.3%）
+
+### 18.1 问题与设计
+
+- v25 周期归因：prefill attn 58,288 中 softmax（ST44）**33,840**（attn 58%、prefill 12.9%）；decode attn 6,533 中 softmax **2,832**（43%）。`softmax_row` 实测 **176 拍/行** = 3 遍 × 16 词 × 3 拍（S_M1/S_M2/S_M3 等）+ DIV 32 拍。
+- 改法（`rtl/softmax_row.sv` 单文件，108→约 160 行）：三遍（max / 写回 e / 写回 p）由"每词 3 拍"改为**连续发地址流水**：`iss` 每拍发一个地址；amem 固有读延迟 2 拍（地址寄存 1 拍 + 存储体寄存 1 拍）用 `q1/q2` 移位对齐；数据到达后 `prc` 按序每拍处理一词；DIV 32 拍不变。
+- 无冒险：写 e/p 与同遍读同一地址晚 ≥2 拍；跨遍在 DIV（32 拍）之后；tb 零改动（`tb_softmax` 无拍数断言，仅打印）。
+- 数值逐位不变：处理顺序、`bmax8 > mx` 比较、`f_exp8/f_esum8/f_prob8`、DIV 位串行全部原样；仿真 tb_model 8 步 4096 logits 逐值相等为证。
+- 拍数：每遍 16 词 **18 拍**（原 48）→ 每行 **86 拍**（原 176，2.05×）；`tb_softmax`（stride=4，4 行）272→**200**。
+- 理论收益：prefill −17,280（−6.6%）、decode −1,440/token（−1.3%）。
+
+### 18.2 仿真（12/16 14:09–14:16，`results/exp/deploy_v26_sim.log`）
+
+- `pwsh -File scripts\sim.ps1` → **10/10 ALL PASS**。`tb_model` E2E 8 步 × 512 logits **逐值相等**，总拍 **1,001,121**（v25 1,028,481，−27,360 = −17,280 prefill + 7×1,440 decode）；`tb_softmax` 16/16 **cycles=200**；`tb_axil` 113/113；`tb_gemm_row` 144/144 cycles=1412；`tb_gemm_simple` 16/16 cycles=44；`tb_sample` PASS；其余不变。
+- 周期归因（`results/exp/cycles_summary_v26.txt`）：prefill(12) **244,506**（v25 261,786，−6.6%）；decode **108,089 拍/token**（v25 109,529，−1.3%；每 token 107,588→108,068→…→108,596）；attn prefill **41,008**（−17,280）、decode/tok **5,093**（−1,440）。
+- 分量（prefill / decode-tok）：WQ 15,618/8,234、WK 4,098/2,090、WV 4,098/2,090、WO 15,618/8,234、GATE 39,174/20,606、UP 39,174/20,606、DOWN 34,434/20,570、SwiGLU 20,162/1,682、LM Head 17,459/17,459、**attn 41,008/5,093**、norm 5,493/565、rope 1,442/122、emb 1,153/97、residual 3,076/260、copy 2,357/245。
+- 预期板级（50 MHz）：TTFT(12) ≈ 244,506/50 = **4.89 ms**；TPOT 基数 ≈ 108,089/50 = **2.16 ms**（+ 上下文项 ~160 拍/NP）；e2e(NP=12) ≈ 4.9 + 47×2.17 ≈ **107 ms（~448 tok/s）**；decode ≈ 462 tok/s（NP=1）。
+
+### 18.3 构建（12/16 14:14–14:44，`results/bd_vivado_v26.log`）
+
+- `vivado -mode batch -source scripts\bd.tcl -tclargs bitstream`（增量构建）：exit 0、0 error；post-synth WNS **+6.185 ns**；post-impl **WNS +2.719 ns / WHS +0.052 ns**（TNS/THS 0、0 失败端点；50 MHz 满足）；LUT **16810（31.60%；logic 15616 + mem 1194）**、F7 955、FF **6262**、BRAM **116.5/140（83.21%；RAMB36 116 + RAMB18 1）**、DSP **42**。
+- 产物：`results/bit_v26/tessera_ps_v26.bit`（4045674 B，SHA256 `FB0C296DE6BC79700684FA3878F80D71D26923586C368A33CBEC2C60E0E14BE3`）、`results/bit_v26/tessera_ps_v26.xsa`（1249112 B，SHA256 `0DAEB0A36328B2CA36C6665FFAD3094742A25A654C4BE0C25236A4FD4A2ECDAA`）；副本 `prj/tessera_ps/tessera_ps_v26.{bit,xsa}`；报告归档 `results/exp/int8_v26_synth/`。
+- 时序余量：v25 为 WNS +1.822 / post-synth +5.057；v26 为 WNS +2.719 / post-synth +6.185。
+
+### 18.4 上板：**待板卡重连**
+
+- 14:07 复查本机仍无任何 COM/FTDI（`[System.IO.Ports.SerialPort]::GetPortNames()` 为空、CIM 无 FT2232/CH340），`xsdb` `no targets`；板卡 USB 自 13:57 起断开 → **v26 未烧录、未上板对拍、未跑 E1/E2**；板上仍 v24。
+- 脚本已备（由 v25 同名脚本替换版本号生成）：`_program_v26.tcl`、`_v26_board_all.tcl`、`_v26_verify_board.py`、`run_e1e2_v26.ps1`；golden 与 v24/v25 **完全相同**（整数逐位不变），期望 5/5 贪心 48/48 + 采样 T1/T2 前 8 同 `tb_sample`。
+- 重连后执行：`xsdb.bat results\_program_v26.tcl` → `xsdb.bat results\_v26_board_all.tcl` → `python results\_v26_verify_board.py` → 重跑 `_program_v26.tcl` → `pwsh -File results\exp\run_e1e2_v26.ps1 -Port COM11` → 并入 `results/hw_measure.csv`（脚本 `_merge_hw_measure_v25.py` 可改版本号复用）。
+
+### 18.5 结论 / 决策
+
+- 采纳为生产候选（仿真+构建通过；**上板验收待板卡重连**）。v24→v26 累计：prefill(12) 269,977→**244,506**（1.10×；相对 v21 2,191,897 ≈ **9.0×**）、decode 117,720→**108,089**（1.09×；相对 v21 283,248 ≈ **2.6×**）。
+- softmax 不再是 attn 大头：v26 prefill attn 41,008 = softmax **16,560**（40.4%，原 58%）+ PT 9,600 + 分数 6,240 + AV 6,240 + 其余 2,368；decode attn 5,093 = softmax 1,392 + 分数 1,280 + AV 1,280 + 其余 1,141。
+- 下一步候选仍是 **C 64-bit 权重口**（decode 1.57×，最大单项）、**B PT/分数流水**（prefill −2.2%）、**D attn 行并行**（~1.5%）；见 `docs/50` §9。

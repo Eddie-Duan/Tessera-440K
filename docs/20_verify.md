@@ -321,3 +321,12 @@ GEMM 输出上，救不了起点精度；emb 占参数量的 16.6%，留 int8 �
 - 周期（`results/exp/cycles_summary_v25.txt`）：prefill(12) **261,786 拍**（v24 269,977，−3.0%）；decode **109,529 拍/token**（v24 117,720，**−6.9%**；与设计预测 −8,191 一致）。
 - **上板：未做**——13:57 构建完成时本机已无 COM/FTDI 设备（板卡 USB 断开，`xsdb` `no targets`），板仍跑 v24；v25 与 v24 权重/协议/固件/golden 相同，回退只换 bit。
 - 重连后验收：`_program_v25.tcl` → `_v25_board_all.tcl` → `_v25_verify_board.py` → `_program_v25.tcl` → `run_e1e2_v25.ps1 -Port COM11`；预期 TTFT(12) ≈ 5.24 ms、TPOT(12) ≈ 2.19 ms、e2e(NP=12) ≈ 109.7 ms / 437 tok/s。
+
+## 15. v26（softmax_row 三遍流水）构建（12/16 14:14–14:44；生产候选，上板待板卡重连）
+
+- 仿真（`results/exp/deploy_v26_sim.log`）：**10/10 ALL PASS**；tb_model E2E 8 步 × 512 logits 逐值相等，总拍 **1,001,121**（v25 1,028,481）；tb_softmax 16/16 **cycles=200**（v25 272）；tb_axil 113/113；tb_gemm_row 144/144 cycles=1412；tb_sample PASS。
+- 周期（`results/exp/cycles_summary_v26.txt`）：prefill(12) **244,506 拍**（v25 261,786，−6.6%）、decode **108,089 拍/token**（v25 109,529，−1.3%）；attn prefill 41,008（softmax 16,560）、decode 5,093（softmax 1,392）。
+- 构建（`results/bd_vivado_v26.log`，exit 0）：post-synth WNS **+6.185**；impl **WNS +2.719 / WHS +0.052**（TNS/THS 0、0 失败端点）；LUT **16810（31.60%）**、FF 6262、BRAM **116.5/140（83.21%）**、DSP 42。报告副本 `results/exp/int8_v26_synth/`。
+- 产物：`results/bit_v26/tessera_ps_v26.bit`（4045674 B，SHA256 `FB0C296DE6BC79700684FA3878F80D71D26923586C368A33CBEC2C60E0E14BE3`）、`results/bit_v26/tessera_ps_v26.xsa`（1249112 B，SHA256 `0DAEB0A36328B2CA36C6665FFAD3094742A25A654C4BE0C25236A4FD4A2ECDAA`）；副本 `prj/tessera_ps/tessera_ps_v26.{bit,xsa}`。
+- **上板：未做**——本机仍无 COM/FTDI、`xsdb` `no targets`（板卡 USB 断开），板仍 v24；v26 与 v24/v25 权重/协议/固件/golden 完全相同 → 回退只换 bit。
+- 重连后验收：`xsdb.bat results\_program_v26.tcl` → `xsdb.bat results\_v26_board_all.tcl` → `python results\_v26_verify_board.py`（期望 5/5 贪心 48/48 + 采样 T1/T2 同 v24）→ 重跑 `_program_v26.tcl` → `pwsh -File results\exp\run_e1e2_v26.ps1 -Port COM11`（预期 TTFT(12) ≈ 4.89 ms、TPOT ≈ 2.16 ms、e2e(NP12) ≈ 107 ms / ~448 tok/s）→ 并入 `results/hw_measure.csv`。

@@ -10,19 +10,19 @@ Vivado Simulator 2020.2
 Time resolution is 1 ps
 run -all
 [TB] n_prompt=12 n_gen=8
-[STEP 0] token=98  cycle=261786  logits=512
-[STEP 1] token=121  cycle=370814  logits=1024
-[STEP 2] token=73  cycle=480002  logits=1536
-[PROG] cyc=499999 st=6 seq=10 pos=14 nt=1 layer=0
-[STEP 3] token=486  cycle=589350  logits=2048
-[STEP 4] token=73  cycle=698858  logits=2560
-[STEP 5] token=486  cycle=808574  logits=3072
-[STEP 6] token=79  cycle=918450  logits=3584
-[PROG] cyc=999999 st=24 seq=12 pos=18 nt=1 layer=1
-[STEP 7] token=193  cycle=1028486  logits=4096
-[TB] 步数=8  logits=4096  cycle=1028481  权重读字节=3150848  MAC=6762368
+[STEP 0] token=98  cycle=244506  logits=512
+[STEP 1] token=121  cycle=352094  logits=1024
+[STEP 2] token=73  cycle=459842  logits=1536
+[PROG] cyc=499999 st=6 seq=13 pos=14 nt=1 layer=0
+[STEP 3] token=486  cycle=567750  logits=2048
+[STEP 4] token=73  cycle=675818  logits=2560
+[STEP 5] token=486  cycle=784094  logits=3072
+[STEP 6] token=79  cycle=892530  logits=3584
+[PROG] cyc=999999 st=62 seq=16 pos=18 nt=1 layer=1
+[STEP 7] token=193  cycle=1001126  logits=4096
+[TB] 步数=8  logits=4096  cycle=1001121  权重读字节=3150848  MAC=6762368
 [TB-DONE] 已写 results/exp/_cyc_logits.txt（512 值）
-$finish called at time : 20570310 ns : File "C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K/results/exp/tb_cycles.sv" Line 237
-run: Time (s): cpu = 00:00:02 ; elapsed = 00:00:14 . Memory (MB): peak = 916.949 ; gain = 0.047
+$finish called at time : 20023110 ns : File "C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K/results/exp/tb_cycles.sv" Line 237
+run: Time (s): cpu = 00:00:03 ; elapsed = 00:00:35 . Memory (MB): peak = 917.605 ; gain = 368.012
 exit
-INFO: [Common 17-206] Exiting xsim at Wed Dec 16 13:38:39 2026...
+INFO: [Common 17-206] Exiting xsim at Wed Dec 16 14:17:56 2026...
