@@ -297,3 +297,11 @@ CONFIG.PCW_UART0_BAUD_RATE {115200}
 - JTAG 复核：`xsdb.bat results\_v24_board_all.tcl` → `python results\_v24_verify_board.py`（`results/hw_v24_all.log`：5/5 greedy 48/48 + 采样 T1/T2）。
 - 串口 E1/E2（COM11）：先 `_program_v24.tcl`（board_all 结尾 ARM 停）再 `pwsh -File results\exp\run_e1e2_v24.ps1 -Port COM11` → `results/hw_measure_v24.{csv,log}`；`ROMEO:`+48 5,795,889 拍（v23 6,009,825）；TTFT(12) 5.400 ms、TPOT(12) 2.420 ms、e2e 119.186 ms（402.7 tok/s）；NP32 TTFT 14.482 ms、TPOT 2.487 ms。
 - 注意：`.bit`/`.xsa` 被 gitignore，且 12/16 12:32 重建时误删了 `prj/tessera_ps/tessera_ps_v16…v23.*`；v24 起产物归档 `results/bit_vN/`（本次之前仅 v1 有归档）。
+
+## 15. v25（LM Head 2 拍/切片流水）构建（12/16 13:38–13:57）
+
+- 出 bit：`vivado -mode batch -source scripts\bd.tcl -log results\bd_vivado_v25.log -journal results\bd_vivado_v25.jou -tclargs bitstream`（13:38→13:57，exit 0；增量构建 ~19 min；post-synth WNS +5.057、impl WNS **+1.822**/WHS +0.049、LUT 17,209、BRAM 116.5/140、DSP 42）→ 归档 `results/bit_v25/tessera_ps_v25.bit`（SHA256 `89C74C33…19893F`）+ 副本 `prj/tessera_ps/tessera_ps_v25.bit`。
+- 烧录（**板卡重连后**）：`xsdb.bat results\_program_v25.tcl`（`fpga -file results\bit_v25\tessera_ps_v25.bit` + 下 `prj/vitis_gui/tess_app/Debug/tess_app.elf` + `con`）。
+- JTAG 复核：`xsdb.bat results\_v25_board_all.tcl` → `python results\_v25_verify_board.py`（期望 5/5 贪心 48/48 + 采样 T1/T2 同 v24，`hw_v25_all.log`）。
+- 串口 E1/E2（COM11）：先 `_program_v25.tcl`（board_all 结尾 ARM 停）再 `pwsh -File results\exp\run_e1e2_v25.ps1 -Port COM11` → `results/hw_measure_v25.{csv,log}`；预期 TTFT(12)≈5.24 ms、TPOT(12)≈2.19 ms、e2e(NP12)≈109.7 ms/437 tok/s。
+- 现状：**上板未做**（板卡 USB 断开、`xsdb` `no targets`）；v25 bit/xsa 已归档待烧；板仍 v24。

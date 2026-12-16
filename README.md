@@ -9,15 +9,16 @@ Zynq-7020 上的一个 44 万参数 Transformer 推理加速器：**用真实硬
 
 ---
 
-## 0. 当前状态（2026-12-16，v24 = BPE 9-bit 词表 + int8 权重 + PL 去 token 化 + gemm_row 流水化/双缓冲 + E5 行并行 4 行/拍；decode 421 tok/s、prefill(12) 5.4 ms、48-token e2e(NP=12) 119.2 ms / 402.7 tok/s）
+## 0. 当前状态（2026-12-16，v25 = v24 + LM Head 2 拍/切片流水：仿真+构建通过、**上板待板卡重连**；板级仍 v24：decode 421 tok/s、prefill(12) 5.4 ms、48-token e2e(NP=12) 119.2 ms / 402.7 tok/s）
 
 | 项 | 状态 |
 |---|---|
+| **v25（12/16 13:57，LM Head 2 拍/切片）** | 仿真 **10/10 ALL PASS**（tb_model 8 步总拍 **1,028,481**，v24 1,094,009 → −6.0%，logits 逐值不变）；构建 post-synth WNS **+5.057**、impl **WNS +1.822 / WHS +0.049**（0 违例）、LUT 17,209（32.35%）、FF 6,238、BRAM 116.5/140、DSP 42；bit `results/bit_v25/tessera_ps_v25.bit`（4,045,674 B，SHA256 `89C74C33…19893F`）；**上板待板卡重连**（13:57 构建完成时本机 USB 无 COM/FTDI，`xsdb` `no targets`）；周期 prefill(12) **261,786**（−3.0%）、decode **109,529 拍/token**（−6.9%；预期 ~455 tok/s、e2e(NP12) ~110 ms）；`docs/90` §17、`docs/20` §14、`docs/30` §15 |
 | **板上逐 token 对拍** | ✅ **通过**（v24：`results/bit_v24/tessera_ps_v24.bit`，4,045,674 B，SHA256 `B997415E…AF5790AE`；v21–v24 权重/协议/固件/golden 完全相同，回退只换 bit。**注意**：v16–v23 的 bit/xsa 在 12/16 12:32 重建 `prj/tessera_ps` 时被误删（gitignore 无备份），v24 起统一归档 `results/bit_vN/`，v23 可由 commit `106a9cc` 的 RTL 重建；详见 `docs/90` §16.4） |
 | 默认 prompt `It was the best of times, it was`（12 BPE token） | 贪心 48 token = 预期 **48/48**（`[out] , the most most side of fave the mooccertained and side the mootty of so me.  It was a days `） |
 | `zzzzzzzz` / `First:\n\n` / `ROMEO:` / `tessera!` | 贪心 48 token = golden **48/48**（`tessera!` 贪心首 token=EOS：JTAG 读满 48、串口固件早停）；`results/hw_v24_all.log` 对 `results/vectors/golden_board_prompts.json` |
 | **采样** | T=1 连跑 3 次 48 token 逐位一致；T=1/T=2 前 8 = `[108,95,207,68,187,92,149,66]` / `[135,27,2,39,119,201,226,79]` = `tb_sample` RUN1/RUN3；v18 标定 shift 11/12 沿用 |
-| **仿真** | `pwsh -File scripts/sim.ps1` → **ALL PASS**（10 tb：tb_axil **113/113**、tb_gemm_row 144/144 **cycles=1412**、tb_gemm_simple 16/16 **cycles=44**、tb_model E2E 8 步 × 512 logits **逐值相等**（总拍 **1,094,009**）、tb_sample 7/7；`results/exp/deploy_v24_sim_final.log`） |
+| **仿真** | `pwsh -File scripts/sim.ps1` → **ALL PASS**（10 tb：tb_axil **113/113**、tb_gemm_row 144/144 **cycles=1412**、tb_gemm_simple 16/16 **cycles=44**、tb_model E2E 8 步 × 512 logits **逐值相等**（总拍 **1,028,481**，v24 1,094,009）、tb_sample 7/7；`results/exp/deploy_v25_sim.log`） |
 | 时序/资源（v24） | 实现后 **WNS +2.406 ns / WHS +0.069 ns**（post-synth WNS +6.236；TNS/THS 0，0 违例；50 MHz 满足）；Slice LUT **16,770（31.52%）**、FF 6,247、BRAM **116.5/140（83.21%）**、DSP 42（`results/bd_vivado_v24.log`；报告副本 `results/exp/int8_v24_synth/`） |
 | **v24 改了什么** | 只改 `rtl/gemm_row.sv` + `rtl/sched.sv` 写口：E5 **行并行 4 行/拍**（quad = n..n+3；4 组 8 路乘积 + 加法树 + int32 累加；4×2 组行缓冲 128×64 bit 分布式 RAM；单拍写 4 字节 `wrdata` 64-bit + `wrsel` 半字节）；K=128 行 32→9 拍/token、K=320 行 80→14 拍/token；整数语义/协议/权重/固件/golden 全不变（v21 ELF 继续用）。`docs/90` §16、`docs/20` §13 |
 | **吞吐实测（v24，50 MHz）** | E1/E2 板级（COM11，10 prompt×2，两遍逐位一致）：NP=12：TTFT **5.400 ms**（v23 14.291，**2.65×**；v22 15.914；v21 43.838，**8.12×**）、TPOT **2.420 ms**（同 v23）、48-token e2e **119.186 ms / 402.7 tok/s**（v23 128.077 / 374.7）；NP=32：TTFT **14.482 ms**（v23 38.273，**2.64×**）、TPOT 2.487 ms、e2e **131.390 ms / 365.3 tok/s**（v23 155.180 / 309.3）；NP=1：TTFT 3.471 ms、TPOT 2.376 ms（decode 420.7 tok/s）、e2e 117.614 ms / 408.1 tok/s；拟合（NP≥8）：**TTFT ≈ 3.47 ms 地板 + 0.454 ms×NP**、**TPOT ≈ 2.35 ms + 3.6 µs×NP**；NP≤6 的 3.47 ms 是固件 `[4] start` UART 打印地板；`results/hw_measure_v24.{csv,log}`、`results/hw_measure.csv` |
@@ -27,13 +28,13 @@ Zynq-7020 上的一个 44 万参数 Transformer 推理加速器：**用真实硬
 | **v21 历史（12/16 08:45，BPE 生产）** | 已被 v24 取代；`docs/90` §13 |
 | **v20 历史（12/15，int8 字节模型）** | 上板 48/48×3；FFN=320；已被 v21 取代（权重/协议不兼容）；`docs/90` §12 |
 | **历史：v16/v18/v19** | v16（int4 权重 43.859/42.784/44.289/43.264）；v18（采样路径 shift 11/12）；v19（FFN=448 int4，BRAM 144.5/140 未出 bit，§10）；BPE 词表实验（int4 格点，bpb +0.74~+0.82，已真上线 §13） |
-| **已知限制（仍在）** | ① 吞吐：decode 117.7k 拍/token = GEMM 70% + **LM Head 21.8%（仍 3 拍/组，未流水；做掉约再 −8%）** + attn 5.5% + 其余 ~3%；K=128 行 load 32 拍 ≈ run 32 拍已对齐，GEMM 端再压只能靠更宽/多 token；prefill 每 token 22,498 拍（GEMM 12,685 + **attn 4,857** + LM 2,137 + SwiGLU 1,680 + 其余 1,139）→ 下一台阶是 **attn 行并行** 与 LM Head 流水；② FFN 仍 320（int8 3×32-bit ROM 每组 32,768 字已满，加宽即 96→128 块）；③ 生成文本弱/循环（44 万参数上限）；④ byte-on-corpus_v2 归因对照未做；⑤ v16–v23 bit 存档误删（见上） |
+| **已知限制（仍在）** | ① 吞吐：decode 117.7k 拍/token = GEMM 70% + **LM Head 15.9%（v25 已 2 拍/切片，板级待重连）** + attn 5.5% + 其余 ~3%；K=128 行 load 32 拍 ≈ run 32 拍已对齐，GEMM 端再压只能靠更宽/多 token；prefill 每 token 21,816 拍（GEMM 12,685 + **attn 4,857** + LM 1,455 + SwiGLU ~1,680 + 其余 ~1,140）→ 下一台阶是 **attn 行并行**；② FFN 仍 320（int8 3×32-bit ROM 每组 32,768 字已满，加宽即 96→128 块）；③ 生成文本弱/循环（44 万参数上限）；④ byte-on-corpus_v2 归因对照未做；⑤ v16–v23 bit 存档误删（见上） |
 
 **复现**：
 1. 仿真：`pwsh -File scripts/sim.ps1` → ALL PASS（10 tb）
 2. 出 bit：`vivado -mode batch -source scripts\bd.tcl -tclargs bitstream` → 出 `prj/tessera_ps/tessera_ps.runs/impl_1/system_wrapper.bit` 与 `prj/tessera_ps/tessera_ps.xsa` 后**手动归档**到 `results/bit_vN/`（v24 在 `results/bit_v24/`；旧版仅余 `results/bit_v1/`）
-3. 上板（BOOT MODE=JTAG）：`xsdb.bat results\_program_v24.tcl`（烧 `results/bit_v24/tessera_ps_v24.bit` + `prj/vitis_gui/tess_app/Debug/tess_app.elf`）→ `xsdb.bat results\_v24_board_all.tcl`（5 prompt 贪心 48 + T=1 两次 + T=2；`python results\_v24_verify_board.py` 校验）→ 对 `results/vectors/golden_board_prompts.json`/`results/fw/v21_report.md`；串口 COM11：`pwsh -File results\exp\run_e1e2_v24.ps1 -Port COM11`（**先确保固件在跑**：`_v24_board_all.tcl` 结尾 ARM 是停的，测串口前重跑 `_program_v24.tcl`）
-4. 调试与账：`docs/90_experiment_report.md`（v24 见 §16、v23 见 §15、v22 见 §14、v21 见 §13、v20 见 §12）、`docs/20_verify.md` §13、`docs/30_build.md` §14、`docs/50_technique.md`、`results/hw_measure_v24.*`、`results/exp/deploy_v24_sim_final.log`、`results/exp/cycles_summary_v24.txt`、`results/exp/int8_v24_synth/`
+3. 上板（BOOT MODE=JTAG）：`xsdb.bat results\_program_v24.tcl`（烧 `results/bit_v24/tessera_ps_v24.bit` + `prj/vitis_gui/tess_app/Debug/tess_app.elf`）→ `xsdb.bat results\_v24_board_all.tcl`（5 prompt 贪心 48 + T=1 两次 + T=2；`python results\_v24_verify_board.py` 校验）→ 对 `results/vectors/golden_board_prompts.json`/`results/fw/v21_report.md`；串口 COM11：`pwsh -File results\exp\run_e1e2_v24.ps1 -Port COM11`（**先确保固件在跑**：`_v24_board_all.tcl` 结尾 ARM 是停的，测串口前重跑 `_program_v24.tcl`）；**v25** 对应 `_program_v25.tcl` / `_v25_board_all.tcl` / `_v25_verify_board.py` / `run_e1e2_v25.ps1`（脚本已备，板子重连后执行）
+4. 调试与账：`docs/90_experiment_report.md`（v25 见 §17、v24 见 §16、v23 见 §15、v22 见 §14、v21 见 §13、v20 见 §12）、`docs/20_verify.md` §13、`docs/30_build.md` §14、`docs/50_technique.md`、`results/hw_measure_v24.*`、`results/exp/deploy_v24_sim_final.log`、`results/exp/cycles_summary_v24.txt`、`results/exp/int8_v24_synth/`
 5. 回退：v21/v22/v23/v24 权重、协议、固件、golden 全相同 → **回退只换 bit**（旧 bit 已误删，v23 可用 `git` 的 `106a9cc` RTL 重建，15 min）；v20 = `results/fw/_tess_main_v20_backup.c`（重编 ELF）+ `trained_i8.npz` 重导 mem；v16 = `trained_v16.npz` + `results/mem_v16_backup/mem/`
 
 ## 1. 模型

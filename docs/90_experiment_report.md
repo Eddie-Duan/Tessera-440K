@@ -641,7 +641,11 @@ v16 判平（old 略正、new 略负）；且 F448_30k 不及 F448_8k（new128 �
 | 51 | v24 上板 + 采样（12/16 12:42–12:48） | `_program_v24.tcl` → `_v24_board_all.tcl` → `_v24_verify_board.py` | 5/5 greedy 48/48；T1 3 次一致、T1/T2 前 8 同 tb RUN1/RUN3；CYCLES 5,780,049–5,958,849 | 采纳 | `results/hw_v24_all.log` |
 | 52 | v24 串口 E1/E2（12/16 12:47–12:52） | `run_e1e2_v24.ps1`（COM11，10 prompt×2 遍） | TTFT(12) **5.400 ms**（2.65×）、TTFT(32) 14.482（2.64×）、TPOT 2.376–2.487 ms（不变）；斜率 0.454 ms/NP；e2e(NP12) 119.186 ms / 402.7 tok/s | 采纳 | `results/hw_measure_v24.{csv,log}`、`docs/90` §16.4 |
 | 53 | `First:\n\n` 丢 2 token 排查（12/16 12:45–12:47） | 紧读复测 + 判读：JTAG 读循环 stalling 丢固件 16 深 FIFO（2.3 ms/tok → 37 ms） | 非 RTL：RUN1 48/48、RUN2 随机丢；脚本改只读 TOKEN + 重试 | 传输伪影 | `docs/90` §16.4 |
-| — | **未执行/未做** | ① S0-30k 对照（大概率复现 v16）；② byte-on-corpus_v2 对照（BPE 归因）；③ 更强 seq128 teacher / 更大模型；④ FFN>320（int8 下 3×32-bit 已用满 32,768 字，需重排 ROM/外挂存储）；⑤ `docs/50` E0–E7：E1/E2 已测（§14.1）、v22 流水化已做（§14.3）、**E6 双缓冲已做（v23，§15）**；**E5 已做（v24 行并行 4 行/拍，§16）**；E7 合并、LM Head 流水（约再 −8%）、attn 行并行未做；16-lane int4 在 int8 口径下不适用；⑦ 板级采样温度复核（v21 沿用 v18 shift 11/12，tb/板已一致） | — | 留给下一轮，按需授权 | `docs/50_technique.md`、`docs/65` §3.6 |
+| 54 | LM Head 流水设计（12/16 13:10–13:20） | 读 `sched.sv` LM FSM：3 拍/切片（A/B/D 串行），32-bit 权重口 → 128 MAC 下限 32 拍；改 A/B 交替 2 拍/切片 | 50→34 拍/行；decode/prefill 各 −8,191 拍 | 采纳 | `docs/90` §17.1、`docs/50` |
+| 55 | v25 实现 + 仿真（12/16 13:18–13:38） | `rtl/sched.sv` LM FSM 重排（`msum_lo/hi`、`mp[0..3]`/`mp[4..7]`、S_M3/M4/M4C/M4B）；tb 零改动 | 10/10 ALL PASS；tb_model E2E cycle=**1,028,481**（v24 1,094,009，−6.0%）；prefill **261,786**、decode **109,529** | 采纳 | `results/exp/deploy_v25_sim.log`、`results/exp/cycles_summary_v25.txt` |
+| 56 | v25 构建（12/16 13:38–13:57） | 增量 `bd.tcl -tclargs bitstream`（保留 impl） | exit 0；post-synth WNS **+5.057**；impl **WNS +1.822 / WHS +0.049**；LUT 17,209 / FF 6,238 / BRAM 116.5 / DSP 42；bit SHA `89C74C33…19893F` | 采纳（生产候选） | `results/bd_vivado_v25.log`、`results/bit_v25/`、`results/exp/int8_v25_synth/` |
+| 57 | v25 上板 + 串口 E1/E2（12/16 13:57–） | 本机无 COM/FTDI、`xsdb` `no targets` → 板卡 USB 断开 | **未做**；板仍 v24；脚本已备，重连后执行 | 阻塞（外部） | `docs/90` §17.5、`docs/20` §14 |
+| — | **未执行/未做** | ① S0-30k 对照（大概率复现 v16）；② byte-on-corpus_v2 对照（BPE 归因）；③ 更强 seq128 teacher / 更大模型；④ FFN>320（int8 下 3×32-bit 已用满 32,768 字，需重排 ROM/外挂存储）；⑤ `docs/50` E0–E7：E1/E2 已测（§14.1）、v22 流水化已做（§14.3）、**E6 双缓冲已做（v23，§15）**；**E5 已做（v24 行并行 4 行/拍，§16）**；**LM Head 流水已做并构建（v25，§17；上板待板卡重连）**；E7 合并、attn 行并行未做；16-lane int4 在 int8 口径下不适用；⑦ 板级采样温度复核（v21 沿用 v18 shift 11/12，tb/板已一致） | — | 留给下一轮，按需授权 | `docs/50_technique.md`、`docs/65` §3.6 |
 
 ---
 
@@ -1095,3 +1099,41 @@ esults/exp/deploy_v22_pipe_sim.log，tb_axil 113/113、tb_sample 贪心金标过
 - 结论：E5（行并行 4 行/拍）**只压 prefill**：prefill(12) **714,553→269,977 拍（2.65×）**，GEMM **596,790→152,214（3.92×）**，prefill 每 token 59,904→**22,498 拍**（GEMM 12,685 + attn 4,857 + LM Head 2,137 + SwiGLU 1,680 + 其余 1,139 + emb/copy/misc）；decode 仍 117,720 拍/token（load-bound，不变）。累计 v21→v24：prefill **8.12×**（2,191,897→269,977）、decode **2.41×**（283,449→117,720）、48-token e2e（NP=12）**2.63×**（313.221→119.186 ms）。
 - 决策：**v24 采纳为生产**（v24 bit + v21 ELF；权重/协议/golden/固件不变）。
 - 遗留/下一步：① **attn 行并行**（`S_A_*` 分数点积 58,288 拍 = prefill 21.6%）；② **LM Head 流水**（25,650 拍 = prefill 9.5% / decode 21.8%，约再 −8% decode）；③ decode 权重流下限 49,216 拍/token 仍是硬底（当前 117,720 = 2.39×，双缓冲已把 load 与 run 对齐，再压须更宽并行/多 token）；④ E7 合并；⑤ prefill 每 token 22,498 拍已低于权重流下限 49,216（跨 token 复用权重）→ prefill 再上台阶靠 attn/LM Head 与更大 NP；⑥ 12/16 12:32 误删旧 bit 存档，v23 重建待用户决定。
+
+## 17. v25：LM Head 2 拍/切片流水（12/16 13:10–13:57）：decode 109.5k 拍/token（−6.9%）
+
+### 17.1 问题与设计
+
+- 归因（§14.2）：LM Head 25,650 拍 / 48 步（prefill 9.5%、decode 21.8%）；`sched.sv` 的 LM FSM 为 S_M0/M1/M1B 载入 `xl[0..15]`（16 个 64-bit 字 = 128 int8）→ S_M2 行起 → 16 切片 × `S_M4`（低 4 乘积 + 累加）→ `S_M4C`（高 4 乘积）→ `S_M4B`（树 + int32 累加 + 写 logits / argmax / PB / perf）→ 50 拍/行。
+- 约束：权重端口 32-bit/拍（4 个 int8/拍）→ 128 MAC/行 = **32 拍下限**；旧 3 拍/切片（48 拍）里 16 拍是 A/B 串行浪费。
+- 流水（A/B 交替，D 每 16 切片一次）：`S_M4`（A 拍）：`macc <= msum_hi`（上一拍 hi 部分）+ 低 4 乘积入 `mp[0..3]` + 预取下一对权重地址；`S_M4C`（B 拍）：`macc <= macc + msum_lo` + 高 4 乘积入 `mp[4..7]`；`S_M4B`（D 拍）：`la = macc + msum_hi`（最后 B 拍的 hi）→ `lg_*` / argmax / PB / `perf_macs` / `perf_wbytes`。**每行 = 1（S_M3）+ 32（A/B）+ 1（S_M4B）= 34 拍**（50→34，−32%）；16 片 × 2 拍完全覆盖 2 拍 ROM 读延迟。
+- 等价性：int32 结合律；每切片 4 乘积仍并入 int32；无溢出（|logit| ≤ 130×127×128×320 ≈ 6.8e8 < 2^31）；写/argmax 顺序不变 → **逐位相同**。
+- 改动：`rtl/sched.sv` +42/−32（`msum_lo`/`msum_hi` 组合和替代 `mt0/mt1/ldot`；S_M3/M4/M4C/M4B 重排）；**未动** ROM / 权重 / 协议 / 固件 / tb。
+
+### 17.2 仿真（13:36–13:38，`results/exp/deploy_v25_sim.log`）
+
+- `pwsh -File scripts\sim.ps1` → **ALL PASS 10/10**：tb_axil 113/113、tb_gemm_row 144/144 cycles=1412、tb_gemm_simple 16/16 cycles=44、tb_kv 2048/2048、tb_lcd_text 16/16、**tb_model E2E PASS**（8 步 × 512 logits 逐值相等；`results/xsim_tb_model.log` cycle=**1,028,481**，v24 1,094,009 → −65,528 = −8,191/步）、tb_norm 71/71、tb_sample PASS（贪心 golden）、tb_softmax 16/16、tb_uart 5/5。
+- tb 零改动：无拍数断言，golden 不变（v24 已把 tb_axil 的 CYCLES 断言放宽到 0.2M–2M）。
+
+### 17.3 周期（`results/exp/cycles_summary_v25.txt`）
+
+- prefill(12) **261,786 拍**（v24 269,977，−3.0%）；decode **109,529 拍/token**（v24 117,720，**−6.9%**；理论 −8,191 ✓）。
+- 归因 v25：prefill GEMM 152,214（58.1%）、**attn 58,288（22.3%）**、SwiGLU 20,162（7.7%）、LM 17,459（6.7%）、norm 5,493、residual 3,076、rope 1,442、emb 1,153、misc ~2,499；decode GEMM 82,430（75.3%）、LM 17,459（15.9%）、**attn 6,533（6.0%）**、SwiGLU 1,682（1.5%）、其余 ~4%。
+
+### 17.4 构建（13:38–13:57，`results/bd_vivado_v25.log`）
+
+- 增量构建（保留 v23 重建的 impl；未删工程）：13:38 启动 → **13:57:42 完成**，exit 0、0 error；post-synth WNS **+5.057 ns**；impl **WNS +1.822 ns / WHS +0.049 ns**（TNS/THS 0，0 失败端点）。
+- 资源：LUT **17,209（32.35%；logic 16,015 + mem 1,194）**、F7 996、FF **6,238**、BRAM **116.5/140（83.21%；116 RAMB36 + 1 RAMB18）**、DSP **42**（LUT/DSP 较 v24 各 +约 0.4k / +0；BRAM 不变）。
+- 产物：`results/bit_v25/tessera_ps_v25.bit`（4,045,674 B，SHA256 `89C74C335D3E6A10205437423A764DD8C913B8B783DBA42512204C312319893F`）、`results/bit_v25/tessera_ps_v25.xsa`（1,266,301 B，SHA256 `822ED9F14D11F4E69E6CACA420042B463DA72440FFB28A93CEC0D63482E96113`）；报告 `results/exp/int8_v25_synth/`（`timing_impl.rpt`、`utilization_impl.rpt`；本次未落 post-synth 报告，post-synth WNS 取自日志）。
+- 说明：v24→v25 只改 sched 的 LM FSM，LUT +439（16,770→17,209），WNS +2.406→+1.822（仍 >0，15 ns 裕量内）。
+
+### 17.5 上板（12/16 13:57–）：**待板卡重连**
+
+- 构建完成时本机 **无任何 COM/FTDI 设备**（`[System.IO.Ports.SerialPort]::GetPortNames()` 为空、CIM 无 FT2232/CH340）；`xsdb` 报 `no targets found` → 板卡 USB 已断开。**v25 尚未烧录、未做上板对拍与 E1/E2**；板上仍 v24（权重/协议/固件/golden 全同，回退只换 bit）。
+- 重连后的验收步骤（脚本已备）：`xsdb.bat results\_program_v25.tcl` → `xsdb.bat results\_v25_board_all.tcl` → `python results\_v25_verify_board.py`（期望与 v24 完全相同：5/5 贪心 48/48、T1/T2 前 8 同 `tb_sample`）→ 重跑 `_program_v25.tcl` → `pwsh -File results\exp\run_e1e2_v25.ps1 -Port COM11` → 预期 TTFT(12) ≈ 5.24 ms、TPOT(12) ≈ 2.19 ms、e2e(NP=12) ≈ 109.7 ms / 437 tok/s。
+- `results/hw_measure.csv` 已并入 v24 行（45 行）；v25 行待实测后并入（脚本 `_merge_hw_measure_v25.py` 已备）。
+
+### 17.6 结论 / 决策
+
+- 采纳为生产候选（仿真 + 构建通过；**上板验收待重连**）。预期 v24→v25：decode 413→~455 tok/s（−6.9% 拍）、prefill(12) 5.40→~5.24 ms、e2e(NP12) 119.2→~109.7 ms。
+- 剩余大头：**attn 行并行**（prefill 22.3% / decode 6.0%）、GEMM K=128 行仍 load-bound（32 拍/token 已与 run 对齐）、64-bit 宽 ROM 构想（decode 权重流下限 49,216 拍 → 若改宽 ROM 约 2×，需先做 BRAM 探针）。

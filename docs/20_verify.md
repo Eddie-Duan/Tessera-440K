@@ -312,3 +312,12 @@ GEMM 输出上，救不了起点精度；emb 占参数量的 16.6%，留 int8 �
 - 串口（COM11，`run_e1e2_v24.ps1`，`results/hw_measure_v24.{csv,log}`，两遍逐位一致）：TTFT(12)=**5.400 ms**、TPOT(12)=**2.420 ms**、decode 413.0 tok/s、48-token e2e **119.186 ms（402.7 tok/s）**；NP32 TTFT **14.482 ms**、TPOT 2.487 ms（402.0 tok/s）；拟合（NP≥8）TTFT ≈ 3.47 ms 地板 + 0.454 ms×NP、TPOT ≈ 2.35 ms + 3.6 µs×NP；NP≤6 的 3.47 ms 是固件 `[4] start` 串口打印地板（`sw/tess_main.c:477-486`）。v23 对比：TTFT(12) 14.291、TTFT(32) 38.273 → **2.65× / 2.64×**；TPOT 2.376–2.487 不变。
 - 坑：`_v24_board_all.tcl` 初版每轮读 STATUS，JTAG 读循环 stalling 会丢固件 16 深 TOKEN FIFO（`First:\n\n` 少 [162,121]）→ 改 `run_once`/`run_prompt` 只读 TOKEN + 最多 5 次重试至 48 个；紧读复测 48/48 全对 → **传输伪影非 RTL**。
 - 回退：v21–v24 权重/协议/固件/golden 全同 → 回退只换 bit（旧 bit 已误删，v23 可重建）；v20 = `trained_i8.npz` 重导 + `_tess_main_v20_backup.c` 重编 ELF；v16 = `trained_v16.npz` + `results/mem_v16_backup/mem/`。
+
+## 14. v25（LM Head 2 拍/切片流水）构建（12/16 13:38–13:57，生产候选；上板待板卡重连）
+
+- 构建（`results/bd_vivado_v25.log`，13:38→13:57:42，exit 0、0 error；增量构建，保留 v23 重建的 impl）：post-synth WNS **+5.057 ns**；post-impl **WNS +1.822 ns / WHS +0.049 ns**（TNS/THS 0、0 失败端点；50 MHz 满足）；LUT **17,209（32.35%；logic 16,015 + mem 1,194）**、F7 996、FF **6,238**、BRAM **116.5/140（83.21%；116 RAMB36 + 1 RAMB18）**、DSP **42**。报告归档 `results/exp/int8_v25_synth/`。
+- 产物：`results/bit_v25/tessera_ps_v25.bit`（4,045,674 B，SHA256 `89C74C33…19893F`）、`results/bit_v25/tessera_ps_v25.xsa`（1,266,301 B，SHA256 `822ED9F1…2E96113`）；副本 `prj/tessera_ps/tessera_ps_v25.{bit,xsa}`。
+- 仿真：`results/exp/deploy_v25_sim.log` **10/10 ALL PASS**；tb_model E2E 8 步 × 512 logits **逐值相等**，总拍 **1,028,481**（v24 1,094,009，−6.0%）；tb_axil 113/113；tb_gemm_row 144/144 cycles=1412；tb_sample PASS。
+- 周期（`results/exp/cycles_summary_v25.txt`）：prefill(12) **261,786 拍**（v24 269,977，−3.0%）；decode **109,529 拍/token**（v24 117,720，**−6.9%**；与设计预测 −8,191 一致）。
+- **上板：未做**——13:57 构建完成时本机已无 COM/FTDI 设备（板卡 USB 断开，`xsdb` `no targets`），板仍跑 v24；v25 与 v24 权重/协议/固件/golden 相同，回退只换 bit。
+- 重连后验收：`_program_v25.tcl` → `_v25_board_all.tcl` → `_v25_verify_board.py` → `_program_v25.tcl` → `run_e1e2_v25.ps1 -Port COM11`；预期 TTFT(12) ≈ 5.24 ms、TPOT(12) ≈ 2.19 ms、e2e(NP=12) ≈ 109.7 ms / 437 tok/s。
