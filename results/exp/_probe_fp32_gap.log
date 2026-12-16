@@ -1,0 +1,9 @@
+[dev] cuda:0 NVIDIA GeForce RTX 5070 Laptop GPU (torch 2.11.0+cu130, TF32=off)
+[old seq128] int8_hard  acc=14.35%  CE_cal=4.5489  bpb=2.8165  sigma=39490.8  (1.76s)
+[old seq128] fp32_float acc=14.30%  CE_cal=4.5527  bpb=2.8189  sigma=39586.0  (0.23s)
+[old seq128] delta bpb (int8 - fp32) = -0.0024
+[dev] cuda:0 NVIDIA GeForce RTX 5070 Laptop GPU (torch 2.11.0+cu130, TF32=off)
+[new seq128] int8_hard  acc=16.23%  CE_cal=4.4229  bpb=2.7364  sigma=39436.8  (1.6s)
+[new seq128] fp32_float acc=16.21%  CE_cal=4.4273  bpb=2.7391  sigma=39521.2  (1.26s)
+[new seq128] delta bpb (int8 - fp32) = -0.0027
+saved C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\exp\_probe_fp32_gap.json

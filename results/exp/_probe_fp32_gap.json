@@ -1,0 +1,60 @@
+{
+ "old": {
+  "eval": "old",
+  "seq": 128,
+  "ckpt": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\bpe\\trained_bpe_i8.npz",
+  "n_tokens": 42919,
+  "int8_hard": {
+   "acc_pct": 14.347,
+   "bpb": 2.81655,
+   "bpb_ci": [
+    2.8006,
+    2.8351
+   ],
+   "ce_cal": 4.5489,
+   "sigma": 39490.75,
+   "seconds": 1.76
+  },
+  "fp32_float": {
+   "acc_pct": 14.303,
+   "bpb": 2.81891,
+   "bpb_ci": [
+    2.803,
+    2.8375
+   ],
+   "ce_cal": 4.55271,
+   "sigma": 39585.9766,
+   "seconds": 0.23
+  },
+  "delta_bpb_int8_minus_fp32": -0.00236
+ },
+ "new": {
+  "eval": "new",
+  "seq": 128,
+  "ckpt": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\bpe\\trained_bpe_i8.npz",
+  "n_tokens": 428894,
+  "int8_hard": {
+   "acc_pct": 16.233,
+   "bpb": 2.73642,
+   "bpb_ci": [
+    2.7305,
+    2.742
+   ],
+   "ce_cal": 4.42291,
+   "sigma": 39436.8477,
+   "seconds": 1.6
+  },
+  "fp32_float": {
+   "acc_pct": 16.208,
+   "bpb": 2.73913,
+   "bpb_ci": [
+    2.7333,
+    2.7447
+   ],
+   "ce_cal": 4.42729,
+   "sigma": 39521.1641,
+   "seconds": 1.26
+  },
+  "delta_bpb_int8_minus_fp32": -0.00271
+ }
+}
