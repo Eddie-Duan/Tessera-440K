@@ -1,0 +1,41 @@
+{
+ "mode": "train",
+ "configs": {
+  "T12": {
+   "layers": 2,
+   "ffn": 320,
+   "params": 393728,
+   "steps": 15000,
+   "seconds": 658.1,
+   "best_val_loss": 3.3388,
+   "old": {
+    "n_windows": 335,
+    "n_tokens": 42880,
+    "acc_pct": 23.258,
+    "ce_cal": 4.0365,
+    "bpb": 2.49929,
+    "bpb_ci": [
+     2.483,
+     2.5187
+    ],
+    "sigma": 1.5638,
+    "seconds": 0.12
+   },
+   "new": {
+    "n_windows": 3350,
+    "n_tokens": 428800,
+    "acc_pct": 27.732,
+    "ce_cal": 3.77923,
+    "bpb": 2.33818,
+    "bpb_ci": [
+     2.3332,
+     2.3434
+    ],
+    "sigma": 1.5597,
+    "seconds": 0.43
+   }
+  }
+ },
+ "lscale": 1.2,
+ "tscale": 2.699
+}

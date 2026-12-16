@@ -1,0 +1,187 @@
+[dev] cuda:0 NVIDIA GeForce RTX 5070 Laptop GPU (torch 2.11.0+cu130, TF32=off)
+[data] BPE train=28,791,238 tok  val=435,060 tok  V=512
+[teacher] logits 逐 token std=2.699  T=1.0 alpha=0.5
+[config T15] L=2 FFN=320 params=393,728  steps=15000
+[config T15] lscale 覆盖：init-auto=1.000 -> 1.5（训练 CE 温度 T=0.67）
+  [T15] step   100 loss 3.4249   10.7s (9.3 it/s)
+  [T15] step   200 loss 3.2502   15.1s (13.3 it/s)
+  [T15] step   300 loss 3.0513   19.4s (15.4 it/s)
+  [T15] step   400 loss 2.8155   23.8s (16.8 it/s)
+  [T15] step   500 loss 2.6472   28.1s (17.8 it/s)
+  [T15] val @500 loss 4.7986 acc 9.52% best 4.7986  <- best
+  [T15] step   600 loss 2.5100   32.5s (18.4 it/s)
+  [T15] step   700 loss 2.4093   36.9s (19.0 it/s)
+  [T15] step   800 loss 2.3352   41.2s (19.4 it/s)
+  [T15] step   900 loss 2.2762   45.5s (19.8 it/s)
+  [T15] step  1000 loss 2.2289   50.0s (20.0 it/s)
+  [T15] val @1000 loss 4.1158 acc 17.62% best 4.1158  <- best
+  [T15] step  1100 loss 2.1904   54.3s (20.3 it/s)
+  [T15] step  1200 loss 2.1554   58.6s (20.5 it/s)
+  [T15] step  1300 loss 2.1279   63.0s (20.6 it/s)
+  [T15] step  1400 loss 2.1084   67.3s (20.8 it/s)
+  [T15] step  1500 loss 2.0901   71.5s (21.0 it/s)
+  [T15] val @1500 loss 3.8440 acc 21.08% best 3.8440  <- best
+  [T15] step  1600 loss 2.0688   75.8s (21.1 it/s)
+  [T15] step  1700 loss 2.0542   80.1s (21.2 it/s)
+  [T15] step  1800 loss 2.0453   84.6s (21.3 it/s)
+  [T15] step  1900 loss 2.0286   88.9s (21.4 it/s)
+  [T15] step  2000 loss 2.0215   93.2s (21.5 it/s)
+  [T15] val @2000 loss 3.7238 acc 22.60% best 3.7238  <- best
+  [T15] step  2100 loss 2.0131   97.5s (21.5 it/s)
+  [T15] step  2200 loss 2.0013  101.9s (21.6 it/s)
+  [T15] step  2300 loss 1.9982  106.2s (21.6 it/s)
+  [T15] step  2400 loss 1.9906  110.5s (21.7 it/s)
+  [T15] step  2500 loss 1.9831  114.9s (21.8 it/s)
+  [T15] val @2500 loss 3.6424 acc 23.84% best 3.6424  <- best
+  [T15] step  2600 loss 1.9783  119.4s (21.8 it/s)
+  [T15] step  2700 loss 1.9743  123.8s (21.8 it/s)
+  [T15] step  2800 loss 1.9688  128.1s (21.9 it/s)
+  [T15] step  2900 loss 1.9622  132.4s (21.9 it/s)
+  [T15] step  3000 loss 1.9570  136.7s (21.9 it/s)
+  [T15] val @3000 loss 3.5978 acc 24.29% best 3.5978  <- best
+  [T15] step  3100 loss 1.9532  141.1s (22.0 it/s)
+  [T15] step  3200 loss 1.9495  145.4s (22.0 it/s)
+  [T15] step  3300 loss 1.9448  149.8s (22.0 it/s)
+  [T15] step  3400 loss 1.9439  154.1s (22.1 it/s)
+  [T15] step  3500 loss 1.9404  158.4s (22.1 it/s)
+  [T15] val @3500 loss 3.5634 acc 24.66% best 3.5634  <- best
+  [T15] step  3600 loss 1.9385  162.8s (22.1 it/s)
+  [T15] step  3700 loss 1.9317  167.1s (22.1 it/s)
+  [T15] step  3800 loss 1.9355  171.4s (22.2 it/s)
+  [T15] step  3900 loss 1.9257  175.8s (22.2 it/s)
+  [T15] step  4000 loss 1.9292  180.1s (22.2 it/s)
+  [T15] val @4000 loss 3.5426 acc 24.51% best 3.5426  <- best
+  [T15] step  4100 loss 1.9212  184.5s (22.2 it/s)
+  [T15] step  4200 loss 1.9258  188.9s (22.2 it/s)
+  [T15] step  4300 loss 1.9200  193.1s (22.3 it/s)
+  [T15] step  4400 loss 1.9154  197.4s (22.3 it/s)
+  [T15] step  4500 loss 1.9183  201.8s (22.3 it/s)
+  [T15] val @4500 loss 3.5191 acc 25.11% best 3.5191  <- best
+  [T15] step  4600 loss 1.9132  206.1s (22.3 it/s)
+  [T15] step  4700 loss 1.9127  210.4s (22.3 it/s)
+  [T15] step  4800 loss 1.9080  214.8s (22.4 it/s)
+  [T15] step  4900 loss 1.9044  219.1s (22.4 it/s)
+  [T15] step  5000 loss 1.9042  223.5s (22.4 it/s)
+  [T15] val @5000 loss 3.4985 acc 25.39% best 3.4985  <- best
+  [T15] step  5100 loss 1.8989  227.9s (22.4 it/s)
+  [T15] step  5200 loss 1.9046  232.2s (22.4 it/s)
+  [T15] step  5300 loss 1.8989  236.7s (22.4 it/s)
+  [T15] step  5400 loss 1.8948  241.0s (22.4 it/s)
+  [T15] step  5500 loss 1.8989  245.3s (22.4 it/s)
+  [T15] val @5500 loss 3.4893 acc 25.00% best 3.4893  <- best
+  [T15] step  5600 loss 1.8933  249.7s (22.4 it/s)
+  [T15] step  5700 loss 1.8914  254.0s (22.4 it/s)
+  [T15] step  5800 loss 1.8906  258.4s (22.4 it/s)
+  [T15] step  5900 loss 1.8878  262.7s (22.5 it/s)
+  [T15] step  6000 loss 1.8906  267.0s (22.5 it/s)
+  [T15] val @6000 loss 3.4714 acc 26.03% best 3.4714  <- best
+  [T15] step  6100 loss 1.8903  271.3s (22.5 it/s)
+  [T15] step  6200 loss 1.8846  275.7s (22.5 it/s)
+  [T15] step  6300 loss 1.8835  280.0s (22.5 it/s)
+  [T15] step  6400 loss 1.8834  284.3s (22.5 it/s)
+  [T15] step  6500 loss 1.8835  288.6s (22.5 it/s)
+  [T15] val @6500 loss 3.4564 acc 26.21% best 3.4564  <- best
+  [T15] step  6600 loss 1.8821  293.0s (22.5 it/s)
+  [T15] step  6700 loss 1.8787  297.3s (22.5 it/s)
+  [T15] step  6800 loss 1.8820  301.6s (22.5 it/s)
+  [T15] step  6900 loss 1.8745  305.9s (22.6 it/s)
+  [T15] step  7000 loss 1.8733  310.3s (22.6 it/s)
+  [T15] val @7000 loss 3.4428 acc 25.94% best 3.4428  <- best
+  [T15] step  7100 loss 1.8746  314.6s (22.6 it/s)
+  [T15] step  7200 loss 1.8707  319.2s (22.6 it/s)
+  [T15] step  7300 loss 1.8688  323.5s (22.6 it/s)
+  [T15] step  7400 loss 1.8685  327.7s (22.6 it/s)
+  [T15] step  7500 loss 1.8688  332.2s (22.6 it/s)
+  [T15] val @7500 loss 3.4213 acc 26.80% best 3.4213  <- best
+  [T15] step  7600 loss 1.8635  336.6s (22.6 it/s)
+  [T15] step  7700 loss 1.8607  340.9s (22.6 it/s)
+  [T15] step  7800 loss 1.8612  345.3s (22.6 it/s)
+  [T15] step  7900 loss 1.8586  349.7s (22.6 it/s)
+  [T15] step  8000 loss 1.8624  354.1s (22.6 it/s)
+  [T15] val @8000 loss 3.4167 acc 26.91% best 3.4167  <- best
+  [T15] step  8100 loss 1.8590  358.4s (22.6 it/s)
+  [T15] step  8200 loss 1.8582  362.7s (22.6 it/s)
+  [T15] step  8300 loss 1.8578  367.0s (22.6 it/s)
+  [T15] step  8400 loss 1.8509  371.3s (22.6 it/s)
+  [T15] step  8500 loss 1.8553  375.7s (22.6 it/s)
+  [T15] val @8500 loss 3.4014 acc 27.18% best 3.4014  <- best
+  [T15] step  8600 loss 1.8537  380.0s (22.6 it/s)
+  [T15] step  8700 loss 1.8551  384.3s (22.6 it/s)
+  [T15] step  8800 loss 1.8524  388.7s (22.6 it/s)
+  [T15] step  8900 loss 1.8473  393.1s (22.6 it/s)
+  [T15] step  9000 loss 1.8474  397.4s (22.6 it/s)
+  [T15] val @9000 loss 3.3923 acc 27.27% best 3.3923  <- best
+  [T15] step  9100 loss 1.8499  401.7s (22.7 it/s)
+  [T15] step  9200 loss 1.8472  406.0s (22.7 it/s)
+  [T15] step  9300 loss 1.8430  410.4s (22.7 it/s)
+  [T15] step  9400 loss 1.8472  414.7s (22.7 it/s)
+  [T15] step  9500 loss 1.8477  419.0s (22.7 it/s)
+  [T15] val @9500 loss 3.3898 acc 27.19% best 3.3898  <- best
+  [T15] step  9600 loss 1.8439  423.4s (22.7 it/s)
+  [T15] step  9700 loss 1.8453  427.7s (22.7 it/s)
+  [T15] step  9800 loss 1.8428  432.0s (22.7 it/s)
+  [T15] step  9900 loss 1.8457  436.4s (22.7 it/s)
+  [T15] step 10000 loss 1.8441  440.7s (22.7 it/s)
+  [T15] val @10000 loss 3.3842 acc 27.42% best 3.3842  <- best
+  [T15] step 10100 loss 1.8394  445.0s (22.7 it/s)
+  [T15] step 10200 loss 1.8426  449.4s (22.7 it/s)
+  [T15] step 10300 loss 1.8421  453.8s (22.7 it/s)
+  [T15] step 10400 loss 1.8385  458.2s (22.7 it/s)
+  [T15] step 10500 loss 1.8380  462.5s (22.7 it/s)
+  [T15] val @10500 loss 3.3772 acc 27.81% best 3.3772  <- best
+  [T15] step 10600 loss 1.8386  466.9s (22.7 it/s)
+  [T15] step 10700 loss 1.8366  471.2s (22.7 it/s)
+  [T15] step 10800 loss 1.8350  475.6s (22.7 it/s)
+  [T15] step 10900 loss 1.8392  480.0s (22.7 it/s)
+  [T15] step 11000 loss 1.8380  484.3s (22.7 it/s)
+  [T15] val @11000 loss 3.3737 acc 27.78% best 3.3737  <- best
+  [T15] step 11100 loss 1.8388  488.7s (22.7 it/s)
+  [T15] step 11200 loss 1.8356  493.0s (22.7 it/s)
+  [T15] step 11300 loss 1.8384  497.4s (22.7 it/s)
+  [T15] step 11400 loss 1.8333  501.7s (22.7 it/s)
+  [T15] step 11500 loss 1.8339  506.1s (22.7 it/s)
+  [T15] val @11500 loss 3.3655 acc 27.92% best 3.3655  <- best
+  [T15] step 11600 loss 1.8348  510.4s (22.7 it/s)
+  [T15] step 11700 loss 1.8321  514.8s (22.7 it/s)
+  [T15] step 11800 loss 1.8328  519.1s (22.7 it/s)
+  [T15] step 11900 loss 1.8305  523.5s (22.7 it/s)
+  [T15] step 12000 loss 1.8321  527.8s (22.7 it/s)
+  [T15] val @12000 loss 3.3674 acc 27.58% best 3.3655
+  [T15] step 12100 loss 1.8335  532.2s (22.7 it/s)
+  [T15] step 12200 loss 1.8305  536.5s (22.7 it/s)
+  [T15] step 12300 loss 1.8328  540.9s (22.7 it/s)
+  [T15] step 12400 loss 1.8309  545.2s (22.7 it/s)
+  [T15] step 12500 loss 1.8319  549.5s (22.7 it/s)
+  [T15] val @12500 loss 3.3645 acc 27.99% best 3.3645  <- best
+  [T15] step 12600 loss 1.8314  553.8s (22.8 it/s)
+  [T15] step 12700 loss 1.8317  558.1s (22.8 it/s)
+  [T15] step 12800 loss 1.8310  562.5s (22.8 it/s)
+  [T15] step 12900 loss 1.8326  566.7s (22.8 it/s)
+  [T15] step 13000 loss 1.8285  571.0s (22.8 it/s)
+  [T15] val @13000 loss 3.3609 acc 27.96% best 3.3609  <- best
+  [T15] step 13100 loss 1.8332  575.4s (22.8 it/s)
+  [T15] step 13200 loss 1.8299  579.7s (22.8 it/s)
+  [T15] step 13300 loss 1.8296  583.9s (22.8 it/s)
+  [T15] step 13400 loss 1.8304  588.2s (22.8 it/s)
+  [T15] step 13500 loss 1.8286  592.6s (22.8 it/s)
+  [T15] val @13500 loss 3.3585 acc 28.04% best 3.3585  <- best
+  [T15] step 13600 loss 1.8273  596.9s (22.8 it/s)
+  [T15] step 13700 loss 1.8279  601.3s (22.8 it/s)
+  [T15] step 13800 loss 1.8281  605.6s (22.8 it/s)
+  [T15] step 13900 loss 1.8259  609.9s (22.8 it/s)
+  [T15] step 14000 loss 1.8277  614.2s (22.8 it/s)
+  [T15] val @14000 loss 3.3562 acc 27.98% best 3.3562  <- best
+  [T15] step 14100 loss 1.8262  618.5s (22.8 it/s)
+  [T15] step 14200 loss 1.8281  622.9s (22.8 it/s)
+  [T15] step 14300 loss 1.8271  627.2s (22.8 it/s)
+  [T15] step 14400 loss 1.8251  631.8s (22.8 it/s)
+  [T15] step 14500 loss 1.8253  636.1s (22.8 it/s)
+  [T15] val @14500 loss 3.3583 acc 27.78% best 3.3562
+  [T15] step 14600 loss 1.8297  640.5s (22.8 it/s)
+  [T15] step 14700 loss 1.8267  644.8s (22.8 it/s)
+  [T15] step 14800 loss 1.8263  649.2s (22.8 it/s)
+  [T15] step 14900 loss 1.8290  653.5s (22.8 it/s)
+  [T15] step 15000 loss 1.8267  657.9s (22.8 it/s)
+  [T15] val @15000 loss 3.3557 acc 28.15% best 3.3557  <- best
+[done T15] 658s  old bpb=2.50479  new bpb=2.34654
+[saved] results\exp\probe_lscale15.json
