@@ -42,8 +42,9 @@ NOTES = [
     "顺序 = emb(65,536 B) → L0.wq 16,384 → L0.wk 4,096 → L0.wv 4,096 → L0.wo 16,384 → "
     "L0.gate 40,960 → L0.up 40,960 → L0.down 40,960 → L1 同 L0；总 393,216 B。",
     "每行 128 B（wq/wk/wv/wo、gate/up）或 320 B（down）都是 4 的倍数，无 padding。",
-    "32-bit 字（mem/hex/w0..w2.mem）：w32[k] = {b[4k+3],b[4k+2],b[4k+1],b[4k]}（小端），"
-    "共 98,304 字；数组 a = k>>15（0/1/2）、地址 addr = k[14:0]，各 32,768 行 × 8 hex。",
+    "64-bit 权重口（v28+）：w0..w5 六个 16,384×32 数组，同址读 w_{2p}/w_{2p+1} 拼 64-bit 字"
+    "（低 32 = w_{2p}，高 32 = w_{2p+1}）；64-bit 字下标 k → pair = k>>14（0/1/2）、"
+    "off = k&0x3fff；各 16,384 行 × 8 hex。",
     "γ 4×128 = 512 B 单独放 gamma.mem（行号 = elem_off − 393,216）；"
     "hex 为 mem/hex/gram.mem：64 行 × 16 hex，gram[r*16+q] = γ 行 r 的第 q 个 64-bit 字"
     "（r=0..3 → L0.g1,L0.g2,L1.g1,L1.g2；字节 8q 在 bit[7:0]）。",
@@ -160,7 +161,7 @@ def main(weights=None, scales=None, luts=None, sh=None, tables=None):
         "lines": int(wbuf.size),                       # 393,216：w.mem 行数（字节）
         "gamma_lines": int(gbuf.size),                 # 512：gamma.mem 行数（字节）
         "wmem_words": int(R.WMEM_WORDS),               # 98,304：32-bit 字数（= AN_TOTAL）
-        "n_arrays": 3, "array_depth": int(R.WROM_DEPTH), "word_bits": 32,
+        "n_arrays": 6, "array_depth": int(R.WROM_DEPTH), "word_bits": 32,
         "packing": "int8 平铺：1 字节/权重；w.mem = emb + 全部 linears（行主序无 padding）；"
                    "γ 单独 gamma.mem；每 4 字节 = 1 个 32-bit 小端字",
         "offset_unit": "字节（A_* = w.mem 行号）；AN_* = byte/4（32-bit 字偏移）",

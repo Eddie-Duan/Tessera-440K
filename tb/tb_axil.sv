@@ -24,8 +24,10 @@
 //    7. TOKEN 弹出（9-bit）：先弹 2 个 token == 新 golden First[0..1]，再读回空（bit9=1）
 //    8. 片上抓取缓冲（TESS_DBG）：0x100 索引 / 0x104 状态 / 0x108 第二窗口
 //       - 条数 / 触发状态（arm、done 停、无溢出）
-//       - ROM 槽 0..3（首条 gemm 仍 layer0 WQ，AN_L0_WQ=0x4000；17-bit 地址经 f_wmem 取低 16 位）
-//       - emb 槽 16/17 = 首 prompt token 'F'=36 的 emb 行前 8 字节（f_wmem64(36*16)）
+//       - ROM 槽 0..3（首条 gemm 仍 layer0 WQ；v28 64-bit 字基址 AEW=8192=0x2000；
+//         槽存 {waddr[15:0], wdata[15:0]}，16-bit 地址经 f_wmem 取 64-bit 字低 16 位）
+//       - emb 槽 16/17 = 首 prompt token 'F'=36 的 emb 行前 8 字节（f_wmem64(36*16)，
+//         16 字/行 → 行首 64-bit 字索引 36*16=576=0x240；数值与 v27 一致）
 //       - logits 槽 32..39：NGEN=2 → step0/step1 各 4 个，格式 {5'd0, step, i, val16}
 //       - KV tap 槽 64..79、第二批 tap 槽 96..127、读缓冲不扰动抓取
 //    9. token 文本：两个 token 经 detok 逐字节追加到第 2 行起（参考 = detok.mem + 光标规则）
@@ -281,8 +283,10 @@ module tb_axil;
   localparam logic [8:0] GOLD_ROMEO0 = 9'd2;
   localparam logic [8:0] GOLD_ROMEO1 = 9'd38;
 
-  // First prompt 的首 token = 'F' = 36（协议固定）；emb 槽 16/17 = 该 token 的 emb 行
-  // 前 8 字节：行首字地址 = 36*32 = 0x480 → f_wmem64(36*16 = 0x240) = {w32[0x481],w32[0x480]}。
+  // First prompt 的首 token = 'F' = 36（协议固定）；emb 槽 16/17 = 该 token 的 emb 行前 8 字节。
+  // v28：每 token 128 B = 16 个 64-bit 字（行首 64-bit 字索引 = 36*16 = 576 = 0x240，数值不变；
+  // 语义从"旧 32-bit 字对的 64-bit 索引"变为"64-bit 字索引"）→ f_wmem64(EMB_E_F) = f_wmem(0x240)
+  // = {wm[2p+1][off], wm[2p][off]}（p=0, off=0x240）= 该行前 8 字节。
   localparam logic [15:0] EMB_E_F = 16'd36 * 16'd16;
 
   // ---------------------------------------------------------------- 主流程
@@ -292,7 +296,7 @@ module tb_axil;
   int          b0;
   logic [31:0] d0, d1;
   logic [15:0] rom_a;
-  logic [31:0] tmp_w;
+  logic [63:0] tmp_w;
   logic [63:0] tmp_w64;
   logic [8:0]  p_test  [0:3];
   logic [8:0]  p_mb    [0:4];
@@ -514,8 +518,11 @@ module tb_axil;
     cyc = {cyc_hi[15:0], cyc_lo[15:0]};
     $display("[TB] CYCLES = %0d (perf_cycle=%0d)", cyc, dut.u_core.perf_cycle);
     chk("CYCLES lo/hi == sched.perf_cycle", (cyc == dut.u_core.perf_cycle));
-    // v23 双缓冲后 NGEN=2/NP=6 约 48.4 万拍（v22 约 64 万）；下界放宽到 35 万，只防"明显没跑"。
-    chk("CYCLES in sane range (NGEN=2, NP=6: 0.20M..2M, v24 行并行后 270,023)", (cyc > 32'd200000) && (cyc < 32'd2000000));
+    // v28 64-bit 权重口后周期显著下降：v27 实测 244,071（prefill(6) + decode 1 个 token）；
+    // 按 C_spec §7 目标 decode ~108k→~58k、prefill −4.3% → v28 粗估 ~0.12M(prefill)+~0.06M(decode)
+    // ≈ 0.18M 量级。下界放宽到 0.1M、上限 2M，只防"明显没跑/跑飞"，精确周期由 tb_cycles 实测。
+    chk("CYCLES in sane range (NGEN=2, NP=6: 0.10M..2M; v27=244,071, v28 est ~0.18M)",
+        (cyc > 32'd100000) && (cyc < 32'd2000000));
     chk("sched produced 2 tokens (NGEN=2, NP=6)", (tok_count == 2));
     chk("sched token0 == golden First[0]", (tok_seen0 == GOLD_FIRST0));
     chk("sched token1 == golden First[1]", (tok_seen1 == GOLD_FIRST1));
@@ -555,23 +562,26 @@ module tb_axil;
 
     // 索引 0..3 = 第一条 gemm 的前 4 条权重 ROM 读事务 {addr[15:0], data[15:0]}。
     // 地址/数据必须配对（wdata_r 比 waddr 晚一拍），所以 data 要等于 f_wmem(addr) 的低 16 位；
-    // int8 格式下第一条 gemm 仍是 layer0 的 WQ，权基址 AN_L0_WQ = 16384 = 0x4000，所以地址都 >= 0x4000。
-    // 17-bit 字地址经 f_wmem() 选 wm0/wm1/wm2；本窗口只取低 16 位（首 16 字在 0x4000..0x400F，不截断）。
+    // v28 64-bit 权重口下第一条 gemm 仍是 layer0 的 WQ，权基址（64-bit 字）= AEW = 8192 = 0x2000，
+    // 所以地址都 >= 0x2000（首 16 字在 0x2000..0x200F，不截断）。
+    // f_wmem(k) 现在是 16-bit 64-bit 字地址 → 64-bit 字：pair=k[15:14]、off=k[13:0]，
+    // 返回 {wm[2*pair+1][off], wm[2*pair][off]}；槽只存 {waddr[15:0], wdata_r[15:0]}，比较低 16 位。
     for (i = 0; i < 4; i++) begin
       axw(32'h100, i);
       axr(32'h100, v);
       rom_a = v[31:16];
-      tmp_w = dut.u_core.f_wmem({1'b0, rom_a});
+      tmp_w = dut.u_core.f_wmem(rom_a);
       $display("[TB] DBG ROM[%0d]: {addr=0x%04h, data=0x%04h} f_wmem(addr)=0x%04h",
                i, rom_a, v[15:0], tmp_w[15:0]);
-      chk($sformatf("DBG ROM[%0d]: addr in weight ROM (>= 0x4000)", i), (rom_a >= 16'h4000));
+      chk($sformatf("DBG ROM[%0d]: addr in weight ROM (>= 0x2000)", i), (rom_a >= 16'h2000));
       chk($sformatf("DBG ROM[%0d]: data[15:0] == f_wmem(addr)[15:0]", i),
           (v[15:0] == tmp_w[15:0]));
     end
 
     // 索引 16/17 = emb 输出前 8 字节（低/高 32 位）。v21：首 prompt token = 'F'(36)，
-    // 每 token 128 B = 32 个 32-bit 字，行首字地址 = 36*32 = 0x480；f_wmem64(36*16) =
-    // {w32[0x481], w32[0x480]} = 该行前 8 字节，必须与权重数组同一行逐位相同。
+    // v28：每 token 128 B = 16 个 64-bit 字，行首 64-bit 字索引 = 36*16 = 0x240（数值不变）；
+    // f_wmem64(36*16) = f_wmem(0x240) = {wm[2p+1][off], wm[2p][off]} = 该行前 8 字节，
+    // 必须与权重数组同一行逐位相同。
     axw(32'h100, 16);
     axr(32'h100, v);
     tmp_w64 = dut.u_core.f_wmem64(EMB_E_F);
@@ -776,7 +786,7 @@ module tb_axil;
     $finish;
   end
 
-  // 总超时保护（10M 拍 = 200 ms 仿真时间；NGEN=2 两轮推理约 2.6M 拍）
+  // 总超时保护（10M 拍 = 200 ms 仿真时间；v28 后两轮推理（First + ROMEO:）约 0.4M 拍量级）
   initial begin
     repeat (10_000_000) @(posedge clk);
     $display("[FAIL] simulation global timeout");

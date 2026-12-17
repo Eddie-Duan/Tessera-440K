@@ -19,7 +19,7 @@
 | 单次生成上限 `NGEN` | **48**（遇 EOS 提前停；v21：EOS = token id 0） | `tess_axil`/`sw` |
 | 权重精度 | **int8**（per-tensor /127；每行一组 `MUL/SH` 重量化缩放） | `quantize.py` |
 | 激活精度 | **int8**，累加 **int32** | — |
-| 权重 ROM | **393,728 B**（`w.mem` 393,216 B = 3×32,768 个 32 位字；γ 512 B 走 64×64 位 gram） | `params.json:wmem_words` |
+| 权重 ROM | **393,728 B**（v28：`w.mem` 393,216 B = **6×16,384×32 同址拼 64-bit 字**（49,152 个 64-bit 字）；γ 512 B 走 64×64 位 gram） | `params.json:wmem_words` |
 | token 反查 ROM | **512×64-bit**（`mem/hex/detok.mem`，1 块 BRAM；EOS len=0，最长 token 7 字节） | `tok_detok.sv` |
 | BRAM 占用 | **118.5 / 140** 块（v21：v20 的 117.5 + detok ROM 1 块 512×64） | `docs/20_verify.md` §10 / `results/bd_vivado_v21.log` |
 | 时钟 | **50 MHz**，post-impl WNS **+2.260 ns** / WHS +0.065（v21，0 违例；post-synth +6.123） | `docs/20_verify.md` §10 |
@@ -27,7 +27,7 @@
 | token 传输 | **9-bit**：PROMPT/TOKEN 寄存器 + FIFO 16×9（v21 协议） | `docs/66` §13.3 / §18.2 |
 
 权重布局（`params.json:layout`，偏移 = 字节偏移 = 元素偏移；`w.mem` 每字节 1 个 int8；
-线序 4 字节/字 → 32 位字地址 = 字节 ÷ 4；`w0/w1/w2` 三个 32,768 字数组按 `waddr[16:15]` 分片）：
+线序 8 字节/拍（v28 起）：64-bit 字地址 = 字节 ÷ 8；`w0..w5` 六个 16,384×32 数组同址读拼 64-bit 字（`pair=waddr[15:14]`、`off=waddr[13:0]`）：
 
 ```
 0x00000  emb        512×128   65,536 B
@@ -417,7 +417,7 @@ y8       = sat8( rsh(y32 · MUL, 7 + SH) )
 
 **v21（BPE-int8，12/16 实测）**：沿用同一 int8 权重 + 每行 `MUL/SH` 重量化；int8 权重 vs fp32 余弦 **0.9997–0.9998**，argmax 与 fp32 一致 **11/12**；重标定后的 `SH_*` 见 `docs/66` §13.6（`SH_ADD` 仍 2、残差 rms 60.4 / 饱和 1.1%）。BPE 词表带来的质量变化见 `docs/90`。
 
-量化已经不是瓶颈——**目前的质量上限来自模型容量（44 万参数）和架构近似（Pow2-RMSNorm、int8 激活）**。
+量化已经不是瓶颈——**目前的质量上限来自模型容量（44 万参数）**（v27 起数值结构主因已修：精确整数 RMSNorm，见 `docs/90` §21）。
 int8→int4 的收益与代价（v20 构建、cycles、板级复核）见 `docs/90_experiment_report.md` §12 与 `docs/20_verify.md` §9。
 
 ---
@@ -544,4 +544,4 @@ int8→int4 的收益与代价（v20 构建、cycles、板级复核）见 `docs/
 
 ## 20. 一句话总结
 
-**Tessera-440K 是一个"把 GPT 结构的每个环节都压到 int8 权重 + int8 激活、把权重固化进 3×32,768×32 位 BRAM ROM、用 8 路并行点积在一个 50 MHz 的小 FPGA 上跑完整 prefill+decode"的稠密 Transformer。** v21 起 token 为 9-bit BPE id（512 词表），文本进出由 PL 的 `tok_detok` 与 LCD/UART 状态机完成，PS 只负责写 prompt / 读 token。它的价值不在模型质量（44 万参数的模型仍偏小），而在**每个数值语义都被逐位验证过**：RTL 与 Python 参考的 512 个 logits 逐步相等，权重 int8 逐张量余弦 0.9997–0.99999（v21 BPE-int8 0.9997–0.9998），8 步 argmax 完全一致。
+**Tessera-440K 是一个"把 GPT 结构的每个环节都压到 int8 权重 + int8 激活、把权重固化进 6×16,384×32 位 BRAM ROM（v28 起 64-bit 权重口）、用 8 路并行点积在一个 50 MHz 的小 FPGA 上跑完整 prefill+decode"的稠密 Transformer。** v21 起 token 为 9-bit BPE id（512 词表），文本进出由 PL 的 `tok_detok` 与 LCD/UART 状态机完成，PS 只负责写 prompt / 读 token。它的价值不在模型质量（44 万参数的模型仍偏小），而在**每个数值语义都被逐位验证过**：RTL 与 Python 参考的 512 个 logits 逐步相等，权重 int8 逐张量余弦 0.9997–0.99999（v21 BPE-int8 0.9997–0.9998），8 步 argmax 完全一致。

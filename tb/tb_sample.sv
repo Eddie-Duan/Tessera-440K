@@ -2,7 +2,9 @@
 // ============================================================================
 //  tb_sample.sv —— 采样（CTRL[2]=SAMPLE_EN / CTRL[3]=SAMPLE_T2）在 sched 层的验证
 //
-//  int8 权重格式（docs/66_int8.md §2）：3 个 32-bit 权重数组 wm0/wm1/wm2 + gram。
+//  v28 权重格式（64-bit 权重口，results/exp/C_spec.md §1/§2）：6 个 16,384×32 权重数组
+//  wm0..wm5（注 w0.mem..w5.mem）+ gram；waddr 16-bit = 64-bit 字索引 k，
+//  wdata 64-bit = {wm[2*pair+1][off], wm[2*pair][off]}（pair=k[15:14], off=k[13:0]）。
 //  v21 BPE 9-bit token：prompt = 8×'z'（id 86，与板上 zzzzzzzz 场景一致）；n_gen=8。
 //  依次跑 4 次：贪心(sample_en=0) / 采样 T=1 / 采样 T=1 重跑 / 采样 T=2，
 //  检查：
@@ -23,13 +25,16 @@ module tb_sample;
   logic rst_n = 0;
   always #10 clk = ~clk;                 // 50 MHz
 
-  localparam int WW = 32768;             // 每个 32-bit 权重数组的字数（3 个数组 = 98,304 字）
+  localparam int WW = 16384;             // 每个 32-bit 权重数组的字数（6 个数组 = 98,304 字）
   localparam int AW = 18432;             // amem 字数（64-bit）
 
   // ---------------------------------------------------------------- 存储模型
   logic [31:0] wm0 [0:WW-1];
   logic [31:0] wm1 [0:WW-1];
   logic [31:0] wm2 [0:WW-1];
+  logic [31:0] wm3 [0:WW-1];
+  logic [31:0] wm4 [0:WW-1];
+  logic [31:0] wm5 [0:WW-1];
   logic [63:0] gram [0:63];
   logic [63:0] amem [0:AW-1];
   logic [63:0] cos_rom [0:255];
@@ -41,6 +46,9 @@ module tb_sample;
     $readmemh("mem/hex/w0.mem", wm0);
     $readmemh("mem/hex/w1.mem", wm1);
     $readmemh("mem/hex/w2.mem", wm2);
+    $readmemh("mem/hex/w3.mem", wm3);
+    $readmemh("mem/hex/w4.mem", wm4);
+    $readmemh("mem/hex/w5.mem", wm5);
     $readmemh("mem/hex/gram.mem", gram);
     $readmemh("mem/hex/rope_cos.mem", cos_rom);
     $readmemh("mem/hex/rope_sin.mem", sin_rom);
@@ -56,8 +64,8 @@ module tb_sample;
   logic [6:0]  n_prompt;
   logic [7:0]  n_gen;
   logic        sample_en = 0, sample_t2 = 0;
-  logic [16:0] waddr;
-  logic [31:0] wdata, wdata_r;
+  logic [15:0] waddr;
+  logic [63:0] wdata, wdata_r;
   logic [5:0]  gaddr;
   logic [63:0] gdata, gdata_r;
   logic [14:0] araddr, wraddr;
@@ -75,11 +83,14 @@ module tb_sample;
   logic signed [31:0] lg_data;
   logic [31:0] perf_cycle, perf_wbytes, perf_macs;
 
-  // 17-bit 字地址 = {arr[1:0], addr[14:0]}：按契约选 3 个 32-bit 数组
-  wire [1:0] w_arr = waddr[16:15];
+  // v28：16-bit waddr = 64-bit 字索引 k（pair=k[15:14], off=k[13:0]）；
+  //      wdata = {wm[2*pair+1][off], wm[2*pair][off]}，地址拍后 1 拍有效。
+  wire [1:0]  w_pair = waddr[15:14];
+  wire [13:0] w_off  = waddr[13:0];
   always_ff @(posedge clk)
-    wdata_r <= (w_arr == 2'd0) ? wm0[waddr[14:0]] :
-               (w_arr == 2'd1) ? wm1[waddr[14:0]] : wm2[waddr[14:0]];
+    wdata_r <= (w_pair == 2'd0) ? {wm1[w_off], wm0[w_off]} :
+               (w_pair == 2'd1) ? {wm3[w_off], wm2[w_off]} :
+                                  {wm5[w_off], wm4[w_off]};
   assign wdata = wdata_r;
 
   // γ 读：gaddr 后 1 拍有效

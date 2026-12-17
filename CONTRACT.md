@@ -3,9 +3,9 @@
 本文件是唯一真值定义。Python 参考模型与 RTL 都按此实现；任何不一致都视为 bug。
 
 > 注（2026-12-16 v21）：部署权重为 **BPE-int8**（`trained.npz` = `trained_bpe_i8.npz`，emb/线性层/γ 均 int8，FFN=320）；token 为
-> **9-bit BPE id**（V=512：90 个基础字节 + 422 条 merge，EOS=0）；`.mem` 存储与 RTL 为 3×32-bit ROM + gram LUT + `detok.mem`
+> **9-bit BPE id**（V=512：90 个基础字节 + 422 条 merge，EOS=0）；`.mem` 存储与 RTL 为 6×32-bit ROM 同址拼 64-bit 权重口（v28 起；v20–v27 为 3×32-bit）+ gram LUT + `detok.mem`
 > 反查 ROM；PROMPT/TOKEN 协议与 PL 去 token 化见 §8 与 `docs/70_architecture.md` §18；数据/工具链见 `docs/66_int8.md` §13。
-> 数学语义（BFP、Pow2-RMSNorm、exp LUT、per-row `MUL/SH` 重量化）自 v20 起不变；v20 及以前为 8-bit 字节协议（EOS=0x02）+
+> 数学语义（BFP、exp LUT、per-row `MUL/SH` 重量化）自 v20 起不变；**RMSNorm 自 v27 起为精确整数 rsqrt（§4 下方注）；v28 起权重口 64-bit（存储布局不变，仅打包/读取变）**；v20 及以前为 8-bit 字节协议（EOS=0x02）+
 > PS 写 LCDTXT，见 `results/_v20_board_all.tcl` 与 git 历史。
 
 ## 1. 模型
@@ -37,7 +37,7 @@ bitlen(x)  = x == 0 ? 0 : (位数，即 floor(log2(x)) + 1)
 2. **矩阵乘**：`y32[n] = Σ_k a_q[k] * w_q[n][k]`（int8×int8→int32）。
    输出 `y_q[n] = sat8(rs(y32[n], SH))`，`SH` 见 `params.svh`（每矩阵一个）。
 3. **残差**：`r[i] = sat8(x[i] + rs(y[i], SH_ADD))`，`SH_ADD` 每层一个。
-4. **Pow2-RMSNorm**（硬件简化版，文档须注明）：
+4. **Pow2-RMSNorm**（历史：v2–v26；**v27 起改为精确整数 RMSNorm：`y=sat8((x·γ·T+2^16)>>17)`，`T=⌊2^17·√128/√ss⌋` 由 256 项 LUT 给出，见 `docs/66_int8.md` §15 与 `docs/90` §21**；以下为历史记录）：
    `ss = Σ x[i]^2`；`k = max(0, bitlen(ss) - 7) >> 1`（**指数取半，向下取整**）；
    `y[i] = sat8(rs(x[i] * γ[i], k))`，γ 为 int8。
    * 为什么要 `>> 1`：`2^k` 才是"除以 rms r"而不是"除以 r²"。设 `ss ≈ D·r²`，
@@ -118,7 +118,7 @@ gamma.mem 偏移     大小         张量           gram 字
 |---|---|
 | `dot8.sv` | 8 路 int8 点积，单周期出 int32 部分和 |
 | `gemm_row.sv` | 行缓冲 GEMM：权重行载入一次，对 T 个 token 复用；`start/busy/done` |
-| `norm_pow2.sv` | 平方和 + bitlen + 归一 |
+| `norm_rms.sv` | 精确 RMSNorm：平方和 + `f_rms_T` LUT + `f_norm8`（v27 起；历史 `norm_pow2.sv` 已删） |
 | `softmax_row.sv` | max / EXP_LUT / sum / 恢复余数除法 / p7 |
 | `rope.sv` | Q15 LUT 查表 + 复数旋转 |
 | `kv_cache.sv` | 2 层 × 2 KV 头环形缓存 |
@@ -145,7 +145,7 @@ Tessera-440K/
   docs/        00_spec 10_arch 20_verify 30_build 40_board
   tools/tessera/  model.py ref_int.py quantize.py export_mem.py gen_vectors.py make_font.py
                   check_i8_torch.py run_all.py gen_board_prompts.py bpe/{bpe.py,tokenizer.json,emit_rtl_tables.py}
-  mem/         w.mem  gamma.mem  hex/{w0,w1,w2,gram,prompt,detok}.mem  rope LUT  exp/silu LUT  mul/sh  font.mem  prompt.mem
+  mem/         w.mem  gamma.mem  hex/{w0..w5,gram,prompt,detok}.mem  rope LUT  exp/silu LUT  mul/sh  font.mem  prompt.mem
   rtl/         *.sv
   tb/          tb_*.sv
   scripts/     sim.ps1 sim.tcl build.tcl
@@ -158,7 +158,7 @@ Tessera-440K/
 
 - **token**：v21 起为 **9-bit BPE id**（V=512）：90 个基础字节槽（id0=`0x02` 作 EOS、id1=LF `0x0a` … id89=`0x7d`）+ 422 条 merge（id 90..511，2..7 字节，最长 7）。**EOS = id 0**（RTL 解码为空串 `len=0`，生成遇 0 即停；v20 及以前 EOS=`0x02`）。编解码见 `tools/tessera/bpe/bpe.py` 与 `tokenizer.json`。
 - **PROMPT/TOKEN 协议**：按 `docs/70_architecture.md` §18.2（与 `docs/66_int8.md` §13.3 一致）：`0x00 CTRL`（写 `1`=贪心 / `5`=T1 / `13`=T2 / `2`=软复位）、`0x04 NP`（1..32，默认 prompt 12 token）、`0x08 PROMPT`（写 9-bit token；**写 `0x200` 清写指针**）、`0x10 TOKEN`（读 `{22'd0,fifo_empty,tok_head[8:0]}`，读即弹出）、FIFO 16×9。旧 8-bit 协议（v20 及以前：`0x100` 清指针、TOKEN[7:0]）作废。
-- **权重与数据**：`tools/tessera/trained.npz`（= `trained_bpe_i8.npz`；FFN=320、393,728 B、int8 布局同 §3，但各行偏移以 `mem/params.json:layout` 为准）；`mem/hex/{w0,w1,w2,gram}.mem` 规则同 v20；新增 `mem/hex/detok.mem`（512×64-bit，`word={b6..b0,len}`，sha16 `5DE857E639E18787`）与 9-bit `mem/hex/prompt.mem`（12 行×3 hex；默认 prompt `It was the best of times, it was` = `[39,93,162,121,62,409,149,287,355,170,83,135]`）；旧 `mem/hex/w.mem` 已删。`params.json`/`params.svh` 的 `SH_*` 为 v21 重新标定值；`AN_TOTAL=98,304`、`A_TOTAL=393,216`、`WBYTES=393,728` 不变。
+- **权重与数据**：`tools/tessera/trained.npz`（= `trained_bpe_i8.npz`；FFN=320、393,728 B、int8 布局同 §3，但各行偏移以 `mem/params.json:layout` 为准）；`mem/hex/{w0..w5,gram}.mem`（v28 起 6 个 16,384×32 数组；v20–v27 为 w0/w1/w2 各 32,768 行）规则同前；新增 `mem/hex/detok.mem`（512×64-bit，`word={b6..b0,len}`，sha16 `5DE857E639E18787`）与 9-bit `mem/hex/prompt.mem`（12 行×3 hex；默认 prompt `It was the best of times, it was` = `[39,93,162,121,62,409,149,287,355,170,83,135]`）；旧 `mem/hex/w.mem` 已删。`params.json`/`params.svh` 的 `SH_*` 为 v21 重新标定值；`AN_TOTAL=98,304`、`A_TOTAL=393,216`、`WBYTES=393,728` 不变。
 - **显示/串口**：文本由 PL 的 `tok_detok` 解码后写入 LCD/UART——`tess_axil` 用 prompt 回显 + token 追加双 FSM（行 0 标题、行 1 prompt `"> "` 起、行 2..29 token；LF 只推光标、非打印→`'.'`、满 100 列换行）；`tess_top` 上电自动跑（`NP=12`、读 `mem/hex/prompt.mem`），每个 token 解码后整串经 UART 发出。PS 不再写 LCDTXT（窗口保留为兼容写口）。
 - **旧协议 / 基线复现**：8-bit 字节协议（v20 及以前，PS 写 LCDTXT）见 `results/_v20_board_all.tcl` 与 git 历史；`eval_i8_check.py` 默认 prompt 受 BPE 影响，**复现 v20 字节基线须显式传字节 tokens**。
 - **v21 冻结数值**：SH 表、golden（`golden.json` 8 步 argmax `[98,121,73,486,73,486,79,193]`、board 三组首 8 token）、文件 sha/size 见 `docs/66_int8.md` §13.6；自检/对拍见 §13.5、§13.7。

@@ -324,3 +324,13 @@ CONFIG.PCW_UART0_BAUD_RATE {115200}
 - 串口 E1/E2（COM11）：先 `_program_v27.tcl`（board_all 结尾 ARM 停）再 `pwsh -File results\exp\run_e1e2_v27.ps1 -Port COM11` → `results/hw_measure_v27.{csv,log}` → `python results\exp\_merge_hw_measure_v27.py` 并入 `hw_measure.csv`。
 - 现状（12/17 00:55）：**上板完成**（5/5 48/48；拍数 +0.08%；E1/E2 已并入 hw_measure.csv）；生产 = v27。
 - 回退 v26 见 README §0「复现」第 5 条（`git checkout 3073587 -- rtl/ tb/ tools/tessera/ results/vectors` + v21 权重重跑 run_all + 烧 `results/bit_v26/tessera_ps_v26.bit`）。
+
+## 18. v28（64-bit 权重口）构建与上板（12/17 12:14–13:02）
+
+- 前置：改 RTL/工具/tb（`docs/20` §17）；`run_all.py` exit 0 全部通过（`results/exp/deploy_v28_run_all.log`）；`pwsh -File scripts\sim.ps1` 10/10 ALL PASS。
+- 出 bit：`vivado -mode batch -source scripts\bd.tcl -log results\bd_vivado_v28.log -journal results\bd_vivado_v28.jou -tclargs bitstream` → 7.4 min、exit 0、0 error；`$readmem` 文件列表已换 `{w0..w5,gram,detok}.mem`；BD 干净重建（`prj/tessera_ps` 重建）。
+- 归档：`results/bit_v28/tessera_ps_v28.bit`（`EF75A5F36D36B794E5CB7BE3B04CBC5556D3DDC237C05F81211BC617C536A3FA`）、`tessera_ps_v28.xsa`（`F940B6442948E317428E5BF5CDD4CD9AB8BD5BFD95ABFD2235933479D351E173`）、`results/exp/int8_v28_synth/`；`prj/tessera_ps/tessera_ps_v28.{bit,xsa}` 副本。
+- 烧录（待板卡重连）：`xsdb.bat results\_program_v28.tcl`（`fpga -file results\bit_v28\tessera_ps_v28.bit` + `dow prj/vitis_gui/tess_app/Debug/tess_app.elf`，BOOT MODE=JTAG）。
+- JTAG 复核：`xsdb.bat results\_v28_board_all.tcl` → `python results\_v28_verify_board.py`（期望 5/5 贪心 48/48 + 采样 T1/T2 = tb RUN1/RUN3；golden 与 v27 相同）。
+- 串口 E1/E2（COM11）：先 `_program_v28.tcl`（board_all 结尾 ARM 停）再 `pwsh -File results\exp\run_e1e2_v28.ps1 -Port COM11` → `results/hw_measure_v28.{csv,log}` → `python results\exp\_merge_hw_measure_v28.py` 并入 `hw_measure.csv`。
+- 现状（12/17 13:02）：**构建完成、上板待板卡重连**（本机无 COM/CH340/FTDI；`xsdb no targets`）；权重/语义/golden 与 v27 相同 → 回退只换 bit（`results/bit_v27/tessera_ps_v27.bit`）。

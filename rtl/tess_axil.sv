@@ -205,15 +205,19 @@ module tess_axil_core #(
   end
 
   // ============================================================ 存储（与 tess_top 同构）
-  // 权重 ROM：3 个 32-bit 数组（wm0/wm1/wm2，各 32,768 字），int8 字节流平铺；
-  //   数组 a = 字地址 k>>15，地址 k[14:0]，k = 0..98303（无 padding）
+  // 权重 ROM（v28 64-bit 权重口，docs/90 §23）：6 个 32-bit 数组（wm0..wm5，各 16,384 字），
+  //   同址并行读 + 2 位组选择 mux 拼 64-bit 字/拍。64-bit 字 k = 0..49,151（k = 字节偏移>>3）：
+  //   pair = k[15:14]（0..2）、off = k[13:0]；wdata = {wm[2p+1][off], wm[2p][off]}。
   // γ ROM：分布式 64 × 64-bit（γ 行 r=0..3：L0_G1/L0_G2/L1_G1/L1_G2，地址 r*16+q）
   // amem 字数 = P 区起点 5120 + 2 × NPM × (FFN/8)；FFN=320 → 7,680
   localparam int AW = 5120 + 64 * (FFN / 8);
 
-  (* rom_style = "block" *) logic [31:0] wm0 [0:32767];
-  (* rom_style = "block" *) logic [31:0] wm1 [0:32767];
-  (* rom_style = "block" *) logic [31:0] wm2 [0:32767];
+  (* rom_style = "block" *) logic [31:0] wm0 [0:16383];
+  (* rom_style = "block" *) logic [31:0] wm1 [0:16383];
+  (* rom_style = "block" *) logic [31:0] wm2 [0:16383];
+  (* rom_style = "block" *) logic [31:0] wm3 [0:16383];
+  (* rom_style = "block" *) logic [31:0] wm4 [0:16383];
+  (* rom_style = "block" *) logic [31:0] wm5 [0:16383];
   (* rom_style = "distributed" *) logic [63:0] gram [0:63];
   logic [7:0] am_b0[0:AW-1], am_b1[0:AW-1], am_b2[0:AW-1], am_b3[0:AW-1];
   logic [7:0] am_b4[0:AW-1], am_b5[0:AW-1], am_b6[0:AW-1], am_b7[0:AW-1];
@@ -230,6 +234,9 @@ module tess_axil_core #(
     $readmemh("mem/hex/w0.mem", wm0);
     $readmemh("mem/hex/w1.mem", wm1);
     $readmemh("mem/hex/w2.mem", wm2);
+    $readmemh("mem/hex/w3.mem", wm3);
+    $readmemh("mem/hex/w4.mem", wm4);
+    $readmemh("mem/hex/w5.mem", wm5);
     $readmemh("mem/hex/gram.mem", gram);
     $readmemh("mem/hex/rope_cos.mem", cos_rom);
     $readmemh("mem/hex/rope_sin.mem", sin_rom);
@@ -241,8 +248,8 @@ module tess_axil_core #(
   // ============================================================ sched
   logic        busy, done, token_valid;
   logic [8:0]  token_out;
-  logic [16:0] waddr;
-  logic [31:0] wdata, wdata_r;
+  logic [15:0] waddr;
+  logic [63:0] wdata, wdata_r;
   logic [5:0]  gaddr;
   logic [63:0] gdata, gq;
   logic [14:0] araddr, wraddr;
@@ -261,20 +268,24 @@ module tess_axil_core #(
   logic [8:0]  lg_addr;
   logic signed [31:0] lg_data;
 
-  // 1 拍读：数组 a = waddr[16:15]（wm0/wm1/wm2）。
-  //   注意（v20 首跑踩坑）：不能在一个表达式里三选一（`waddr[16] ? wm2[...] : ...`）——
-  //   那样 Vivado 2020.2 推断不出 block ROM，三个数组会退化成 LUT 实现（LUT 69,775 > 53,200 直接爆）。
-  //   每个数组单独写标准同步读模板（`wqN <= wmN[...]`，无复位），输出端再用寄存的选择位 mux：
-  //   3 × 32 bit × 32,768 深 → 96 块 RAMB36。
-  logic [31:0] wq0, wq1, wq2;
+  // 1 拍读（v28）：6 个数组按 waddr[13:0] 同址读，输出端用寄存后的 2 位组选择位 mux 拼 64-bit：
+  //   wdata_r = wsel_r==0 ? {wq1,wq0} : wsel_r==1 ? {wq3,wq2} : {wq5,wq4}。
+  //   注意（v20 首跑踩坑）：每个数组必须单独写标准同步读模板（`wqN <= wmN[...]`，无复位），
+  //   输出端再用寄存的选择位 mux；不要在地址表达式里直接多选一（会退化成 LUT 实现）。
+  //   6 × 32 bit × 16,384 深 → 96 块 RAMB36（probe4 实测）。
+  logic [31:0] wq0, wq1, wq2, wq3, wq4, wq5;
   logic [1:0]  wsel_r;
   always_ff @(posedge sys_clk) begin
-    wq0    <= wm0[waddr[14:0]];
-    wq1    <= wm1[waddr[14:0]];
-    wq2    <= wm2[waddr[14:0]];
-    wsel_r <= waddr[16:15];
+    wq0    <= wm0[waddr[13:0]];
+    wq1    <= wm1[waddr[13:0]];
+    wq2    <= wm2[waddr[13:0]];
+    wq3    <= wm3[waddr[13:0]];
+    wq4    <= wm4[waddr[13:0]];
+    wq5    <= wm5[waddr[13:0]];
+    wsel_r <= waddr[15:14];
   end
-  assign wdata_r = (wsel_r == 2'd0) ? wq0 : (wsel_r == 2'd1) ? wq1 : wq2;
+  assign wdata_r = (wsel_r == 2'd0) ? {wq1, wq0} :
+                   (wsel_r == 2'd1) ? {wq3, wq2} : {wq5, wq4};
   assign wdata = wdata_r;
   // γ ROM：6-bit 地址、1 拍读
   always_ff @(posedge sys_clk) gq <= gram[gaddr];
@@ -322,14 +333,16 @@ module tess_axil_core #(
   assign pdata = prompt_ram[paddr[4:0]];      // 9-bit token id（v21 BPE）
 
 `ifdef TESS_DBG
-  // 只读辅助（tb_axil 用）：按字地址读权重 ROM / 按 64-bit 字索引读 / 读 γ ROM。
-  //   f_wmem(a)：32-bit 字地址 a = {arr[1:0], addr[14:0]}
-  //   f_wmem64(e)：旧 64-bit 字索引 e → {hi 字, lo 字} = {f_wmem(2e+1), f_wmem(2e)}
-  function automatic logic [31:0] f_wmem(input logic [16:0] a);
-    return a[16] ? wm2[a[14:0]] : a[15] ? wm1[a[14:0]] : wm0[a[14:0]];
+  // 只读辅助（tb_axil 用）：按 64-bit 字索引读权重 ROM / 读 γ ROM。
+  //   f_wmem(k)  ：64-bit 字地址 k = {pair[1:0], off[13:0]} → {wm[2p+1][off], wm[2p][off]}
+  //   f_wmem64(e)：同 f_wmem（保留旧名，tb 兼容）
+  function automatic logic [63:0] f_wmem(input logic [15:0] a);
+    return (a[15:14] == 2'd0) ? {wm1[a[13:0]], wm0[a[13:0]]} :
+           (a[15:14] == 2'd1) ? {wm3[a[13:0]], wm2[a[13:0]]} :
+                                {wm5[a[13:0]], wm4[a[13:0]]};
   endfunction
   function automatic logic [63:0] f_wmem64(input logic [15:0] e);
-    return {f_wmem({e, 1'b1}), f_wmem({e, 1'b0})};
+    return f_wmem(e);
   endfunction
   function automatic logic [63:0] f_gram(input logic [5:0] a);
     return gram[a];
@@ -477,7 +490,7 @@ module tess_axil_core #(
   //
   // 槽位表（64 × 32 位，LUTRAM）：
   //   0..15  ROM 读事务     {waddr[15:0], wdata_r[15:0]}（第一条 gemm 的前 16 拍；
-  //                         int8 下 waddr 是 17 位字地址，槽内仍存低 16 位，首条 WQ 基址 0x4000）
+  //                         v28 起 waddr 是 16 位 64-bit 字地址，首条 WQ 基址 0x2000；数据取 wdata[15:0]）
   //   16..23 emb 输出前 32 B  槽 16+2k = {b[4k+3..4k]}, 槽 17+2k = {b[4k+7..4k+4]}
   //   24..31 norm1 输出前 32 B，同上
   //   32..47 前 4 个 step 的 logits[0..3]：slot = 32 + 4*step + i
@@ -589,7 +602,7 @@ module tess_axil_core #(
   logic [7:0]  cp2_n, ry_n;                    // Q_CP2 拷贝写字计数 / res_yb 读字计数
   logic [3:0]  xn1_n, xor_n, k2_n, av_n;       // 96/104/48/112 槽组的游标
 
-  logic [16:0] dbg_waddr_d;    // wmem 读地址打一拍（17 位字地址）：wdata_r 比 waddr 晚一拍
+  logic [15:0] dbg_waddr_d;    // wmem 读地址打一拍（16 位 64-bit 字地址）：wdata_r 比 waddr 晚一拍
   logic        dbg_rom_new_d;  // 上一拍检测到"权重 ROM 出现了新地址"
   logic [6:0]  dbg_st_d;       // sched 状态打一拍（做边沿检测）
 
@@ -1060,8 +1073,6 @@ module tess_axil_core #(
   );
 
 endmodule
-
-
 
 
 

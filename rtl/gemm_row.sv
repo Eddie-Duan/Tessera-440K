@@ -3,16 +3,19 @@
 //   y[m][n] = sat8(rs( acc * MUL[n], 7 + SH[n] ))        ← per-channel 重量化
 //
 // int8 权重（激活仍 int8、累加 int32）：
-//   * wmem 一个字 32 位 = 4 个 int8 权重，低字节在前：
-//     第 i 个权重 w[4p+i] 在 bits[8*i +: 8]；
-//   * 每 2 个 32-bit 字拼成 1 个 64-bit 行缓冲条目 {hi, lo}：lo 先读、hi 后到；
-//     条目 e 装权重 w[8e..8e+7]，lane i 的权重 = f_byte(条目, i)；
+//   **v28（C 方案，64-bit 权重口，docs/90 §23）**：
+//   * wmem 一个字 64 位 = 8 个 int8 权重（低字节在前：第 i 个权重在 bits[8*i +: 8]）；
+//     一个字就是一个行缓冲条目；条目 e 装权重 w[8e..8e+7]，lane i 权重 = f_byte(条目, i)；
 //   * 行缓冲存 K/8 个 64-bit 条目（kw8）；激活 8 个 int8/字，每 token 有
 //     K/8 个激活字——每拍 8 次 MAC 配 1 个条目，一一对应；
-//   * 每行载入 rw32 = K/4 个字 = 2*kw8 拍（每拍发 1 个 32-bit 地址，lo/hi 交替写入）；
+//   * 每行载入 kw8 = K/8 拍（每拍发 1 个 64-bit 字地址，整条 64-bit 一次写入行缓冲）；
+//     waddr[15:0] = 64-bit 字索引（0..49,151）；wbase/ld_base 单位都是 64-bit 字；
+//   * 拍数公式（nq = ceil(nrows/4)，E = klen/8 = kw8）：
+//       一般式  : 4E + (nq-1)*max(4E, nt*(E+4)) + nt*(E+4)
+//       nt == 1 : 4E*nq + (E+4)          （载入主导；≈ 原一半）
+//       nt >= 2 : 4E + nq*nt*(E+4)       （运行主导时载入被隐藏）
 //
-// v23（E6 双缓冲 / 权重预取）：载入器与 runner 并行、行缓冲两块交替（行奇偶）；拍数
-//     2*E + (nr-1)*max(2E, nt*(E+4)) + nt*(E+4)，E=klen/8。
+// v23（E6 双缓冲 / 权重预取）：载入器与 runner 并行、行缓冲两块交替（行奇偶）。
 //
 // v24（E5 行并行：每拍 4 行）：
 //   * 一次处理 4 行（quad：n, n+1, n+2, n+3，n 为 4 的倍数）。4 行共享**同一拍激活读**
@@ -25,7 +28,8 @@
 //   * runner 每 token 每个 quad：S_RUN kw8+3 拍 + S_WR 1 拍 = E+4 拍（4 行同时完成）；
 //     S_WR 一次写 4 个字节：wraddr = ybase + m*ystride + (n>>3)，wraddr 字内 lane 基址 = n[2:0]
 //     （n 为 4 的倍数 → lane 0..3 或 4..7），wrdata 64 位 + wrsel 4 位掩码（尾 quad nrows%4≠0 时按 rm 屏蔽）。
-//   * 拍数（tb 口径：start 拍 → done 拉高拍），nq = ceil(nrows/4)：
+//   * 拍数（tb 口径：start 拍 → done 拉高拍），nq = ceil(nrows/4)（v24 的 32-bit 口口径；
+//     v28 把每行载入 2E 拍降到 E 拍 → 4E → 见文件头）：
 //       一般式  : 8*E + (nq-1)*max(8E, nt*(E+4)) + nt*(E+4)
 //       nt == 1 : 8*E*nq + (E+4)            （载入主导；≈ 原 2E*nr + E+4，decode 不变）
 //       nt >= 2 : 8*E + nq*nt*(E+4)         （运行主导时载入被隐藏；prefill GEMM ≈ 4×）
@@ -51,7 +55,7 @@ module gemm_row #(
   input  logic [6:0]   nt,            // token 数 1..128
   input  logic [8:0]   nrows,         // 输出行数 N（≤128）
   input  logic [9:0]   klen,          // K（字节/权重数），必须为 8 的倍数（128/320）
-  input  logic [16:0]  wbase,         // wmem 32-bit 字地址（第 0 行起点；每字 4 权重）
+  input  logic [15:0]  wbase,         // wmem 64-bit 字地址（第 0 行起点；每字 8 权重）
   input  logic [11:0]  trow,          // per-channel 表行基址（本矩阵第 0 行）
   input  logic [13:0]  abase,         // amem 字地址（token0 第 0 字节所在字）
   input  logic [13:0]  ybase,         // amem 字地址（token0 输出第 0 字节）
@@ -59,9 +63,9 @@ module gemm_row #(
   input  logic [4:0]   sh,            // 全局右移位数（表缺失时的兜底，本版不用）
   output logic         busy,
   output logic         done,
-  // wmem（同步读，32 位字）
-  output logic [16:0]  waddr,
-  input  logic [31:0]  wdata,
+  // wmem（同步读，64 位字；v28）
+  output logic [15:0]  waddr,
+  input  logic [63:0]  wdata,
   // amem（同步读 1 拍；64 位按字节写）
   output logic [13:0]  araddr,
   input  logic [63:0]  ardata,
@@ -90,7 +94,6 @@ module gemm_row #(
   logic [6:0]  n, m;                  // runner：quad 基行号（4 的倍数）/ token 号
   logic [7:0]  t;                     // runner：流水周期计数 0..kw8+2（见 S_RUN）
   logic [6:0]  kw8;                   // K/8：激活字数 = 行缓冲条目数
-  logic [7:0]  rw32;                  // K/4：每行 32-bit 字数 = 2*kw8
   // 4 个行缓冲 slot，各 2*KMAXW 条目（quad 奇偶 × 条目号）；每条目 8 个 int8 权重
   logic [63:0] wb0 [0:2*KMAXW-1];
   logic [63:0] wb1 [0:2*KMAXW-1];
@@ -101,7 +104,7 @@ module gemm_row #(
   logic [6:0]  nt_r;
   logic [13:0] abase_r, ybase_r;
   logic [5:0]  ystride_r;
-  logic [16:0] wbase_r;
+  logic [15:0] wbase_r;
   logic [11:0] trow_r;
   logic [4:0]  sh_r;
   logic [7:0]  mul_b [0:7];           // per-channel 系数 ×8（行低 3 位；{quad奇偶, slot}）
@@ -110,8 +113,8 @@ module gemm_row #(
   // ---- 行载入器（与 runner 并行；每 slot 双缓冲）
   logic        ld_arm;                // 载入进行中
   logic [6:0]  ld_r;                  // 当前载入行
-  logic [7:0]  ld_j;                  // 行内 32-bit 字序号 0..rw32-1
-  logic [16:0] ld_base;               // 当前行起始字偏移 = ld_r * rw32
+  logic [7:0]  ld_j;                  // 行内 64-bit 字序号 0..kw8-1
+  logic [15:0] ld_base;               // 当前行起始 64-bit 字偏移 = ld_r * kw8
   logic [9:0]  rdy_cnt;               // 已载入完成的行数（runner 用 rdy_cnt >= n+4 判 quad 就绪）
   logic [8:0]  done_rows;             // runner 已完成的输出行数（载入器反压用）
   // 反压：行 r 的缓冲与行 r-8 共用（slot=r[1:0], par=r[2]）→ 必须等行 r-8 跑完才可开始载入行 r。
@@ -176,17 +179,18 @@ module gemm_row #(
 
   // ---- wmem 组合地址（1 拍同步读：本拍发地址，下拍 wdata 有效）----
   // 首字在 start 拍预取；之后载入器每拍发下一字的绝对地址（跨行连续：行内 +1，行末自动到下一行第 0 字）。
+  // v28：每拍发 1 个 64-bit 字地址（waddr[15:0]）；行内 kw8 字。
   always_comb begin
-    waddr = 17'd0;
+    waddr = 16'd0;
     if (st == S_IDLE) begin
       if (start) waddr = wbase;                          // 预取第 0 行第 0 字
     end else if (ld_arm) begin
       if (ld_stall)
-        waddr = wbase_r + ld_base + {9'd0, ld_j};         // 反压：重取当前字（wdata 保持=当前字）
-      else if ((ld_j + 8'd1 < rw32) || ({2'b0, ld_r} + 9'd1 < nrows_r))
-        waddr = wbase_r + ld_base + {9'd0, ld_j} + 17'd1; // 发下一字（含跨行）
+        waddr = wbase_r + ld_base + {8'd0, ld_j};         // 反压：重取当前字（wdata 保持=当前字）
+      else if ((ld_j + 8'd1 < {1'b0, kw8}) || ({2'b0, ld_r} + 9'd1 < nrows_r))
+        waddr = wbase_r + ld_base + {8'd0, ld_j} + 16'd1; // 发下一字（含跨行）
       else
-        waddr = wbase_r + ld_base + {9'd0, ld_j};         // 末字（保持，下拍忽略）
+        waddr = wbase_r + ld_base + {8'd0, ld_j};         // 末字（保持，下拍忽略）
     end
   end
 
@@ -202,7 +206,6 @@ module gemm_row #(
       wrdata <= '0;
       wrsel  <= '0;
       kw8    <= '0;
-      rw32   <= '0;
       trow_r <= '0;
       for (int i = 0; i < 8; i++) begin
         mul_b[i] <= 8'd127;                    // 缺省 127/128 ≈ 1（表未覆盖时也不会崩）
@@ -223,7 +226,6 @@ module gemm_row #(
         nt_r      <= nt;
         nrows_r   <= nrows;
         kw8       <= klen[9:3];         // 激活字/条目数 = K/8
-        rw32      <= {klen[9:3], 1'b0}; // 32-bit 字数/行 = K/4 = 2*kw8
         wbase_r   <= wbase;
         trow_r    <= trow;
         abase_r   <= abase;
@@ -307,28 +309,25 @@ module gemm_row #(
           default: st <= S_IDLE;
         endcase
 
-        // ---- 行载入器（独立于 runner）：本拍消费上一拍发的字，同时发下一字地址 ----
+        // ---- 行载入器（独立于 runner）：本拍消费上一拍发的 64-bit 字，同时发下一字地址 ----
+        // v28：每拍 1 个 64-bit 条目整字写入行缓冲；行内 kw8 拍。
         if (ld_arm && !ld_stall) begin
           // 条目索引 = quad 奇偶（bit6）+ 条目号（6 位，0..39）→ {row[2], entry} 共 7 位
           // slot = row[1:0]（4 个独立数组，各 1 读 1 写口）
           case (ld_r[1:0])
-            2'd0: if (ld_j[0] == 1'b0) wb0[{ld_r[2], ld_j[6:1]}][31:0]  <= wdata;  // lo 先到
-                  else                 wb0[{ld_r[2], ld_j[6:1]}][63:32] <= wdata;  // hi 后到
-            2'd1: if (ld_j[0] == 1'b0) wb1[{ld_r[2], ld_j[6:1]}][31:0]  <= wdata;
-                  else                 wb1[{ld_r[2], ld_j[6:1]}][63:32] <= wdata;
-            2'd2: if (ld_j[0] == 1'b0) wb2[{ld_r[2], ld_j[6:1]}][31:0]  <= wdata;
-                  else                 wb2[{ld_r[2], ld_j[6:1]}][63:32] <= wdata;
-            2'd3: if (ld_j[0] == 1'b0) wb3[{ld_r[2], ld_j[6:1]}][31:0]  <= wdata;
-                  else                 wb3[{ld_r[2], ld_j[6:1]}][63:32] <= wdata;
+            2'd0: wb0[{ld_r[2], ld_j[5:0]}] <= wdata;
+            2'd1: wb1[{ld_r[2], ld_j[5:0]}] <= wdata;
+            2'd2: wb2[{ld_r[2], ld_j[5:0]}] <= wdata;
+            2'd3: wb3[{ld_r[2], ld_j[5:0]}] <= wdata;
           endcase
           // 行首锁存本行的 per-channel 系数（同步读 ROM）
           if (ld_j == 8'd0) begin
             mul_b[ld_r[2:0]] <= mulrom[trow_r + {5'd0, ld_r}];
             shn_b[ld_r[2:0]] <= shrom[trow_r + {5'd0, ld_r}];
           end
-          if (ld_j == rw32 - 8'd1) begin
+          if (ld_j + 8'd1 == {1'b0, kw8}) begin
             ld_j    <= 8'd0;
-            ld_base <= ld_base + {9'd0, rw32};
+            ld_base <= ld_base + {9'd0, kw8};
             rdy_cnt <= rdy_cnt + 10'd1;
             if ({2'b0, ld_r} + 9'd1 < nrows_r)
               ld_r <= ld_r + 7'd1;

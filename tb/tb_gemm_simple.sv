@@ -1,33 +1,42 @@
 `timescale 1ns/1ps
 // ============================================================================
-//  tb_gemm_simple.sv —— gemm_row 确定性简单用例（int8 权重新格式）
+//  tb_gemm_simple.sv —— gemm_row 确定性简单用例（v28：64-bit 权重口）
 //    * 权重全 1（每个 int8 字节 = 0x01 → 32-bit 字 0x0101_0101），激活全 1
-//    * klen=16 字节 = 4 个 32-bit 字 = 2 个 64-bit 行条目；nt=2、nrows=8
-//    * wbase 单位是 32-bit 字；17-bit waddr = {arr[1:0], addr[14:0]}（arr=waddr[16:15]）
+//    * klen=16 字节 = 2 个 64-bit 行条目（每行 2 个 64-bit 字）；nt=2、nrows=8
+//    * 权重 ROM：6 个 32-bit 数组 wm0..wm5；waddr[15:14]=pair、waddr[13:0]=off，
+//      wdata（64-bit，地址拍后 1 拍有效）= {wm[2*pair+1][off], wm[2*pair][off]}；
+//      wbase=0（64-bit 字偏移）。行 n 的基址 = n*(klen/8) = 2n 字 → 覆盖 0..15 字，
+//      全在 pair0：lo32=wm0[0..15]、hi32=wm1[0..15]。
 //    * per-channel 表：MUL=127、SH=1 → 期望每个输出 = (16*127+128)>>8 = 8
-//    * 断言拍数 = 2E+(nr-1)*max(2E,nt*(E+4))+nt*(E+4)（v23 双缓冲：load 2E/行、run nt*(E+4)/行，两路并行）
+//    * 拍数公式（v28，E=klen/8=2，nq=ceil(nrows/4)=2，nt=2）：
+//        一般式 4E + (nq-1)*max(4E, nt*(E+4)) + nt*(E+4)
+//        = 8 + 1*max(8, 2*6=12) + 12 = 8 + 12 + 12 = 32 拍
+//      （nt==1 时为 4E*nq + (E+4)；本 tb nt=2 走一般式）
 // ============================================================================
 module tb_gemm_simple;
   logic clk = 0, rst_n = 0, start = 0, busy, done;
   logic [6:0] nt = 2;  logic [8:0] nrows = 8;  logic [9:0] klen = 16;
-  logic [16:0] wbase = 17'd0; logic [13:0] abase = 100, ybase = 200;
+  logic [15:0] wbase = 16'd0; logic [13:0] abase = 100, ybase = 200;
   logic [5:0] ystride = 1; logic [4:0] sh = 2;
 
   logic [11:0] trow = 12'd0;
-  logic [16:0] waddr;  logic [31:0] wdata;
+  logic [15:0] waddr;  logic [63:0] wdata;
   logic [13:0] araddr; logic [63:0] ardata;
   logic [13:0] wraddr; logic [63:0] wrdata; logic [7:0] wrsel; logic wr_en;
 
-  // 3 个 32-bit 数组（按契约 {arr[1:0], addr[14:0]} 选数组）
+  // 6 个 32-bit 数组（tb 缩小到 512 深；读映射与契约一致：pair=waddr[15:14], off=waddr[13:0]）
   logic [31:0] wm0 [0:511], wm1 [0:511], wm2 [0:511];
+  logic [31:0] wm3 [0:511], wm4 [0:511], wm5 [0:511];
   logic [63:0] amem [0:511];
-  logic [31:0] wdata_r;
+  logic [63:0] wdata_r;
   logic [63:0] ardata_r;
 
-  wire [1:0] w_arr = waddr[16:15];
+  wire [1:0]  w_pair = waddr[15:14];
+  wire [13:0] w_off  = waddr[13:0];
   always_ff @(posedge clk)
-    wdata_r <= (w_arr == 2'd0) ? wm0[waddr[14:0]] :
-               (w_arr == 2'd1) ? wm1[waddr[14:0]] : wm2[waddr[14:0]];
+    wdata_r <= (w_pair == 2'd0) ? {wm1[w_off], wm0[w_off]} :
+               (w_pair == 2'd1) ? {wm3[w_off], wm2[w_off]} :
+                                  {wm5[w_off], wm4[w_off]};
   always_ff @(posedge clk) ardata_r <= amem[araddr];
   assign wdata  = wdata_r;
   assign ardata = ardata_r;
@@ -57,9 +66,14 @@ module tb_gemm_simple;
   logic signed [7:0] got, exp;
 
   initial begin
-    for (i = 0; i < 512; i++) begin wm0[i] = '0; wm1[i] = '0; wm2[i] = '0; amem[i] = '0; end
-    // 每字 4 个 int8 = 1；row n 的基址 = n*(klen/4) = 4n 字 → 覆盖 0..31 字
-    for (i = 0; i < 32; i++) wm0[i] = 32'h0101_0101;
+    for (i = 0; i < 512; i++) begin
+      wm0[i] = '0; wm1[i] = '0; wm2[i] = '0;
+      wm3[i] = '0; wm4[i] = '0; wm5[i] = '0;
+      amem[i] = '0;
+    end
+    // 每 32-bit 字 4 个 int8 = 1；每 64-bit 条目 = 8 个 1（lo32=wm0、hi32=wm1，pair0）；
+    // row n 的基址 = n*(klen/8) = 2n 字 → 覆盖 64-bit 字 0..15（各数组下标 0..15）
+    for (i = 0; i < 16; i++) begin wm0[i] = 32'h0101_0101; wm1[i] = 32'h0101_0101; end
     // 2 token × 16 字节 = 4 个 64-bit 字，每字节 = 1
     for (i = 0; i < 4; i++) amem[100+i] = {8{8'sd1}};
     for (i = 0; i < 64; i++) begin                  // per-channel 表：MUL=127、SH=1
@@ -88,19 +102,25 @@ module tb_gemm_simple;
           if (errs < 6) $display("[FAIL] m=%0d n=%0d got=%0d exp=%0d", m, n, got, exp);
         end
       end
-    // 拍数断言（v24 行并行 4 行/拍 + 双缓冲）：E=klen/8；nq=ceil(nrows/4) 个 quad；
-    // 每 quad 载入 4 行 = 8E 拍、运行 nt*(E+4) 拍，二者并行；
-    // 总拍数 = 8E + (nq-1)*max(8E, nt*(E+4)) + nt*(E+4)
+    // 拍数断言（v28 64-bit 权重口 + v24 行并行 4 行/拍 + 双缓冲）：E=klen/8；nq=ceil(nrows/4)；
+    // 每 quad 载入 4 行 = 4E 拍（1 拍/条目）、运行 nt*(E+4) 拍，二者并行；
+    //   一般  : 总拍数 = 4E + (nq-1)*max(4E, nt*(E+4)) + nt*(E+4)
+    //   nt==1 : 总拍数 = 4E*nq + (E+4)
+    // 本 tb：E=2、nq=2、nt=2 → 8 + 1*max(8, 12) + 12 = 32 拍。
     begin
       int e2, nq2, gap2;
       e2 = klen / 8;
       nq2 = (nrows + 3) / 4;
-      gap2 = (8*e2 > nt*(e2 + 4)) ? (8*e2) : (nt*(e2 + 4));
-      ecyc = 8*e2 + (nq2 - 1)*gap2 + nt*(e2 + 4);
+      if (nt == 1)
+        ecyc = 4*e2*nq2 + (e2 + 4);
+      else begin
+        gap2 = (4*e2 > nt*(e2 + 4)) ? (4*e2) : (nt*(e2 + 4));
+        ecyc = 4*e2 + (nq2 - 1)*gap2 + nt*(e2 + 4);
+      end
     end
     if (cyc != ecyc) begin
       errs++;
-      $display("[FAIL] cycles=%0d exp=%0d（v24 行并行：quad 间隔 max(8E, nt*(E+4))）", cyc, ecyc);
+      $display("[FAIL] cycles=%0d exp=%0d（v28：quad 间隔 max(4E, nt*(E+4))，E=klen/8；本 tb 16/8/2 → 32）", cyc, ecyc);
     end
     if (errs == 0) $display("[PASS] %0d/%0d cycles=%0d", checks, checks, cyc);
     else           $display("[FAIL] %0d/%0d", checks-errs, checks);

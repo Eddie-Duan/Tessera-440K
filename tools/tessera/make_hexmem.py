@@ -5,16 +5,19 @@
 $readmemh 只认十六进制、负数还会解析失败；RTL/tb 要按字载入，所以在这里做一次
 "字节流 → 小端字"的打包，生成 mem/hex/*.mem；数据源头仍然是 mem/*.mem，不产生第二份真值。
 
-int8 之后（docs/66 §2）：
-  * 权重 3 个 32-bit 数组：w32[k] = {b[4k+3], b[4k+2], b[4k+1], b[4k]}（小端：b[4k] 在
-    bit[7:0]），共 98,304 字；数组 a = k>>15（0/1/2）、地址 addr = k[14:0]；
-    输出 mem/hex/w0.mem / w1.mem / w2.mem，各 32,768 行 × 8 hex。
+int8 之后（docs/66 §2；**v28 起 64-bit 权重口**，docs/90 §23）：
+  * 权重 6 个 32-bit 数组（同址并行读 + 2 位组选择 mux 拼 64-bit 字/拍）：
+    64-bit 字 k = 0..49,151（k = 字节偏移 b >> 3），word64[k] = {b[8k+7],…,b[8k]}；
+    pair = k >> 14（0/1/2）、off = k & 0x3FFF；
+    w[2*pair][off] = lo32 = {b[8k+3..8k]}，w[2*pair+1][off] = hi32 = {b[8k+7..8k+4]}；
+    输出 mem/hex/w0..w5.mem，各 16,384 行 × 8 hex（32-bit 字，小端）。
+    读口：waddr[15:0] = k（[15:14]=pair, [13:0]=off），wdata[63:0] = {w[2p+1][off], w[2p][off]}。
   * γ：mem/gamma.mem（512 字节）→ gram ROM：64 行 × 16 hex（64-bit 小端：字节 8q 在
     bit[7:0]）；gram[r*16+q] = γ 行 r（r=0..3 → L0.g1,L0.g2,L1.g1,L1.g2）的第 q 个 64-bit 字。
   * 其余（rope/silu/prompt/mul/sh）不变；**不再生成旧的 mem/hex/w.mem**（旧文件若存在会被删掉）。
 
 输出（mem/hex/）：
-  w0.mem / w1.mem / w2.mem   32,768 行 × 8 hex（32-bit 字，小端）
+  w0.mem … w5.mem            16,384 行 × 8 hex（32-bit 字，小端；6 数组同址读拼 64-bit 字）
   gram.mem                   64 行 × 16 hex（64-bit 字，小端）
   rope_cos.mem    512 行（每字 4 个 int16，索引 = pos*2 + w）
   rope_sin.mem    512 行
@@ -104,18 +107,40 @@ def write_byte_hex(path, vals):
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
 
-    # ---- 权重 3×32-bit 数组：w.mem（393,216 B）→ 98,304 个 32-bit 字 → w0/w1/w2 各 32,768 行
+    # ---- 权重 6×32-bit 数组（v28 64-bit 口）：w.mem（393,216 B）→ 49,152 个 64-bit 字
+    #     → 6 个 16,384×32 数组 w0..w5（pair=k>>14, off=k&0x3FFF；lo→2*pair，hi→2*pair+1）
     b = load_dec("w.mem")
     assert b.size == R.WMEM_BYTES == 393216, b.size
-    w32 = pack32(b)
-    assert w32.size == R.WMEM_WORDS == 98304, w32.size
-    depth = R.WROM_DEPTH
-    assert w32.size == 3 * depth, (w32.size, depth)
-    for a in range(3):
-        seg = w32[a * depth:(a + 1) * depth]
-        n = write_hex32(OUT / f"w{a}.mem", seg)
-        print(f"[hexmem] w{a}.mem      {n} 行 × 8 hex（32-bit 小端；"
-              f"k={a * depth}..{(a + 1) * depth - 1}）")
+    assert b.min() >= 0 and b.max() <= 255, (b.min(), b.max())
+    b8 = b.astype(np.uint8)
+    b64 = b.reshape(-1, 8)                     # 49,152 × 8 字节
+    lo32 = (b64[:, 0].astype(np.uint32) | (b64[:, 1].astype(np.uint32) << 8) |
+            (b64[:, 2].astype(np.uint32) << 16) | (b64[:, 3].astype(np.uint32) << 24))
+    hi32 = (b64[:, 4].astype(np.uint32) | (b64[:, 5].astype(np.uint32) << 8) |
+            (b64[:, 6].astype(np.uint32) << 16) | (b64[:, 7].astype(np.uint32) << 24))
+    n64 = lo32.size
+    arr = [np.zeros(16384, dtype=np.uint32) for _ in range(6)]
+    k = np.arange(n64, dtype=np.int64)
+    pair = (k >> 14).astype(np.int64)
+    off = (k & 0x3FFF).astype(np.int64)
+    for p in range(3):
+        m = pair == p
+        arr[2 * p][off[m]] = lo32[m]
+        arr[2 * p + 1][off[m]] = hi32[m]
+    # 自检：6 数组还原回字节流 == w.mem
+    back = np.zeros(R.WMEM_BYTES, dtype=np.uint8)
+    for a in range(6):
+        w = arr[a]
+        assert w.dtype == np.uint32 and w.size == 16384
+        p = a >> 1
+        h = a & 1
+        kk = (p << 14) + np.arange(16384, dtype=np.int64)
+        for lane in range(4):
+            back[kk * 8 + h * 4 + lane] = ((w >> np.uint32(8 * lane)) & np.uint32(0xFF)).astype(np.uint8)
+    assert np.array_equal(back, b8), "w0..w5 还原与 w.mem 不一致"
+    for a in range(6):
+        n = write_hex32(OUT / f"w{a}.mem", arr[a])
+        print(f"[hexmem] w{a}.mem      {n} 行 × 8 hex（32-bit 小端；pair={a >> 1} {'lo' if (a & 1) == 0 else 'hi'}）")
 
     # ---- γ → gram ROM：64 行 × 64-bit 小端（gram[r*16+q] = 行 r 的第 q 个字）
     g = load_dec("gamma.mem")

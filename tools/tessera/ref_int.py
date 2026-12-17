@@ -110,20 +110,20 @@ packed_layout = an_layout
 # mem/w.mem 行数（字节数）= 393,728 − 512(γ) = 393,216（= A_TOTAL）
 WMEM_BYTES = WEIGHT_PARAMS                               # 393,216
 WROM_BYTES = WMEM_BYTES                                  # 别名（tess_pkg 的 WROM_BYTES）
-# 32-bit 字个数（= AN_TOTAL）；3 个 32,768 深的数组恰好铺满 98,304 字
+# 32-bit 字个数（= AN_TOTAL）；6 个 16,384 深的数组恰好铺满 98,304 字
 WMEM_WORDS = WMEM_BYTES // 4                             # 98,304
 WROM_WORDS = WMEM_WORDS
 # mem/gamma.mem 行数（字节数）= 512；gram ROM = 64 个 64-bit 字（4 行 × 16 字）
 GAMMA_BYTES = GAMMA_PARAMS                               # 512
 GAMMA_WORDS = GAMMA_BYTES // 8                           # 64
-WROM_DEPTH = 32768                                       # 每个 32-bit 数组的深度
+WROM_DEPTH = 16384                                       # 每个 32-bit 数组的深度（v28+ 6 数组同址拼 64-bit）
 # docs/66 §2 的对外名字（= params.svh 的 A_TOTAL/AN_TOTAL/G_TOTAL/GN_TOTAL）
 A_TOTAL = WMEM_BYTES                                     # 393,216 字节
 AN_TOTAL = WMEM_WORDS                                    # 98,304 个 32-bit 字
 G_TOTAL = GAMMA_BYTES                                    # 512 字节
 GN_TOTAL = GAMMA_WORDS                                   # 64 个 64-bit 字
-N_ARRAYS = 3                                             # 3 个 32-bit 平铺 ROM 数组
-ARRAY_DEPTH = WROM_DEPTH                                 # 每数组 32,768 字
+N_ARRAYS = 6                                             # 6 个 32-bit 平铺 ROM 数组（v28+ 64-bit 权重口）
+ARRAY_DEPTH = WROM_DEPTH                                 # 每数组 16,384 字
 assert N_ARRAYS * ARRAY_DEPTH == AN_TOTAL
 
 

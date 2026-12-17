@@ -663,7 +663,13 @@ v16 判平（old 略正、new 略负）；且 F448_30k 不及 F448_8k（new128 �
 | 73 | 部署口径对拍 FAIL → Torch float32 softmax 修（00:20–00:29） | `_diag_torch_vs_ref.py`/`_diag_softmax.py`；修 `train.py:273-279` 为整数 floor 除 | 首分歧 L0.attn 11/1536（max 1）；根因 float32 `2^30/S` 得 6100806（应 6100805）；修后 `check_i8_torch` PASS（max|diff|=0）、`run_all` exit 0 | 完成 | `results/exp/_diag_softmax.py`、§21.6 |
 | 74 | v27 仿真 + 构建（00:29–00:45） | 改 tb golden → `run_all` → `sim.ps1` → `bd.tcl` | sim 10/10 ALL PASS（tb_model 1,002,549 拍，+1,428）；构建 exit 0；post-synth WNS **+5.987**、impl **+2.381/+0.058**；LUT 16,266、FF 6,286、BRAM 116.5/140、DSP 66；bit `BBB5FF7C…27EFC9` | 完成 | `results/bd_vivado_v27.log`、`results/bit_v27/`、§22.4–22.5 |
 | 75 | v27 上板 + E1/E2（00:46–00:55） | `_program_v27.tcl` → `_v27_board_all.tcl` → `_v27_verify_board.py` → `run_e1e2_v27.ps1` | 5/5 贪心 48/48、T1/T2=tb RUN1/RUN3；拍数 +0.08%（5,316,353）；TTFT(12) 4.907、TTFT(32) 13.440、TPOT 2.193–2.296；e2e 456.2→395.4 tok/s | ✅ 生产 | `results/hw_v27_all.log`、`hw_measure_v27.*`、§22.6–22.7 |
-| — | **未执行/未做** | ① S0-30k 对照（大概率复现 v16）；★ 精确 RMSNorm 已做（v27，§21/§22）；② byte-on-corpus_v2 对照（BPE 归因）；③ 更强 seq128 teacher / 更大模型；④ FFN>320（int8 下 3×32-bit 已用满 32,768 字，需重排 ROM/外挂存储）；⑤ `docs/50` E0–E7：E1/E2 已测（§14.1）、v22 流水化已做（§14.3）、**E6 双缓冲已做（v23，§15）**；**E5 已做（v24 行并行 4 行/拍，§16）**；**LM Head 流水已做并构建（v25，§17；上板待板卡重连）**；E7 合并、attn 行并行未做；16-lane int4 在 int8 口径下不适用；⑦ 板级采样温度复核（v21 沿用 v18 shift 11/12，tb/板已一致）；**⑧ 精度方向容量/结构探针已做（§20）** | — | 留给下一轮，按需授权 | `docs/50_technique.md`、`docs/65` §3.6 |
+| 76 | v28 方案与 ROM 组织（12/17 12:14–12:20） | `docs/50` §9 候选 C；`int8rom_probe4`（6×16,384×32 = 96 RAMB36；单 49,152×64 = 128 块 → 不选）；写 `results/exp/C_spec.md` | 方案定稿：6 数组同址读拼 64-bit 字；`probe4` 实测 96 块 ✓ |
+| 77 | v28 工具链（12:20–12:25） | `make_hexmem.py` 6 数组（`w0..w5.mem`，自检还原）、`bd.tcl` 列表、`export_mem.py`/`ref_int.py`（N_ARRAYS=6/ARRAY_DEPTH=16384）、`run_all.py` hexmem 自检改 6 数组 | `run_all` exit 0 全部通过（`deploy_v28_run_all.log`；自检数字同 v27）；踩坑：旧 3×32,768 自检 + `buf` int64 需转 uint8 |
+| 78 | v28 RTL + tb（12:22–12:43） | `gemm_row.sv`/`tess_axil.sv`/`tess_top.sv`/`sched.sv` 64-bit；`tbc` 子代理改 6 个 tb（tb_gemm_row/simple/model/sample/cycles/axil）；`run_all` → `sim.ps1` | xvlog 0 error；tb 单跑 PASS（772/32/118）；全量 sim 10/10 ALL PASS（tb_model 总拍 **643,427**，−35.8%）；`tb_sample` 与 v27 逐位相同 |
+| 79 | v28 周期拆解（12:37–12:43） | `tb_cycles.sv`（64-bit 权重模型）→ `cycles_summary_v28.txt` | prefill(12) **234,292**（−4.2%）；decode **58,449 拍/token**（1.85×；GEMM 41,470 + LM 8,756 ≈ 98% 流下限；总拍 84% 流下限） |
+| 80 | v28 构建（12:43–13:0x） | `bd.tcl` 干净重建；`_mk_v28_scripts.py` 生成 board/E1E2 脚本与 golden | post-synth +{F['wns_synth']}、impl **+{F['wns_impl']}**/{F['whs_impl']}；LUT {F['lut_total']}、FF {F['ff']}、BRAM {F['bram']}/140、DSP {F['dsp']}；bit SHA `{F['bit_sha']}`；**上板待板卡重连**（本机无 COM/FTDI/xsdb 目标） |
+
+| — | **未执行/未做** | ① S0-30k 对照（大概率复现 v16）；★ 精确 RMSNorm 已做（v27，§21/§22）；② byte-on-corpus_v2 对照（BPE 归因）；③ 更强 seq128 teacher / 更大模型；④ FFN>320（int8 下 ROM 393,216 B = 6×16,384×32 已满，需重排/外挂）；⑤ `docs/50` E0–E7：E1/E2 已测（§14.1）、v22 流水化（§14）、E6 双缓冲（v23，§15）、E5 行并行（v24，§16）、LM Head 流水（v25，§17）、softmax 流水（v26，§18）、**C 64-bit 权重口已构建（v28，§23；上板待板卡重连）**；E7 合并、attn 行并行、B（attn 流水）未做；⑥ 板级 v28 上板验收（等板卡重连）；⑦ 板级采样温度复核（v21 沿用 v18 shift 11/12，tb/板已一致）；**⑧ 精度方向容量/结构探针已做（§20）**；**v27 精度部署已完成（§21/§22）** | — | 留给下一轮，按需授权 | `docs/50_technique.md`、`docs/65` §3.6 |
 
 ---
 
@@ -1398,3 +1404,57 @@ TTFT(ms)：NP1 **2.114**、NP2 2.235、NP3 2.358、NP6 2.748、NP8 3.358、NP11 
 
 ### 22.8 结论
 精确 RMSNorm 把 int8 BPE 模型 bpb 压下 **−0.137 / −0.167**（acc +2.8/+3.9 pt），代价只有 **+0.08% 拍数**、+24 DSP（66/220）、LUT −544、BRAM 不变；v27 = 生产（README §0）；`hw_measure.csv` 86 行（v27 +21）。
+
+
+## 23. v28：64-bit 权重口（12/17 12:14–13:02；结构改动，权重/语义/golden 不变）
+
+> 目标：按 `docs/50_technique.md` §9 候选 **C**，把权重口从 32 bit/拍 提到 64 bit/拍，突破 decode "每拍 4 字节权重"的 load 下限（98,432 拍 → 49,216 拍）。
+
+### 23.1 方案：为什么是 6×16,384×32 而不是 1×49,152×64
+
+- 需求：393,216 B 权重 → 49,152 个 64-bit 字；每拍读 1 个 64-bit 字。
+- Vivian 探针（`results/synth_int8rom4/`，`scripts/int8rom_probe4`）：**6 个 16,384×32 数组（同址读 + 2 位组 mux 拼 64-bit 字）→ 96 RAMB36**；单 49,152×64 数组按 Vivado 映射（`tile = 位宽 × ceil(深度/32768)`，深 >32,768 拆）为 **128 块**（v27 的 3×32,768×32 也是 96 块）→ 选 6×16,384×32（与 v27 同 96 块，BRAM 不增）。
+- 布局：64-bit 字下标 k（0..49,151）→ `pair = k>>14`（0..2）、`off = k&0x3FFF`；数组 `2p` 存低 32 位、`2p+1` 存高 32 位；`waddr = {pair[1:0], off[13:0]}`，`wdata = {wm[2p+1][off], wm[2p][off]}`（2 拍读延迟，与原 32-bit 相同）。
+- 与权重/语义/golden **完全无关**：`w.mem` 字节序不变，只有内存打包/读法/拍数变。
+
+### 23.2 工具链改动
+
+- `tools/tessera/make_hexmem.py`：w.mem → `mem/hex/w0..w5.mem`（6 数组 × 16,384 行 × 8 hex 小端），自检还原字节流 == w.mem；`gram/detok/prompt` 不变。
+- `tools/tessera/export_mem.py`：notes 改 64-bit 权重口；`params.json` 的 `n_arrays=6, array_depth=16,384`。
+- `tools/tessera/ref_int.py`：`N_ARRAYS=6, WROM_DEPTH=ARRAY_DEPTH=16,384`。
+- `tools/tessera/run_all.py`：hexmem 自检/数组边界断言改 6 数组（自检项：6×16,384=98,304；w0..w5 还原 == w.mem）。结果：**exit 0 全部通过**（`results/exp/deploy_v28_run_all.log`；权重/golden/自检数字与 v27 相同——确定性 md5 `6fe6eb4b0c2f`、fp32 余弦 0.9990/0.9986、argmax 10/12、Torch 对拍 0 不等）。
+- `scripts/bd.tcl`：`$readmem` 文件列表 → `{w0..w5,gram,detok}.mem`。
+- 踩坑：`run_all.py` 的 hexmem 自检最初按旧 3×32,768 检查（w0 16384 行报"格式错"）→ 改 6 数组后通过；另一处 `buf.tobytes()` 因 `buf` 是 int64 数组要先 `np.asarray(buf, np.uint8)`。
+
+### 23.3 RTL 改动
+
+- `rtl/tess_axil.sv` / `rtl/tess_top.sv`：`wm0..wm5` 各 `[0:16383]`、`$readmemh("mem/hex/w0..w5.mem")`；读口 `wq0..wq5` + `wsel_r=waddr[15:14]` + 2 位组 mux；`f_wmem(input [15:0])` 返回 64-bit 字（DBG 用）；`dbg_waddr_d[15:0]`、DBG slot `{waddr[15:0], wdata[15:0]}` 形状不变。
+- `rtl/gemm_row.sv`：`wbase/waddr` 16-bit、`wdata` 64-bit；载入 1 个 64-bit 字/拍（原 2 拍/行 → 1 拍/行，`E=klen/8` 拍/行）；`wrow` 直接写 64-bit；载入/运行公式 `4E+(nq−1)·max(4E, nt·(E+4))+nt·(E+4)`，nt=1 特例 `4E·nq+E+4`。
+- `rtl/sched.sv`：基址 `A_*/8`（`AEW=0, BWQ0=8192, BWK0=10240, BWV0=10752, BWO0=11264, BGA0=13312, BUP0=18432, BDN0=23552, …`）；`c_waddr/g_wbase/gemm_waddr/wb_*` 16-bit；`wb_gate_ch = wb + {3'b0,gch,11'd0}`；emb 改 16 字/token（`S_E1/S_E2/S_E3`，2 拍/字，`c_waddr=AEW+etok*16+ew`、`c_wrdata=wdata`、`c_wrsel=FF`）；LM Head 改 1 拍/切片：`S_M2`→`S_M3`→16×`S_M4`→`S_M4B`（`msum=Σmp[0..7]` 单 20-bit；`S_M4` 捕获 `mp[i]=xl[mk][i]×wdata[i]` 并 `macc+=msum`；总 18 拍/行，首行 19），`S_M4C` 删除。
+- `tb/`（子代理 `tbc` 改，后由 lead 复核）：`tb_gemm_row`（WW=16384、wbase=16376 跨 pair、6 数组 + 64-bit 读、`wrd64`、新公式）、`tb_gemm_simple`（`nt=2, nrows=8, klen=16` → 32 拍）、`tb_model/tb_sample/tb_cycles`（6 数组 64-bit 载入）、`tb_axil`（DBG ROM slot `{waddr[15:0], wdata[15:0]}`、拍数上界 100k–2M、emb 槽 `36*16`）。
+- `results/exp/tb_cycles.sv`：周期直方图 tb 同步改 64-bit 权重模型。
+
+### 23.4 仿真（`results/exp/deploy_v28_sim.log`，12:43:10–12:46:56）
+
+**10/10 ALL PASS**：tb_axil **118/118**；tb_gemm_row 144/144 **cycles=772**（v27 1412）；tb_gemm_simple 16/16 **cycles=32**（v27 44）；tb_kv 2048/2048；tb_lcd_text 16/16；tb_model E2E 8 步 × 512 logits **逐值相等**，总拍 **643,427**（v27 1,002,549 → **−35.8%**；step0 prefill(12) **234,292**）；tb_norm 84/84 cycles=387；tb_sample PASS（greedy `[61,98,121,73,109,163,108,79]`；T1 `[65,15,0,39,93,83,222,121]`；T2 `[109,62,174,104,207,73,167,105]`，与 v27 逐位相同 → 数值等价成立）；tb_softmax 16/16 200；tb_uart 5/5。
+
+### 23.5 周期拆解（`results/exp/cycles_summary_v28.txt`）
+
+- prefill(12) **234,292**（v27 244,506 → −4.2%）：GEMM 150,614（64.3%；WQ 15,490、WK 3,970、WV 3,970、WO 15,490、GATE 38,790、UP 38,790、DOWN 34,114）+ attn 41,008（17.5%）+ SwiGLU 20,162（8.6%）+ LM 8,756（3.7%）+ norm 6,326 + rope 1,442 + emb 409 + residual 3,076 + copy 2,357 + misc 142。
+- decode **58,449 拍/token**（v27 108,089 → **1.85×**）：GEMM 41,470（70.9%：WQ 4,138、WK 1,066、WV 1,066、WO 4,138、GATE 10,366、UP 10,366、DOWN 10,330）+ LM 8,756（15.0%）+ attn 5,093（8.7%）+ SwiGLU 1,682（2.9%）+ norm 650 + rope 122 + emb 35 + residual 260 + copy 245 + misc ~136。
+- 对照流下限：权重 393,728 B ÷ 8 B/拍 = **49,216 拍**；GEMM+LM = 50,226 拍 ≈ 98% 流下限；decode 总拍 = 49,216/58,449 = **84%**。→ decode 已到 64-bit 权重口的下限附近；再快只能换更宽权重口（BRAM 无空间）、提频或多 bank；prefill 每 token 19,524 拍（GEMM 12.6k + attn 3.4k + SwiGLU 1.7k + …）。
+
+### 23.6 构建（`results/bd_vivado_v28.log`，12:43:35–13:02，7.4 min，exit 0）
+
+- post-synth WNS **+6.117**；post-impl **WNS +3.039 / WHS +0.048**（TNS/THS 0、0 失败端点；50 MHz 满足）；Slice LUT **16,630**（15,772 logic + 858 mem；F7 504）、FF **6210**、BRAM **116.5/140**（116 RAMB36 + 1 RAMB18）、DSP **66**。（v27：LUT 16,266、FF 6,286、BRAM 116.5、DSP 66、WNS +2.381/0.058。）
+- 产物：`results/bit_v28/tessera_ps_v28.bit`（4,045,674 B，SHA256 `EF75A5F36D36B794E5CB7BE3B04CBC5556D3DDC237C05F81211BC617C536A3FA`）、`tessera_ps_v28.xsa`（1,272,666 B，`F940B6442948E317428E5BF5CDD4CD9AB8BD5BFD95ABFD2235933479D351E173`）；报告 `results/exp/int8_v28_synth/`；副本 `prj/tessera_ps/tessera_ps_v28.{bit,xsa}`。
+- 构建注意：`prj/tessera_ps` 已清空重建（保留 v27 的 impl 通过增量规则失效 → 干净重建）；BD 仍为同一 `tessera_ps`（tess_axil 模块端口不变）。
+
+### 23.7 上板：待板卡重连
+
+- 12:45–12:57 检查：`[System.IO.Ports.SerialPort]::GetPortNames()` = `[]`；`Get-PnpDevice -PresentOnly` 无 CH340/FTDI；`xsdb connect; targets` 无目标 → 本机无板卡 USB → v28 **未上板**（权重/语义/golden 与 v27 相同，仿真 tb_model/tb_sample 已逐值验证；板级验收待重连）。
+- 重连后脚本已备好（由 v27 脚本复制生成）：`_program_v28.tcl`、`_v28_board_all.tcl`、`_v28_verify_board.py`、`run_e1e2_v28.ps1`、`_merge_hw_measure_v28.py`。预期：5/5 贪心 48/48；板级 `[5]` 拍数 ≈ v27 × 0.54（`ItWas` 5,485,549 → ~2.9M）；TTFT(12) ≈ 5.24→**~2.9 ms**、TPOT ≈ 2.193→**~1.18 ms**（~850 tok/s）、48-token e2e ≈ 107→**~58 ms**。
+
+### 23.8 结论
+
+64-bit 权重口（6×16,384×32 同址读拼字）在 **BRAM 不增（116.5/140）** 的前提下把 decode 从 108,089 压到 **58,449 拍/token（1.85×）**、prefill(12) 244,506→234,292（−4.2%）；全量 10 tb ALL PASS 且 logits/采样与 v27 逐位一致；构建时序通过（WNS +3.039）。**上板验收待板卡重连**（权重/语义/golden 不变，只需换 bit）。下一步候选见 `docs/50` §9：B（attn 流水，prefill −2.2%）、D（attn 行并行）、E7 合并；decode 已近 64-bit 权重流下限（84%），继续提速需更宽权重口或提频。

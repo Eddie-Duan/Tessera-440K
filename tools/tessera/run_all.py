@@ -14,9 +14,9 @@ quantize → export_mem → gen_vectors → make_hexmem → gen_board_prompts �
   6. 标定得到的 |y32| 不溢出 int32
   7. 从 mem/ 回读的模型与内存模型逐位一致
   8. int8 数据契约（docs/66 §2）：总字节 393,216 + 512 = 393,728、3×32-bit 平铺数组
-     边界（AN_TOTAL=98,304，每数组 32,768 字，k>>15=a、k&0x7fff=addr）、A/AN 单位
+     边界（AN_TOTAL=98,304，6 数组 × 16,384 字，k>>14=pair、k&0x3fff=addr）、A/AN 单位
      一致（AN = byte/4，params.svh 与 params.json 逐块对齐）、per-tensor 文件与
-     hexmem（w0/w1/w2/gram）打包自洽
+     hexmem（w0..w5/gram）打包自洽
   9. golden 重算：results/vectors/golden.json 与重算逐 logit 一致、from_mem 回读复现、
      golden_board_prompts.json 三 prompt 的 48 token 序列与 from_mem 贪心一致
  10. ref_int vs Torch TessNet(hard=True + int8 权重) 逐 logit 相等（check_i8_torch）
@@ -214,11 +214,11 @@ def check_i8_contract(q, params, buf, gbuf):
         and R.WMEM_WORDS == R.AN_TOTAL,
         f"AN_TOTAL = {R.AN_TOTAL:,} = A_TOTAL/4 = {R.A_TOTAL:,}/4（每字 4 个 int8）")
 
-    # ---- 数组边界：3 个 32-bit 数组 × 32,768 字 = 98,304 字；k>>15=a、k&0x7fff=addr
-    req(R.N_ARRAYS == 3 and R.ARRAY_DEPTH == 32768
+    # ---- 数组边界：6 个 32-bit 数组 × 16,384 字 = 98,304 字；k>>14=pair、k&0x3fff=addr
+    req(R.N_ARRAYS == 6 and R.ARRAY_DEPTH == 16384
         and R.N_ARRAYS * R.ARRAY_DEPTH == R.AN_TOTAL,
         f"数组 {R.N_ARRAYS}×{R.ARRAY_DEPTH:,} 字 = {R.N_ARRAYS * R.ARRAY_DEPTH:,} 字 = AN_TOTAL"
-        "（字下标 k → a=k>>15∈{0,1,2}、addr=k&0x7fff∈[0,32768)）")
+        "（字下标 k → pair=k>>14∈{0,1,2}、addr=k&0x3fff∈[0,16384)；v28+ 同址拼 64-bit）")
 
     # ---- 布局：权重紧排 [0,393,216)，γ 紧排 [0,512)；每块 4 字节对齐
     wend = gend = 0
@@ -244,7 +244,7 @@ def check_i8_contract(q, params, buf, gbuf):
         w0, w1 = bo // 4, bo // 4 + words
         if not (0 <= w0 < w1 <= R.AN_TOTAL):
             bad.append(f"{name}[{w0},{w1}) 越界")
-        if w0 // R.ARRAY_DEPTH not in (0, 1, 2) or (w1 - 1) // R.ARRAY_DEPTH not in (0, 1, 2):
+        if w0 // R.ARRAY_DEPTH not in (0, 1, 2, 3, 4, 5) or (w1 - 1) // R.ARRAY_DEPTH not in (0, 1, 2, 3, 4, 5):
             bad.append(f"{name} 数组号越界")
         if words * 4 != rows * cols:
             bad.append(f"{name} 字数非整")
@@ -314,27 +314,30 @@ def check_i8_contract(q, params, buf, gbuf):
         and gf.min() >= 0 and gf.max() <= 255 and np.array_equal(gf, gbuf.astype(np.int64)),
         f"mem/w.mem {wf.size:,} 行（0..255）、mem/gamma.mem {gf.size} 行，与 pack() 字节流一致")
 
-    # ---- hexmem 打包自洽：w0/w1/w2（32,768 行×8 hex 小端）+ gram（64 行×16 hex 小端）
+    # ---- hexmem 打包自洽：w0..w5（6 数组 × 16,384 行 × 8 hex 小端；同址拼 64-bit 字）+ gram
     bad5 = []
     hexdir = ROOT / "mem" / "hex"
-    words32 = []
-    for ai in range(3):
+    arrs = []
+    for ai in range(6):
         f = hexdir / f"w{ai}.mem"
         if not f.exists():
             bad5.append(f"缺 {f.name}")
             continue
         lines = [ln for ln in f.read_text(encoding="ascii").splitlines() if ln.strip()]
-        if len(lines) != 32768 or any(not re.fullmatch(r"[0-9a-f]{8}", ln) for ln in lines):
+        if len(lines) != 16384 or any(not re.fullmatch(r"[0-9a-f]{8}", ln) for ln in lines):
             bad5.append(f"{f.name}: {len(lines)} 行/格式错")
             continue
-        words32.append(np.array([int(ln, 16) for ln in lines], dtype=np.uint32))
-    if words32:
-        w32 = np.concatenate(words32)
-        b = np.empty(R.WMEM_BYTES, dtype=np.uint8)
-        for j in range(4):
-            b[j::4] = ((w32 >> np.uint32(8 * j)) & np.uint32(0xFF)).astype(np.uint8)
-        if not np.array_equal(b.astype(np.int64), buf.astype(np.int64)):
-            bad5.append("w0/w1/w2 还原字节流 != w.mem")
+        arrs.append(np.array([int(ln, 16) for ln in lines], dtype=np.uint32))
+    if len(arrs) == 6:
+        w64 = np.frombuffer(np.asarray(buf, dtype=np.uint8).tobytes(), dtype="<u8")
+        if w64.size != 49152:
+            bad5.append(f"w.mem 64-bit 字数 {w64.size} != 49,152")
+        else:
+            lo = (w64 & np.uint64(0xFFFFFFFF)).astype(np.uint32).reshape(3, 16384)
+            hi = (w64 >> np.uint64(32)).astype(np.uint32).reshape(3, 16384)
+            for pp in range(3):
+                if not np.array_equal(arrs[2 * pp], lo[pp]) or not np.array_equal(arrs[2 * pp + 1], hi[pp]):
+                    bad5.append(f"w{2 * pp}/w{2 * pp + 1} 还原字节流 != w.mem")
     gpath = hexdir / "gram.mem"
     if not gpath.exists():
         bad5.append("缺 gram.mem")
@@ -352,7 +355,7 @@ def check_i8_contract(q, params, buf, gbuf):
     # 旧 hex/w.mem 不应再存在
     if (hexdir / "w.mem").exists():
         bad5.append("旧的 mem/hex/w.mem 仍存在（int8 不再使用）")
-    req(not bad5, "hexmem 自洽：w0/w1/w2 各 32,768 行×8 hex（32-bit 小端）、gram 64 行×16 hex"
+    req(not bad5, "hexmem 自洽：w0..w5 各 16,384 行×8 hex（32-bit 小端；同址拼 64-bit 字）、gram 64 行×16 hex"
         "（64-bit 小端），还原字节流 == w.mem/gamma.mem；旧 hex/w.mem 已删"
         + ("" if not bad5 else "；" + "; ".join(bad5[:3])))
     return ok, "；".join(msgs)
@@ -595,9 +598,9 @@ def main():
         "  * 全部权重（emb + 线性层 + γ）int8；w.mem = emb + linears 紧排 393,216 B"
         "（每元素 1 字节、行主序无 padding），γ 4×128=512 B 单独放 gamma.mem；"
         "393,216 + 512 = 393,728 = 参数量。",
-        "  * 32-bit 平铺 ROM：3 个数组 × 32,768 字（4 权重/字，小端 {b[4k+3..4k]}），"
-        "共 98,304 字 = AN_TOTAL = A_TOTAL/4；字下标 k → 数组 a=k>>15、地址 addr=k&0x7fff；"
-        "A_*=字节偏移、AN_*=A_*/4。",
+        "  * 64-bit 权重口（v28+）：w0..w5 六个 16,384×32 数组，同址读 w_{2p}/w_{2p+1} 拼 64-bit 字"
+        "（低 32 = w_{2p}、高 32 = w_{2p+1}），共 49,152 个 64-bit 字 = 393,216 B；"
+        "64-bit 字下标 k → pair=k>>14（0/1/2）、off=k&0x3fff；A_*=字节偏移、AN_*=A_*/4。",
         "  * gram ROM：γ 4 行 × 128 B → 64 个 64-bit 字（每行 16 字，小端）；"
         "gram[r*16+q]，r=0..3 → L0.g1,L0.g2,L1.g1,L1.g2。",
         "  * 权重量化：per-tensor 对称 int8，scale=max|w|/127、q=clamp(round(w/scale),-127,127)"
@@ -622,7 +625,7 @@ def main():
         "  AV 仍用全局 SH（AV 上逐行表实测更差）。",
         "",
         "备注 5（int8 数据自检补充）：",
-        f"  * 总字节 393,216 + 512 = 393,728；数组边界 3×32,768 字；AN = A/4；"
+        f"  * 总字节 393,216 + 512 = 393,728；数组边界 6×16,384 字；AN = A/4；"
         f"per-tensor 19 张与 hexmem 打包还原逐位自洽（见 [int8 数据契约]）。",
         f"  * golden：prompt {len(PROMPT)} token（BPE 9-bit）、{len(golden['steps'])} 步 "
         f"argmax = {[s['argmax'] for s in golden['steps']]}；"
@@ -645,7 +648,7 @@ def main():
         "  * golden_board_prompts.json：三 prompt 为 BPE 编码（zzzzzzzz=[86]*8、"
         "First:\\n\\n=[36,152,155,27,1,1]、ROMEO:=[48,45,43,35,45,27]），text=detok 解码。",
         "",
-        f"输出：mem/w.mem {buf.size:,} 行、mem/gamma.mem 512 行、mem/hex/w0..w2 各 32,768 行 + "
+        f"输出：mem/w.mem {buf.size:,} 行、mem/gamma.mem 512 行、mem/hex/w0..w5 各 16,384 行 + "
         f"gram 64 行、mem/hex/prompt.mem 12 行 + detok.mem 512 行、mem/params.json、"
         f"rtl/params.svh、results/vectors/golden.json、golden_board_prompts.json",
         f"耗时：quantize {t1 - t0:.2f}s，export {t2 - t1:.2f}s，"

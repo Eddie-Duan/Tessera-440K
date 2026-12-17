@@ -1,15 +1,19 @@
 `timescale 1ns/1ps
 // ============================================================================
-//  tb_gemm_row.sv —— gemm_row（int8 权重新格式）随机 + 定向对拍
+//  tb_gemm_row.sv —— gemm_row（v28：64-bit 权重口）随机 + 定向对拍
 //
-//  权重格式（docs/66_int8.md §2/§3）：
-//    * ROM 是 3 个 32,768 深的 32-bit 数组（共 98,304 字 = 393,216 B）；
-//      17-bit 字地址 waddr = {arr[1:0], addr[14:0]}，arr=waddr[16:15]。
-//    * 每字 4 个 int8 权重（小端：字节 4k 在 bit[7:0]）；wbase 是 32-bit 字偏移，
-//      第 n 行、第 k 个权重在 字 = wbase + n*(klen/4) + k/4，字节 lane = k%4。
-//    * 行缓冲条目 = 2 个 32-bit 字（lo 先读、hi 后到）→ {hi, lo}；lane i 权重 = f_byte(条目, i)。
-//    * klen 仍为字节/权重数（8 的倍数）；每行 load = 2*(klen/8) 拍（2 拍/条目）；
-//      run（v22 流水化）每拍 8 个 MAC（每 token 每行 E+3 拍 + 1 拍写，E=klen/8）；
+//  权重格式（results/exp/C_spec.md §1/§4）：
+//    * ROM 是 6 个 16,384 深的 32-bit 数组 wm0..wm5（共 98,304 字 = 393,216 B）；
+//      64-bit 字索引 k = 0..49,151：pair = k[15:14]（0..2）、off = k[13:0]（0..16,383）；
+//      word64[k] = {wm[2*pair+1][off], wm[2*pair][off]}（小端：低字节在 bit[7:0]）。
+//    * waddr 16-bit = k 本身（waddr[15:14]=pair, waddr[13:0]=off），wdata 64-bit；
+//      地址拍发 waddr，下一拍 wdata 有效（wdata_r <= word64[waddr]）。
+//    * 每字 8 个 int8 权重（lane i 在 bits[8*i +: 8]）；wbase 是 64-bit 字偏移，
+//      第 n 行、第 i 个权重在 字 = wbase + n*(klen/8) + i/8，字节 lane = i%8。
+//    * 行缓冲条目 = 1 个 64-bit 字；每行 load = E = klen/8 拍（1 拍/条目，v27 为 2 拍/条目）；
+//      run（v24 流水化）每拍 8 个 MAC（每 token 每行 E+3 拍 + 1 拍写，E=klen/8）。
+//    * 本 tb 取 wbase = 16'd16376：第 0 行从 pair0 的 off=16376 起、跨到 pair1（16384=0x4000），
+//      专门测试 pair/off 地址编码跨界；最大索引 = 16376+15*40+39 = 17015 < 49,152。
 //
 //  参考模型与 DUT 独立自洽：参考用同一份 amem/wmem 数据按语义逐字节重算。
 //  定向相位（klen=320 满载，sacc 幅值 10× 于 klen=32）：
@@ -21,42 +25,53 @@
 //    行基址作为 trow（例如第 2176..2687 行是 MUL=127/SH=0 的 LM 恒等行；找不到则回退 trow=0）；
 //    参考模型与 DUT 用同一 trow、同一份 mem/hex 表独立重算，逐字节相等仍是硬断言。
 //    期望 48/48 全饱和；任何表下仍要求 nsat>0（否则报“测试无效”），不弱化。
-//  另断言拍数 == 8E + (nq-1)*max(8E, nt*(E+4)) + nt*(E+4)（E=klen/8，nq=ceil(nrows/4)），把
-//  "每拍 1 个 32-bit 字载入 + 每拍 4 行 × 8-MAC" 的吞吐与 quad 间隔钉死（v24 行并行）。
+//  另断言拍数（v28，E=klen/8，nq=ceil(nrows/4)）：
+//    一般  : 4E + (nq-1)*max(4E, nt*(E+4)) + nt*(E+4)
+//    nt==1 : 4E*nq + (E+4)
+//  把"每拍 1 个 64-bit 字载入 + 每拍 4 行 × 8-MAC"的吞吐与 quad 间隔钉死（v24 行并行 + v28 64-bit 口）。
+//  算例（随机相位/定向相位同参数）：klen=320 (E=40)、nrows=16 (nq=4)、nt=3
+//    → 4E + (nq-1)*max(4E, nt*(E+4)) + nt*(E+4)
+//    = 160 + 3*max(160, 3*44=132) + 132 = 160 + 3*160 + 132 = 772 拍。
 // ============================================================================
 `include "tess_pkg.svh"
 
 module tb_gemm_row;
-  localparam int WW = 98304;              // 3 × 32,768 个 32-bit 字（= 393,216 B）
+  localparam int WW = 16384;              // 每个 32-bit 权重数组的字数（6 个数组 = 98,304 字 = 393,216 B）
 
   logic clk = 0, rst_n = 0, start = 0, busy, done;
   logic [6:0]  nt      = 3;
   logic [8:0]  nrows   = 16;
   logic [9:0]  klen    = 10'd320;         // 主相位：FFN 宽度 320 B = 40 条目（满载 KMAXW）
-  logic [16:0] wbase   = 17'd70000;       // 32-bit 字偏移，落在第 3 个数组（arr=2, addr=4464）
+  logic [15:0] wbase   = 16'd16376;       // 64-bit 字偏移 0x3FF8：跨 pair0→pair1 边界（16384）
   logic [13:0] abase   = 14'd100;
   logic [13:0] ybase   = 14'd300;
   logic [5:0]  ystride = 6'd2;
   logic [4:0]  sh      = 5'd2;
 
   logic [11:0] trow = 12'd0;
-  logic [16:0] waddr;  logic [31:0] wdata;
+  logic [15:0] waddr;  logic [63:0] wdata;
   logic [13:0] araddr; logic [63:0] ardata;
   logic [13:0] wraddr; logic [63:0] wrdata; logic [7:0] wrsel; logic wr_en;
 
   // ---------------------------------------------------------------- 存储模型
-  // 按契约把 17-bit waddr 拆成 {arr[1:0], addr[14:0]} 查 3 个数组，验证 DUT 的地址编码。
-  logic [31:0] wm0 [0:32767];
-  logic [31:0] wm1 [0:32767];
-  logic [31:0] wm2 [0:32767];
+  // 按契约把 16-bit waddr 拆成 {pair[1:0], off[13:0]} 查 6 个数组，验证 DUT 的地址编码：
+  //   pair=0 → {wm1,wm0}；pair=1 → {wm3,wm2}；pair=2 → {wm5,wm4}；各数组按 off 读取。
+  logic [31:0] wm0 [0:WW-1];
+  logic [31:0] wm1 [0:WW-1];
+  logic [31:0] wm2 [0:WW-1];
+  logic [31:0] wm3 [0:WW-1];
+  logic [31:0] wm4 [0:WW-1];
+  logic [31:0] wm5 [0:WW-1];
   logic [63:0] amem [0:1023];
-  logic [31:0] wdata_r;
+  logic [63:0] wdata_r;
   logic [63:0] ardata_r;
 
-  wire [1:0] w_arr = waddr[16:15];
+  wire [1:0]  w_pair = waddr[15:14];
+  wire [13:0] w_off  = waddr[13:0];
   always_ff @(posedge clk)
-    wdata_r <= (w_arr == 2'd0) ? wm0[waddr[14:0]] :
-               (w_arr == 2'd1) ? wm1[waddr[14:0]] : wm2[waddr[14:0]];
+    wdata_r <= (w_pair == 2'd0) ? {wm1[w_off], wm0[w_off]} :
+               (w_pair == 2'd1) ? {wm3[w_off], wm2[w_off]} :
+                                  {wm5[w_off], wm4[w_off]};
   assign wdata = wdata_r;
 
   always_ff @(posedge clk) ardata_r <= amem[araddr];
@@ -73,11 +88,16 @@ module tb_gemm_row;
     if (wrsel[7]) amem[wraddr][63:56] <= wrdata[63:56];
   end
 
-  // 参考模型：按 32-bit 字偏移从 3 个数组取字
-  function automatic logic [31:0] wrd(input int idx);
-    if (idx < 32768)      wrd = wm0[idx];
-    else if (idx < 65536) wrd = wm1[idx - 32768];
-    else                  wrd = wm2[idx - 65536];
+  // 参考模型：16-bit 64-bit 字索引 idx → {wm[2p+1][off], wm[2p][off]}（p=idx[15:14], off=idx[13:0]）
+  function automatic logic [63:0] wrd64(input int idx);
+    int p, o;
+    p = (idx >> 14) & 3;
+    o = idx & 16383;
+    case (p)
+      0:       wrd64 = {wm1[o], wm0[o]};
+      1:       wrd64 = {wm3[o], wm2[o]};
+      default: wrd64 = {wm5[o], wm4[o]};
+    endcase
   endfunction
 
   // 注：原版用 NOTAB(1)+未初始化 tmul/tsh，DUT 与参考都读 X、!== 恒真（空转 PASS）。
@@ -113,16 +133,24 @@ module tb_gemm_row;
     end
   endtask
 
-  // 期望拍数（v24 行并行 4 行/拍 + 双缓冲，见 rtl/gemm_row.sv 头注）：
-  //   E = klen/8；nq = ceil(nr/4) 个 quad；每 quad 载入 4 行 = 8E 拍、运行 nt*(E+4) 拍；
-  //   载入器与 runner 并行，quad 间隔 = max(8E, nt*(E+4))；
-  //   总拍数 = 8E + (nq-1)*max(8E, nt*(E+4)) + nt*(E+4)
+  // 期望拍数（v28 64-bit 权重口 + v24 行并行 4 行/拍 + 双缓冲，见 rtl/gemm_row.sv 头注）：
+  //   E = klen/8（= 每行 64-bit 条目数）；nq = ceil(nr/4) 个 quad；
+  //   每 quad 载入 4 行 = 4E 拍（1 拍/条目）、运行 nt*(E+4) 拍；载入器与 runner 并行，
+  //   quad 间隔 = max(4E, nt*(E+4))；
+  //     一般  : 总拍数 = 4E + (nq-1)*max(4E, nt*(E+4)) + nt*(E+4)
+  //     nt==1 : 总拍数 = 4E*nq + (E+4)
+  //   算例：klen=320 (E=40)、nrows=16 (nq=4)、nt=3
+  //     → 160 + 3*max(160, 3*44=132) + 132 = 160 + 3*160 + 132 = 772。
   function automatic int exp_cycles(input int nr, input int ntt, input int kl);
     int e, nq, gap;
     e = kl / 8;
     nq = (nr + 3) / 4;
-    gap = (8 * e > ntt * (e + 4)) ? (8 * e) : (ntt * (e + 4));
-    exp_cycles = 8 * e + (nq - 1) * gap + ntt * (e + 4);
+    if (ntt == 1)
+      exp_cycles = 4 * e * nq + (e + 4);
+    else begin
+      gap = (4 * e > ntt * (e + 4)) ? (4 * e) : (ntt * (e + 4));
+      exp_cycles = 4 * e + (nq - 1) * gap + ntt * (e + 4);
+    end
   endfunction
 
   // 选定向相位的 trow：找 16 行连续且全部 SH<=10 的表行（MUL∈[64,127] → 正/负向必饱和）。
@@ -139,8 +167,9 @@ module tb_gemm_row;
 
   // 全空间随机数据（权重 + 激活）
   task automatic fill_random();
-    for (i = 0; i < 32768; i++) begin
+    for (i = 0; i < WW; i++) begin
       next_word(wm0[i]); next_word(wm1[i]); next_word(wm2[i]);
+      next_word(wm3[i]); next_word(wm4[i]); next_word(wm5[i]);
     end
     for (i = 0; i < 1024; i++) begin
       next_word(wa); next_word(wb);
@@ -154,7 +183,10 @@ module tb_gemm_row;
     logic [63:0] aa;
     ww = {4{wpat}};
     aa = {8{apat}};
-    for (i = 0; i < 32768; i++) begin wm0[i] = ww; wm1[i] = ww; wm2[i] = ww; end
+    for (i = 0; i < WW; i++) begin
+      wm0[i] = ww; wm1[i] = ww; wm2[i] = ww;
+      wm3[i] = ww; wm4[i] = ww; wm5[i] = ww;
+    end
     for (i = 0; i < 1024; i++) amem[i] = aa;
   endtask
 
@@ -166,8 +198,9 @@ module tb_gemm_row;
         sacc = 0;
         for (k = 0; k < klen; k++) begin
           automatic logic signed [7:0] av = amem[abase + m*(klen/8) + k/8][(k%8)*8 +: 8];
-          automatic logic [31:0] ww = wrd(wbase + n*(klen/4) + k/4);
-          automatic logic signed [7:0] wv = ww[(k%4)*8 +: 8];
+          // v28：行内第 k 个权重在 64-bit 字 = wbase + n*(klen/8) + k/8，字节 lane = k%8
+          automatic logic [63:0] ww = wrd64(wbase + n*(klen/8) + k/8);
+          automatic logic signed [7:0] wv = ww[(k%8)*8 +: 8];
           sacc = sacc + av * wv;
         end
         // per-channel 表：DUT 用 mulrom[trow + n]/shrom[trow + n]（行基址 trow），参考同源
@@ -193,11 +226,12 @@ module tb_gemm_row;
     while (!done && cyc < 200000) begin @(posedge clk); #1; cyc = cyc + 1; end
     if (cyc >= 200000) begin $display("[FAIL] timeout(%s)", tag); $fatal; end
     repeat (4) @(posedge clk);   // 等最后一次字节写落地
-    // 拍数断言：load 2 拍/条目
+    // 拍数断言：v28 每拍 1 个 64-bit 条目（load E 拍/行 = 4E 拍/quad）
     ecyc = exp_cycles(nrows, nt, klen);
     if (cyc != ecyc) begin
       errs++;
-      $display("[FAIL] %s cycles=%0d exp=%0d（v24 行并行：quad 间隔 max(8E, nt*(E+4))）", tag, cyc, ecyc);
+      $display("[FAIL] %s cycles=%0d exp=%0d（v28：quad 间隔 max(4E, nt*(E+4))，E=klen/8；算例 320/16/3 → 772）",
+               tag, cyc, ecyc);
     end
   endtask
 
@@ -212,7 +246,7 @@ module tb_gemm_row;
     rst_n = 0; repeat (4) @(posedge clk); rst_n = 1;
     @(posedge clk);
 
-    // ================= 相位 0：随机对拍（klen=320，满载 40 条目，wbase 在 arr=2） =================
+    // ================= 相位 0：随机对拍（klen=320，满载 40 条目，wbase=16376 跨 pair0→pair1） =================
     klen = 10'd320;
     fill_random();
     run_dut(0, "rand");

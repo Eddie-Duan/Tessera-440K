@@ -57,9 +57,9 @@ module sched (
   output logic [8:0]  token_out,      // argmax 结果（0..511）
   output logic        token_valid,    // 单拍
 
-  // ---- wmem（int8 权重 ROM，3×32,768 个 32 位字；每字 4 个 int8；17-bit 字地址）----
-  output logic [16:0] waddr,
-  input  logic [31:0] wdata,
+  // ---- wmem（int8 权重 ROM；v28 64-bit 权重口：64-bit 字地址 0..49,151，每字 8 个 int8）----
+  output logic [15:0] waddr,
+  input  logic [63:0] wdata,
   // ---- γ ROM（64×64-bit 分布式 ROM，地址 = 行 r*16 + q，r=0..3 依次 L0_G1/L0_G2/L1_G1/L1_G2）----
   output logic [5:0]  gaddr,
   input  logic [63:0] gdata,
@@ -108,15 +108,15 @@ module sched (
   localparam logic [14:0] GB   = HB  + NPM * FW;                     // G（每 token FFN/8 字）
   localparam logic [14:0] AMAX = GB  + NPM * FW;                     // 区内总字数
 
-  // 权重基址一律用 AN_*（params.svh 的单位：byte/4 = 32-bit 字偏移，一个字 4 个 int8）。
-  // 行基址/列偏移全部按"32-bit 字"计：行 = klen/4 字（128 权重→32 字，320 权重→80 字）。
-  localparam logic [16:0] AEW  = AN_EMB;
-  localparam logic [16:0] BWQ0 = AN_L0_WQ, BWK0 = AN_L0_WK, BWV0 = AN_L0_WV;
-  localparam logic [16:0] BWO0 = AN_L0_WO, BGA0 = AN_L0_GATE;
-  localparam logic [16:0] BUP0 = AN_L0_UP, BDN0 = AN_L0_DOWN;
-  localparam logic [16:0] BWQ1 = AN_L1_WQ, BWK1 = AN_L1_WK, BWV1 = AN_L1_WV;
-  localparam logic [16:0] BWO1 = AN_L1_WO, BGA1 = AN_L1_GATE;
-  localparam logic [16:0] BUP1 = AN_L1_UP, BDN1 = AN_L1_DOWN;
+  // 权重基址一律用 A_*/8（params.svh 的 A_* 单位是 int8 字节；v28 64-bit 权重口每字 8 个 int8）。
+  // 行基址/列偏移全部按"64-bit 字"计：行 = klen/8 字（128 权重→16 字，320 权重→40 字）。
+  localparam logic [15:0] AEW  = A_EMB / 8;
+  localparam logic [15:0] BWQ0 = A_L0_WQ / 8, BWK0 = A_L0_WK / 8, BWV0 = A_L0_WV / 8;
+  localparam logic [15:0] BWO0 = A_L0_WO / 8, BGA0 = A_L0_GATE / 8;
+  localparam logic [15:0] BUP0 = A_L0_UP / 8, BDN0 = A_L0_DOWN / 8;
+  localparam logic [15:0] BWQ1 = A_L1_WQ / 8, BWK1 = A_L1_WK / 8, BWV1 = A_L1_WV / 8;
+  localparam logic [15:0] BWO1 = A_L1_WO / 8, BGA1 = A_L1_GATE / 8;
+  localparam logic [15:0] BUP1 = A_L1_UP / 8, BDN1 = A_L1_DOWN / 8;
   // γ 走独立 gram ROM：行 r=0..3 依次 L0_G1/L0_G2/L1_G1/L1_G2，每行 16 个 64-bit 字，
   // 所以行基址（gram 字地址）= r*16 = 0/16/32/48。（norm_rms 的 gam_base + j 直接是 gram 地址。）
   localparam logic [15:0] BG10 = 16'd0,  BG20 = 16'd16;   // γ 行 0 / 行 1
@@ -208,12 +208,12 @@ module sched (
   logic [63:0] c_wrdata;
   logic [7:0]  c_wrsel;
   logic        c_wr_en;
-  logic [16:0] c_waddr;
+  logic [15:0] c_waddr;
   // 引擎作业参数
   logic [6:0]  g_nt;
   logic [8:0]  g_nrows;
   logic [9:0]  g_klen;
-  logic [16:0] g_wbase;
+  logic [15:0] g_wbase;
   logic [11:0] g_trow;                // per-channel 表行基址
   logic [13:0] g_abase, g_ybase;
   logic [5:0]  g_ystride;
@@ -285,13 +285,13 @@ module sched (
   wire [14:0] krow_v = kvb_l + (a_j * 15'd4) + (a_head[2] ? 15'd2 : 15'd0);
 
   // 权重基址（单位：32-bit 字）/ 移位量
-  wire [16:0] wb_wq   = layer ? BWQ1 : BWQ0;
-  wire [16:0] wb_wk   = layer ? BWK1 : BWK0;
-  wire [16:0] wb_wv   = layer ? BWV1 : BWV0;
-  wire [16:0] wb_wo   = layer ? BWO1 : BWO0;
-  wire [16:0] wb_gate = layer ? BGA1 : BGA0;
-  wire [16:0] wb_up   = layer ? BUP1 : BUP0;
-  wire [16:0] wb_dn   = layer ? BDN1 : BDN0;
+  wire [15:0] wb_wq   = layer ? BWQ1 : BWQ0;
+  wire [15:0] wb_wk   = layer ? BWK1 : BWK0;
+  wire [15:0] wb_wv   = layer ? BWV1 : BWV0;
+  wire [15:0] wb_wo   = layer ? BWO1 : BWO0;
+  wire [15:0] wb_gate = layer ? BGA1 : BGA0;
+  wire [15:0] wb_up   = layer ? BUP1 : BUP0;
+  wire [15:0] wb_dn   = layer ? BDN1 : BDN0;
   wire [15:0] wb_g1   = layer ? BG11 : BG10;
   // .g2 norm 的 γ 基址。注意：Q_N2 曾经误用 wb_g1（见 docs/20_verify.md 的 bug 记录），
   // v3 权重四个 γ 全是 127 所以不可见，换权重后马上暴露 1 LSB 差。
@@ -299,8 +299,9 @@ module sched (
   // FFN 分块（每块最多 128 行；K=128 → 每行 128/4 = 32 个字，128 行 = 4096 个字）
   // 末块行数 RLAST 取自 tess_pkg.FFN：320→64（128+128+64）
   wire [8:0]  g_nrows_ch = (gch == NCHM1[1:0]) ? RLAST[8:0] : 9'd128;
-  wire [16:0] wb_gate_ch = wb_gate + (gch * 17'd4096);
-  wire [16:0] wb_up_ch   = wb_up   + (gch * 17'd4096);
+  // v28：chunk 步长按 64-bit 字 = 128 行 × 16 字/行 = 2048
+  wire [15:0] wb_gate_ch = wb_gate + {3'b0, gch, 11'd0};
+  wire [15:0] wb_up_ch   = wb_up   + {3'b0, gch, 11'd0};
   wire [14:0] hb_ch      = hb15 + (gch * 15'd16);
   wire [14:0] gb_ch      = gb15 + (gch * 15'd16);
   wire [4:0]  sh_wq   = layer ? SH_WQ_L1   : SH_WQ_L0;
@@ -341,18 +342,18 @@ module sched (
   //   级 1（S_M4）：8 个乘积寄存；级 2（S_M4B）：平衡树 + 累加 / 存 / argmax
   //   周期数与原来持平：地址在 M4 发出，两拍后正好是下一次 M4。
   logic signed [15:0] mp [0:7];
-  // v25 LM Head 2 拍/切片流水：lo 4 乘积和 / hi 4 乘积和（各 < 2^17；macc 32-bit 累加不溢出）
-  logic signed [19:0] msum_lo, msum_hi;
+  // v28 LM Head：1 拍/切片（8 个乘积同拍寄存），下一拍 msum 求和并累加（8×16129 < 2^17 → 20-bit 足够）
+  logic signed [19:0] msum;
   always_comb begin
-    msum_lo = $signed(mp[0]) + $signed(mp[1]) + $signed(mp[2]) + $signed(mp[3]);
-    msum_hi = $signed(mp[4]) + $signed(mp[5]) + $signed(mp[6]) + $signed(mp[7]);
+    msum = $signed(mp[0]) + $signed(mp[1]) + $signed(mp[2]) + $signed(mp[3])
+         + $signed(mp[4]) + $signed(mp[5]) + $signed(mp[6]) + $signed(mp[7]);
   end
 
   wire [7:0]         silu_idx = int'($signed(hw[si*8 +: 8])) + 8'sd128;
 
   // ============================================================ 引擎实例
   logic        g_busy, g_done;
-  logic [16:0] gemm_waddr;
+  logic [15:0] gemm_waddr;
   logic [13:0] gemm_araddr, gemm_wraddr;
   logic [63:0] gemm_wrdata;
   logic [7:0]  gemm_wrsel;
@@ -495,7 +496,7 @@ module sched (
     case (sel)
       4'd1:    waddr = gemm_waddr;
       4'd5:    waddr = c_waddr;
-      default: waddr = 17'd0;
+      default: waddr = 16'd0;
     endcase
   end
   // γ 读地址：norm_rms 登记的 gam_base + j（行 r*16+q）；gram 1 拍同步读。
@@ -733,36 +734,32 @@ module sched (
         end
 
         // ---------------------------------------------------- 嵌入载入
-        // emb 是 int8（每个 32-bit 字 4 个），一行 128 维 = 32 个 32-bit 字；
-        // 每 2 个 32-bit 字（lo 先、hi 后）拼成 1 个 64-bit 字写入 X（X 仍是 64-bit 字，16 字/token）。
-        // 这是刻意的：emb 是残差流的精度起点（见 docs/20_verify.md）。
+        // v28 64-bit 权重口：emb 是 int8，一行 128 维 = 16 个 64-bit 字；1 拍读 1 个 64-bit 字
+        // = 8 个 int8，直接写入 X（X 是 64-bit 字，16 字/token）。2 拍/字（发地址 + 收数据）。
         S_E0: begin
           if (ei == nt) st <= S_NEXT;
           else begin paddr <= ei; st <= S_E1; end
         end
         S_E1: begin
           // v21 BPE：token 9-bit（pdata/tok_cur 均 9-bit），prompt 阶段不再截断低 8 位。
-          // emb 行 = AEW + etok*32 字：etok 最大 511 → 511*32+31 = 16351 < AN_L0_WQ(16384)，不越界。
+          // v28：emb 行 = AEW + etok*16 个 64-bit 字：etok 最大 511 → 511*16+15 = 8191 字，不越界。
           etok <= (gen_cnt == 0) ? pdata : tok_cur;
           // 采样种子混入 prompt token（仅 prefill 阶段），不同 prompt 得到不同随机序列
           if (gen_cnt == 8'd0) lfsr <= lfsr ^ {23'd0, pdata};
+          ew   <= '0;
+          c_waddr <= AEW + (((gen_cnt == 8'd0) ? pdata : tok_cur) * 16'd16);  // 行首 64-bit 字
           st   <= S_E2;
         end
-        S_E2: begin
-          c_waddr <= AEW + (etok * 17'd32) + {9'b0, ew, 1'b0};        // lo 字（字节 0..3）
-          st <= S_E3;
-        end
+        S_E2: st <= S_E3;                                               // 等 wdata（c_waddr→wdata 2 拍）
         S_E3: begin
-          c_waddr <= AEW + (etok * 17'd32) + {9'b0, ew, 1'b0} + 17'd1; // hi 字（字节 4..7）
-          st <= S_E4;
-        end
-        S_E4: begin ewr[31:0] <= wdata; st <= S_E5; end                // wdata = lo 字
-        S_E5: begin
           c_wraddr <= xb15 + (ei * 15'd16) + {8'b0, ew};
-          c_wrdata <= {wdata, ewr[31:0]}; c_wrsel <= 8'hFF; c_wr_en <= 1'b1;  // wdata = hi 字
-          if (ew == 7'd15) begin ew <= '0; ei <= ei + 1'b1; end
-          else ew <= ew + 1'b1;
-          st <= S_E0;
+          c_wrdata <= wdata; c_wrsel <= 8'hFF; c_wr_en <= 1'b1;         // 64-bit 字 = 8 个 int8
+          if (ew == 7'd15) begin ew <= '0; ei <= ei + 1'b1; st <= S_E0; end
+          else begin
+            ew <= ew + 1'b1;
+            c_waddr <= AEW + (etok * 16'd16) + {8'b0, ew} + 16'd1;      // 下一个 64-bit 字
+            st <= S_E2;
+          end
         end
 
         // ---------------------------------------------------- 残差
@@ -946,9 +943,9 @@ module sched (
         end
 
         // ---------------------------------------------------- LM Head
-        // logits[n] = X_last · emb[n]：emb 是 int8，一行 128 维 = 32 个 32-bit 字
-        // （16 个 64-bit 切片，每切片 = lo 字 + hi 字）。每切片 2 拍各算 4 个乘积
-        // （S_M4 lo 字、S_M4C hi 字），S_M4B 加法树 + 累加；logits 不重量化（int32 直接比）。
+        // logits[n] = X_last · emb[n]：emb 是 int8，一行 128 维 = 16 个 64-bit 切片。
+        // v28：每切片 1 拍（S_M4 算 8 个乘积寄存），下一拍（下一 S_M4 或 S_M4B）msum 求和并累加；
+        //   每行 = S_M3(1) + 16×S_M4 + S_M4B(1) = 18 拍（首行 +S_M2 共 19 拍；旧 v25 = 34 拍/行）。
         S_M0: begin
           if (mk == 7'd16) begin mn <= '0; macc <= '0; mb <= -32'sd1;
                                    best_n <= '0; st <= S_M2; end
@@ -956,52 +953,37 @@ module sched (
         end
         S_M1: st <= S_M1B;
         S_M1B: begin xl[mk] <= ardata; mk <= mk + 1'b1; st <= S_M0; end
-        // v25 LM Head 2 拍/切片流水（与旧 3 拍/切片逐位等价：int32 累加顺序无关）
-        //   每行：S_M3(1) + 16×(S_M4=A 拍, S_M4C=B 拍) 32 拍 + S_M4B=D 收尾 1 拍 = 34 拍/行
-        //   （旧 = S_M2/S_M3 + 16×3 = 50 拍/行；整模型 512 行省约 8.2k 拍/次 LM）
-        //   地址时序（c_waddr→wdata 为 2 拍）：A(k) 发 lo(k+1)，B(k) 发 hi(k+1)，D 发下一行 lo(0)，
-        //   S_M3 发 hi(0)（同时清 mk/macc/mp[4..7]）。
+        //   地址时序（c_waddr→wdata 2 拍）：S_M2 发 slice0、S_M3 发 slice1，S_M4(mk) 发 slice mk+2；
+        //   mk=15 时发下一行 slice0（= base+16，行间连续）；S_M4B 发下一行 slice1。
         S_M2: begin
           if (mn == 10'd512) begin
             if (sample_en) begin z_sum <= 32'd0; sidx <= 9'd0; st <= S_Z0; end
             else st <= S_FIN;
           end else begin
             mk <= '0; macc <= '0;
-            mp[4] <= '0; mp[5] <= '0; mp[6] <= '0; mp[7] <= '0;
-            c_waddr <= AEW + (mn * 17'd32);                 // 行首 lo 字（字节 0..3）
+            for (int i = 0; i < 8; i++) mp[i] <= '0;
+            c_waddr <= AEW + (mn * 16'd16);                 // 行首 slice0
             st <= S_M3;
           end
         end
         S_M3: begin
           mk <= '0; macc <= '0;
-          mp[4] <= '0; mp[5] <= '0; mp[6] <= '0; mp[7] <= '0;
-          c_waddr <= AEW + (mn * 17'd32) + 17'd1;           // 行首 hi 字（字节 4..7）
+          for (int i = 0; i < 8; i++) mp[i] <= '0;
+          c_waddr <= AEW + (mn * 16'd16) + 16'd1;           // 行首 slice1
           st <= S_M4;
         end
         S_M4: begin
-          // A(k)：切片 mk 的低 4 字节 × 权重 lo 字；累加切片 k-1 的 hi 和；发下一切片 lo 字
-          for (int i = 0; i < 4; i++)
+          // 切片 mk：8 个乘积寄存；累加上一切片（已寄存的 mp）的 msum；发 slice mk+2
+          for (int i = 0; i < 8; i++)
             mp[i] <= $signed(xl[mk[3:0]][i*8 +: 8]) * $signed(wdata[i*8 +: 8]);
-          macc <= macc + msum_hi;
-          c_waddr <= AEW + (mn * 17'd32) + {9'b0, mk[6:0], 1'b0} + 17'd2;  // 下一切片 lo 字
-          st <= S_M4C;
-        end
-        S_M4C: begin
-          // B(k)：切片 mk 的高 4 字节 × 权重 hi 字（wdata 为上一拍发出的 hi 字）
-          //       累加本切片 lo 和；k<15 时发下一切片 hi 字
-          for (int i = 0; i < 4; i++)
-            mp[i+4] <= $signed(xl[mk[3:0]][(i+4)*8 +: 8]) * $signed(wdata[i*8 +: 8]);
-          macc <= macc + msum_lo;
+          macc <= macc + msum;
           mk <= mk + 1'b1;
-          if (mk == 7'd15) st <= S_M4B;
-          else begin
-            c_waddr <= AEW + (mn * 17'd32) + {9'b0, mk[6:0], 1'b0} + 17'd3;  // 下一切片 hi 字
-            st <= S_M4;
-          end
+          if (mk == 7'd15) begin c_waddr <= AEW + (mn * 16'd16) + 16'd16; st <= S_M4B; end
+          else c_waddr <= AEW + (mn * 16'd16) + {9'b0, mk[6:0]} + 16'd2;
         end
         S_M4B: begin
-          // D 收尾：加到切片 15 的 hi 和 → la；写 logits / PB / argmax / perf；行间预置下一行 lo 字
-          automatic logic signed [31:0] la = macc + msum_hi;
+          // 收尾：la = 累加和 + 切片 15 的 msum；写 logits / PB / argmax / perf；行间预置下一行 slice1
+          automatic logic signed [31:0] la = macc + msum;
           lg_addr <= mn[8:0];
           lg_data <= la;
           lg_we   <= 1'b1;
@@ -1016,10 +998,13 @@ module sched (
           perf_macs   <= perf_macs + 32'd128;
           perf_wbytes <= perf_wbytes + 32'd128;     // 128 个 int8 = 128 字节
           mn <= mn + 10'd1;
-          if (mn == 10'd511) st <= S_M2;                 // mn→512，S_M2 转分支
+          if (mn == 10'd511) begin macc <= '0; for (int i = 0; i < 8; i++) mp[i] <= '0; st <= S_M2; end  // mn→512
           else begin
-            c_waddr <= AEW + ((mn + 10'd1) * 17'd32);    // 下一行 lo 字
-            st <= S_M3;
+            macc <= '0;
+            for (int i = 0; i < 8; i++) mp[i] <= '0;
+            mk <= '0;
+            c_waddr <= AEW + ((mn + 10'd1) * 16'd16) + 16'd1;   // 下一行 slice1
+            st <= S_M4;
           end
         end
 

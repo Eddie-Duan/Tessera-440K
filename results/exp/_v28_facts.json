@@ -1,0 +1,21 @@
+{
+ "build_start": "12:43:35",
+ "build_end": "13:02",
+ "impl_min": "7.4",
+ "wns_synth": "6.117",
+ "wns_impl": "3.039",
+ "whs_impl": "0.048",
+ "lut_total": "16630",
+ "lut_logic": "15772",
+ "lut_mem": "858",
+ "f7": "504",
+ "ff": "6210",
+ "bram": "116.5",
+ "ramb36": "116",
+ "ramb18": "1",
+ "dsp": "66",
+ "bit_bytes": "4045674",
+ "bit_sha": "EF75A5F36D36B794E5CB7BE3B04CBC5556D3DDC237C05F81211BC617C536A3FA",
+ "xsa_bytes": "1272666",
+ "xsa_sha": "F940B6442948E317428E5BF5CDD4CD9AB8BD5BFD95ABFD2235933479D351E173"
+}

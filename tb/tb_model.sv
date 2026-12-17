@@ -12,10 +12,11 @@
 //
 //  运行：xsim snap_model -R [-testplusarg ng=7]
 //
-//  int8 权重格式（docs/66_int8.md §2）：
-//    * 权重 = 393,216 B int8 平铺 → 98,304 个 32-bit 字 → 3 个 32,768 深的数组
-//      wm0/wm1/wm2（mem/hex/w0.mem/w1.mem/w2.mem，8 hex/行）；
-//    * waddr 17-bit = {arr[1:0], addr[14:0]}，arr=waddr[16:15]；wdata 32-bit（1 拍延迟）；
+//  v28 权重格式（64-bit 权重口，results/exp/C_spec.md §1/§2）：
+//    * 权重 = 393,216 B int8 平铺 → 49,152 个 64-bit 字 → 6 个 16,384 深的 32-bit 数组
+//      wm0..wm5（mem/hex/w0.mem..w5.mem，8 hex/行）；64-bit 字 k：pair=k[15:14]、off=k[13:0]，
+//      word64[k] = {wm[2*pair+1][off], wm[2*pair][off]}；
+//    * waddr 16-bit = k（waddr[15:14]=pair, waddr[13:0]=off）；wdata 64-bit（1 拍延迟）；
 //    * γ = mem/hex/gram.mem（64 行×16 hex）；gaddr[5:0]（行 r*16+q，r=0..3 依次
 //      L0_G1,L0_G2,L1_G1,L1_G2），gdata 64-bit（1 拍延迟）。
 //  v21 协议：token 9-bit（0=EOS，0..511）；prompt_rom/pdata 均为 9-bit。
@@ -27,7 +28,7 @@ module tb_model;
   logic rst_n = 0;
   always #10 clk = ~clk;                 // 50 MHz
 
-  localparam int WW = 32768;             // 每个 32-bit 权重数组的字数（3 个数组 = 98,304 字）
+  localparam int WW = 16384;             // 每个 32-bit 权重数组的字数（6 个数组 = 98,304 字）
   localparam int AW = 18432;             // amem 字数（64-bit）
   localparam int MAXSTEP = 72;           // 最多记录 72 步（默认跑 8 步；长上下文验证用）
 
@@ -35,6 +36,9 @@ module tb_model;
   logic [31:0] wm0 [0:WW-1];
   logic [31:0] wm1 [0:WW-1];
   logic [31:0] wm2 [0:WW-1];
+  logic [31:0] wm3 [0:WW-1];
+  logic [31:0] wm4 [0:WW-1];
+  logic [31:0] wm5 [0:WW-1];
   logic [63:0] gram [0:63];
   logic [63:0] amem [0:AW-1];
   logic [63:0] cos_rom [0:255];
@@ -46,6 +50,9 @@ module tb_model;
     $readmemh("mem/hex/w0.mem", wm0);
     $readmemh("mem/hex/w1.mem", wm1);
     $readmemh("mem/hex/w2.mem", wm2);
+    $readmemh("mem/hex/w3.mem", wm3);
+    $readmemh("mem/hex/w4.mem", wm4);
+    $readmemh("mem/hex/w5.mem", wm5);
     $readmemh("mem/hex/gram.mem", gram);
     $readmemh("mem/hex/rope_cos.mem", cos_rom);
     $readmemh("mem/hex/rope_sin.mem", sin_rom);
@@ -59,8 +66,8 @@ module tb_model;
   logic [8:0]  token_out;
   logic [6:0]  n_prompt;
   logic [7:0]  n_gen;
-  logic [16:0] waddr;
-  logic [31:0] wdata, wdata_r;
+  logic [15:0] waddr;
+  logic [63:0] wdata, wdata_r;
   logic [5:0]  gaddr;
   logic [63:0] gdata, gdata_r;
   logic [14:0] araddr, wraddr;
@@ -78,11 +85,14 @@ module tb_model;
   logic signed [31:0] lg_data;
   logic [31:0] perf_cycle, perf_wbytes, perf_macs;
 
-  // 17-bit 字地址 = {arr[1:0], addr[14:0]}：按契约选 3 个 32-bit 数组
-  wire [1:0] w_arr = waddr[16:15];
+  // v28：16-bit waddr = 64-bit 字索引 k（pair=k[15:14], off=k[13:0]）；
+  //      wdata = {wm[2*pair+1][off], wm[2*pair][off]}，地址拍后 1 拍有效。
+  wire [1:0]  w_pair = waddr[15:14];
+  wire [13:0] w_off  = waddr[13:0];
   always_ff @(posedge clk)
-    wdata_r <= (w_arr == 2'd0) ? wm0[waddr[14:0]] :
-               (w_arr == 2'd1) ? wm1[waddr[14:0]] : wm2[waddr[14:0]];
+    wdata_r <= (w_pair == 2'd0) ? {wm1[w_off], wm0[w_off]} :
+               (w_pair == 2'd1) ? {wm3[w_off], wm2[w_off]} :
+                                  {wm5[w_off], wm4[w_off]};
   assign wdata = wdata_r;
 
   // γ 读：gaddr 后 1 拍有效

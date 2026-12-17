@@ -185,10 +185,11 @@ proc stage_mem_all_runs {mem_src} {
   # 每次构建都**强制**用仓库 mem/ 覆盖 run 目录里的旧副本，并逐字节校验。
   # 旧版只在 "$d/mem 不存在" 时才 copy → 会沿用上一次（可能是旧权重）的 hex，
   # 综合不报错、$readmem 也能读到文件，但比特流里嵌的仍是旧权重（12/9 的坑）。
-  # int8（v20 起）：权重 ROM = w0/w1/w2（3×32768×32-bit）+ gram（64×64-bit）；不再有 hex/w.mem
+  # int8（v20 起）：权重 ROM = w0..w2（3×32768×32-bit）+ gram（64×64-bit）；不再有 hex/w.mem
   # v21（BPE 9-bit）起：+ detok.mem（512×64-bit 去 token 化表），同样强制同步
+  # v28（64-bit 权重口）起：权重 ROM = w0..w5（6×16384×32-bit，同址读拼 64-bit 字）
   set src_w [file join $mem_src hex w0.mem]
-  foreach f {w0.mem w1.mem w2.mem gram.mem detok.mem} {
+  foreach f {w0.mem w1.mem w2.mem w3.mem w4.mem w5.mem gram.mem detok.mem} {
     if {![file exists [file join $mem_src hex $f]]} {
       error "仓库 mem/hex/$f 不存在（先跑 run_all + make_hexmem）"
     }
@@ -200,7 +201,7 @@ proc stage_mem_all_runs {mem_src} {
     set dst [file join $d mem]
     if {[file exists $dst]} { file delete -force $dst }
     file copy -force $mem_src $d
-    foreach f {w0.mem w1.mem w2.mem gram.mem detok.mem} {
+    foreach f {w0.mem w1.mem w2.mem w3.mem w4.mem w5.mem gram.mem detok.mem} {
       if {![file exists [file join $dst hex $f]] || ![file_equal_strict [file join $mem_src hex $f] [file join $dst hex $f]]} {
         error "mem/ 强制同步失败：$dst/hex/$f 与仓库 mem_src 不一致"
       }

@@ -1,0 +1,50 @@
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K/rtl/dot8.sv" into library work
+INFO: [VRFC 10-311] analyzing module dot8
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K/rtl/gemm_row.sv" into library work
+INFO: [VRFC 10-311] analyzing module gemm_row
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K/rtl/kv_cache.sv" into library work
+INFO: [VRFC 10-311] analyzing module kv_cache
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K/rtl/lcd_text.sv" into library work
+INFO: [VRFC 10-311] analyzing module lcd_text
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K/rtl/mem_probe.sv" into library work
+INFO: [VRFC 10-311] analyzing module mem_probe
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K/rtl/norm_rms.sv" into library work
+INFO: [VRFC 10-311] analyzing module norm_rms
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K/rtl/rope.sv" into library work
+INFO: [VRFC 10-311] analyzing module rope
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K/rtl/sched.sv" into library work
+INFO: [VRFC 10-311] analyzing module sched
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K/rtl/softmax_row.sv" into library work
+INFO: [VRFC 10-311] analyzing module softmax_row
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K/rtl/tess_axil.sv" into library work
+INFO: [VRFC 10-311] analyzing module tess_axil_core
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K/rtl/tess_top.sv" into library work
+INFO: [VRFC 10-311] analyzing module tess_top
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K/rtl/tok_detok.sv" into library work
+INFO: [VRFC 10-311] analyzing module tok_detok
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K/rtl/uart_rx.sv" into library work
+INFO: [VRFC 10-311] analyzing module uart_rx
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K/rtl/uart_tx.sv" into library work
+INFO: [VRFC 10-311] analyzing module uart_tx
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K/rtl/tess_axil.v" into library work
+INFO: [VRFC 10-311] analyzing module tess_axil
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K/tb/tb_axil.sv" into library work
+INFO: [VRFC 10-311] analyzing module tb_axil
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K/tb/tb_gemm_row.sv" into library work
+INFO: [VRFC 10-311] analyzing module tb_gemm_row
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K/tb/tb_gemm_simple.sv" into library work
+INFO: [VRFC 10-311] analyzing module tb_gemm_simple
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K/tb/tb_kv.sv" into library work
+INFO: [VRFC 10-311] analyzing module tb_kv
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K/tb/tb_lcd_text.sv" into library work
+INFO: [VRFC 10-311] analyzing module tb_lcd_text
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K/tb/tb_model.sv" into library work
+INFO: [VRFC 10-311] analyzing module tb_model
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K/tb/tb_norm.sv" into library work
+INFO: [VRFC 10-311] analyzing module tb_norm
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K/tb/tb_sample.sv" into library work
+INFO: [VRFC 10-311] analyzing module tb_sample
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K/tb/tb_softmax.sv" into library work
+INFO: [VRFC 10-311] analyzing module tb_softmax
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K/tb/tb_uart.sv" into library work
+INFO: [VRFC 10-311] analyzing module tb_uart

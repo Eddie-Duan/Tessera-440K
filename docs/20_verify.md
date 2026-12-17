@@ -341,3 +341,12 @@ GEMM 输出上，救不了起点精度；emb 占参数量的 16.6%，留 int8 �
 - E1/E2（COM11 安静固件，`results/hw_measure_v27.{csv,log}`）：TTFT(12) **4.907 ms**、TTFT(32) **13.440 ms**、TPOT **2.193–2.296 ms**、e2e 456.2 tok/s（NP1）→ 395.4 tok/s（NP32）；相对 v26 prefill +0.3%、decode +0.09%（与 +85 拍/token 一致）。
 - 精度：old **17.113% / 2.6793 bpb**、new **20.143% / 2.5695 bpb**（v21 部署 14.347/2.8165、16.233/2.7364 → −0.137/−0.167 bpb）；详见 `docs/90` §21–§22。
 - **v26 起 debug slot 48/49 语义**：48 = `{10'd0,T[21:0]}`、49 = `ss[20:0]`（旧为 `ksh`）。
+
+## 17. v28（64-bit 权重口）仿真 + 构建 + 周期（12/17 12:14–13:02；**上板待板卡重连**）
+
+- 改动：ROM 改 **6×16,384×32 数组同址读 + 2 位组 mux 拼 64-bit 字**（96 RAMB36 不变；`probe4`）；`tess_axil`/`tess_top` 读口、`sched` 基址 `A_*/8` + `c_waddr/gemm_waddr/wb_*` 16-bit + emb 16 字/token + LM Head 18 拍/行、`gemm_row` 1 字/拍载入（`wdata[63:0]`，公式 `4E+(nq−1)·max(4E,nt(E+4))+nt(E+4)`，nt=1 → `4E·nq+E+4`）。权重/语义/golden 不变。
+- 仿真（`results/exp/deploy_v28_sim.log`，**10/10 ALL PASS**）：tb_axil 118/118；tb_gemm_row 144/144 **cycles=772**（v27 1412）；tb_gemm_simple 16/16 **cycles=32**（v27 44）；tb_kv 2048/2048；tb_lcd_text 16/16；tb_model E2E 8 步 × 512 logits 逐值相等（**cycle=643,427**，v27 1,002,549 → **−35.8%**；step0 234,292）；tb_norm 84/84 cycles=387；tb_sample 贪心 `[61,98,121,73,109,163,108,79]`、T1 `[65,15,0,39,93,83,222,121]`、T2 `[109,62,174,104,207,73,167,105]`（与 v27 逐位相同）；tb_softmax 16/16 200；tb_uart 5/5。
+- 周期（`results/exp/cycles_summary_v28.txt`）：prefill(12) **234,292**（v27 244,506 → −4.2%）；decode **58,449 拍/token**（v27 108,089 → **1.85×**）；GEMM+LM=50,226 ≈ 64-bit 权重流下限 49,216 的 98%；总拍 = 下限的 84%。
+- 构建（`results/bd_vivado_v28.log`，12:43:35–13:02，7.4 min，exit 0）：post-synth WNS **+6.117 ns**；impl **WNS +3.039 / WHS +0.048**（TNS/THS 0、0 失败端点）；LUT **16630**（15772 + 858）、FF **6210**、BRAM **116.5/140**（116+1）、DSP **66**。报告 `results/exp/int8_v28_synth/`。
+- 产物：`results/bit_v28/tessera_ps_v28.bit`（4,045,674 B，SHA256 `EF75A5F36D36B794E5CB7BE3B04CBC5556D3DDC237C05F81211BC617C536A3FA`）、`tessera_ps_v28.xsa`（1272666 B，`F940B6442948E317428E5BF5CDD4CD9AB8BD5BFD95ABFD2235933479D351E173`）；副本 `prj/tessera_ps/`。
+- **上板：未做**（12:45–12:57 本机无 COM/CH340/FTDI、`xsdb no targets`）。重连后：`_program_v28.tcl` → `_v28_board_all.tcl` → `_v28_verify_board.py` → `_program_v28.tcl` → `run_e1e2_v28.ps1 -Port COM11`；预期 TTFT(12) ≈ 2.9 ms、TPOT ≈ 1.18 ms、e2e(ItWas) ≈ 58 ms（~850 tok/s）。
