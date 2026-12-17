@@ -1,0 +1,188 @@
+{
+ "role": "student_distill",
+ "out": "tools\\tessera\\bpe\\trained_bpe_i8_qat.npz",
+ "data": "",
+ "data_bytes": 29226298,
+ "steps": 10000,
+ "seconds": 2449.9,
+ "seq": 128,
+ "batch": 32,
+ "lr": 0.0001,
+ "warmup": 200,
+ "recal": 250,
+ "T": 1.0,
+ "alpha": 0.5,
+ "teacher": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\bpe\\teacher_bpe.npz",
+ "lscale": 38765.7,
+ "tscale": 2.699347,
+ "val_loss": 4.0855,
+ "val_acc": 0.1956,
+ "val_acc_t1": 0.1956,
+ "calib": {
+  "sh": {
+   "SH_WQ_L0": 11,
+   "SH_WK_L0": 11,
+   "SH_WV_L0": 11,
+   "SH_WO_L0": 13,
+   "SH_GATE_L0": 11,
+   "SH_UP_L0": 13,
+   "SH_DOWN_L0": 0,
+   "SH_WQ_L1": 13,
+   "SH_WK_L1": 12,
+   "SH_WV_L1": 12,
+   "SH_WO_L1": 12,
+   "SH_GATE_L1": 10,
+   "SH_UP_L1": 11,
+   "SH_DOWN_L1": 6,
+   "SH_AV_L0": 7,
+   "SH_AV_L1": 7,
+   "SH_ADD_L0": 1,
+   "SH_ADD_L1": 1
+  },
+  "extra": 1,
+  "passes": 7,
+  "maxabs": {
+   "SH_WQ_L0": 156612,
+   "SH_WK_L0": 261131,
+   "SH_WV_L0": 162477,
+   "SH_AV_L0": 16129,
+   "SH_WO_L0": 1383484,
+   "SH_ADD_L0": 127,
+   "SH_GATE_L0": 292841,
+   "SH_UP_L0": 877571,
+   "SH_DOWN_L0": 1503,
+   "SH_WQ_L1": 782018,
+   "SH_WK_L1": 364810,
+   "SH_WV_L1": 333089,
+   "SH_AV_L1": 16256,
+   "SH_WO_L1": 545013,
+   "SH_ADD_L1": 127,
+   "SH_GATE_L1": 229869,
+   "SH_UP_L1": 228031,
+   "SH_DOWN_L1": 193303
+  }
+ },
+ "kind": "bpe_i8",
+ "weights": "int8 grid: W_QMAX=127, q_ste lower bound -127 (fp32 master weights stored)",
+ "wqmax": 127,
+ "grid": "int8",
+ "calib_tokens": [
+  80,
+  388,
+  96,
+  61,
+  3
+ ],
+ "calib_prompt_quantize_at_import": "[80, 388, 96, 61, 3]",
+ "seconds_wall": 2461.4,
+ "tokens_per_step": 4096,
+ "tokdir": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\bpe",
+ "sha256": "9cfd4fad8c50a8150db0f048c0cd1c4d5342863b7d305b0caace1257cfa6c85c",
+ "sha256_teacher": "aa38666169a5fada1c113a77d123b44f73564e9c29087047a5f44f01311e1b5f",
+ "best_step": 8000,
+ "val8_best_loss": 4.0887,
+ "val8_best_acc_pct": 19.53,
+ "val_history": [
+  [
+   500,
+   4.1217,
+   18.65
+  ],
+  [
+   1000,
+   4.1166,
+   18.54
+  ],
+  [
+   1500,
+   4.113,
+   18.31
+  ],
+  [
+   2000,
+   4.1516,
+   17.79
+  ],
+  [
+   2500,
+   4.1244,
+   18.4
+  ],
+  [
+   3000,
+   4.1053,
+   18.45
+  ],
+  [
+   3500,
+   4.1218,
+   18.46
+  ],
+  [
+   4000,
+   4.101,
+   19.06
+  ],
+  [
+   4500,
+   4.1206,
+   18.32
+  ],
+  [
+   5000,
+   4.1474,
+   18.8
+  ],
+  [
+   5500,
+   4.0925,
+   19.4
+  ],
+  [
+   6000,
+   4.1105,
+   18.63
+  ],
+  [
+   6500,
+   4.1116,
+   19.11
+  ],
+  [
+   7000,
+   4.1381,
+   18.4
+  ],
+  [
+   7500,
+   4.1632,
+   18.05
+  ],
+  [
+   8000,
+   4.0887,
+   19.53
+  ],
+  [
+   8500,
+   4.1268,
+   18.59
+  ],
+  [
+   9000,
+   4.1251,
+   18.77
+  ],
+  [
+   9500,
+   4.1102,
+   18.83
+  ],
+  [
+   10000,
+   4.1148,
+   19.01
+  ]
+ ],
+ "distill_line": "[distill] best val loss 4.0855  acc 19.56%  （T=1 裸 logits acc 19.56%）  10000 步 / 2450s"
+}

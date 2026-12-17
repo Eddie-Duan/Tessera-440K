@@ -121,7 +121,9 @@ class _RS:
         if not self.hard:
             return y
         h = torch.floor(y + 0.5)
-        return h + (x - x.detach())       # STE：前向取整，反向 1
+        # STE：前向取整；反向 d/dx = 1/2^s（v28+ QAT 修：旧版返回 x 令梯度=1，
+        # 整图相乘 2^(SCORE_SH+7+SH_*) 会爆到 inf/NaN，见 docs/90 §25）
+        return h + (y - y.detach())
 
     def sat8(self, x: torch.Tensor) -> torch.Tensor:
         return torch.clamp(x, -127.0, 127.0)
@@ -275,8 +277,13 @@ class TessNet(torch.nn.Module):
             # R 应 6100805 而 float32 给 6100806），与 RTL f_softmax / ref_int 失配。
             S = e.sum(-1, keepdim=True)                               # ≤ 16×128，精确
             Rr = torch.div(torch.full_like(S, 1 << 30), S, rounding_mode="floor")
-            p = self.rs.sat8(torch.div(e * Rr, 1 << 23,
-                                       rounding_mode="floor").to(torch.float32))
+            p_h = self.rs.sat8(torch.div(e * Rr, 1 << 23,
+                                         rounding_mode="floor").to(torch.float32))
+            # STE 梯度通路（QAT，v28+）：p_soft = 128·e^(-d/4)/Σ —— 让 dL/ds 经
+            # m-s 回传到 Q/K；前向仍取整数 p_h（逐位不变）
+            es = torch.exp(-d / R.EXP_STEP)
+            p_s = self.rs.sat8(128.0 * es / es.sum(-1, keepdim=True))
+            p = p_h + (p_s - p_s.detach())
         else:
             m = s.max(dim=-1, keepdim=True).values
             d = torch.clamp(m - s, max=31.0)
@@ -289,7 +296,10 @@ class TessNet(torch.nn.Module):
     def swiglu(self, g, u):
         """h = sat8(rs(SILU_LUT[g+128]·u, 7))"""
         if self.hard:
-            silu = self.silu_lut[torch.clamp(g + 128, 0, 255).long()]
+            silu_h = self.silu_lut[torch.clamp(g + 128, 0, 255).long()]
+            # STE 梯度通路（QAT，v28+）：真实 silu 的导数回传到 gate；前向取 LUT
+            gs = g * torch.sigmoid(g)
+            silu = silu_h + (gs - gs.detach())
         else:
             silu = g * torch.sigmoid(g)
         return self.rs.sat8(self.rs.shift(silu * u, R.SILU_SH))

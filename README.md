@@ -23,8 +23,9 @@ Zynq-7020 上的一个 44 万参数 Transformer 推理加速器：**用真实硬
 | 时序/资源（v28） | 实现后 **WNS +3.039 ns / WHS +0.048 ns**（post-synth +6.117；TNS/THS 0，0 违例）；Slice LUT **16630**、FF 6210、BRAM **116.5/140**（116 RAMB36 + 1 RAMB18）、DSP **66** |
 | **v28 改了什么** | ① ROM 6×16,384×32 数组 + 同址读 + 2 位组 mux → 64-bit 权重口（`mem/hex/w0..w5.mem`）；② `gemm_row` 64-bit：1 字/拍载入（E 拍/行）、`wbase/waddr` 16-bit、新载入公式；③ LM Head 1 拍/切片（16×S_M4 + S_M4B + S_M3；首行 S_M2 共 19 拍/行）；④ emb 16 字/token（`S_E1/S_E2/S_E3`，2 拍/字）；⑤ `sched` 基址 = `A_*/8`、`wb_*`/`c_waddr`/`gemm_waddr` 16-bit、`wb_gate_ch = wb + gch*2048`；⑥ `make_hexmem.py`/`run_all.py` 自检/`export_mem.py`/`ref_int.py`（N_ARRAYS=6, ARRAY_DEPTH=16,384）、`scripts/bd.tcl`、6 个 tb 的权重模型；`probe4` 证实 6×16,384×32 = 96 RAMB36（同 v27）。 |
 | **v27 历史（12/17 00:45，精确 RMSNorm + 重训 BPE-int8，bpb −0.137/−0.167）** | 已被 v28 取代（权重/语义不变）；bit `results/bit_v27/tessera_ps_v27.bit`（SHA256 `BBB5FF7C…27EFC9`）；`docs/90` §21–§22 |
+| **精度第三轮：QAT 与 int4 容量探针（12/17 22:20–23:20）** | STE 三处重写（`train.py`）→ QAT 10k 负（old 2.68625/new 2.58422；v27 2.67926/2.56951）；int4-per-row+QAT 6k 负（2.73691/2.63497）→ L3F320-int4 净收益 ≤0 判负；容量账：L3F176-int8 唯一可行（≤−0.02 bpb，未实施）；生产维持 **v27 权重 + v28 结构**；`docs/90` §25–§26 |
 | **v26/v25/v24/v23/v22/v21/v20 历史** | 见 `docs/90` §12–§18；bit 存档 `results/bit_v2x/`（v16–v23 当时误删，v23 可由 `106a9cc` 重建） |
-| **已知限制（仍在）** | ① 吞吐：v28 decode **58,449 拍/token** = 权重流（64-bit 口下限 **49,216** 拍）的 **84%**（GEMM 41.5k + LM 8.8k ≈ 98% 流下限）+ attn 5.1k + SwiGLU 1.7k + 其余 ~2.2k；再提速需更宽权重口（BRAM 无空间）或提频/多 bank；prefill 19,524 拍/token（GEMM 12.6k 64% + attn 3.4k 18% + SwiGLU 1.7k 9% + LM 0.7k 4% + 其余 5%）；② 规模 393,728 参数（int8 ROM 393,216 B = 6×16,384×32 已满）；③ 精度：BPE-int8 只到"局部通顺的碎片"（v27 2.57 bpb）；结构主因（精确 RMSNorm）已落地，容量（L3/F384）与温度已排除（`docs/90` §20–§21） |
+| **已知限制（仍在）** | ① 吞吐：v28 decode **58,449 拍/token** = 权重流（64-bit 口下限 **49,216** 拍）的 **84%**（GEMM 41.5k + LM 8.8k ≈ 98% 流下限）+ attn 5.1k + SwiGLU 1.7k + 其余 ~2.2k；再提速需更宽权重口（BRAM 无空间）或提频/多 bank；prefill 19,524 拍/token（GEMM 12.6k 64% + attn 3.4k 18% + SwiGLU 1.7k 9% + LM 0.7k 4% + 其余 5%）；② 规模 393,728 参数（int8 ROM 393,216 B = 6×16,384×32 已满）；③ 精度：BPE-int8 只到"局部通顺的碎片"（v27 2.57 bpb）；结构主因（精确 RMSNorm）已落地，容量（L3/F384）与温度已排除（`docs/90` §20–§21）；**12/17 22:20 后补测**：QAT 10k 与 int4-per-row+QAT 6k 均负（new bpb +0.0147 / +0.0655），L3F320-int4 净收益 ≤0 判负，唯一可行正收益为 L3F176-int8（≤−0.02 bpb，未实施；§25–§26） |
 
 **复现**：
 1. 仿真：`pwsh -File scripts/sim.ps1` → ALL PASS（10 tb）
@@ -147,6 +148,7 @@ D:\Xilinx\Vivado\2020.2\bin\xsdb.bat results\_v23_board_all.tcl
    （加宽即 96→128 块，超 BRAM）；int4 下 FFN=448 会超出位平面 ROM 的 32,768 字悬崖，FFN=384 精度
    低于 v16 → 未采用（`docs/90_experiment_report.md` §10）。
    **12/16 容量探针复核**（§20）：FFN=384 Δbpb +0.002/−0.009（加宽无效）；L=3 为 −0.041/−0.064 但 int8 装不下；L3F176（同参数深窄）−0.011/−0.024 需 RTL 层循环 → 暂不做。
+   **12/17 补测**（§25–§26）：QAT 10k（new 2.5842 vs 2.5695）与 int4-per-row+QAT 6k（2.6350 vs 2.5695）均负 → int4 格点代价 > L3F320 容量收益，L3F320-int4 判负；L3F176-int8 仍装得下（391,936 B），是唯一可行正收益路线（≤−0.02 bpb，估 3–4 h RTL，未实施）。
 
 7. **生成文本弱**：44 万参数 + 512 BPE 词表，贪心/采样文本时常循环或不成句（bpb 已明显变好，但语言质量仍远低于人写；
    这是规模上限而非 bug；v27 已按结构消融把数值结构主因修掉（精确 RMSNorm，bpb −0.14~−0.17），下一步见 `docs/90` §21–§22）。

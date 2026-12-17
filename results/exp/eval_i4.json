@@ -1,0 +1,87 @@
+{
+ "ckpt": "trained_bpe_i4_qat.npz",
+ "grid": "per-row int4 (denom=7,qmin=-8) lin weights; emb int8; gamma int8",
+ "hard": true,
+ "evals": {
+  "old": {
+   "source": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\data\\eval_old_100k.bin",
+   "bytes": 100000,
+   "bpe_tokens": 42919,
+   "long": {
+    "128": {
+     "seq": 128,
+     "n_windows": 335,
+     "n_tokens": 42880,
+     "target_bytes": 99912,
+     "avg_bytes_per_token": 2.330037,
+     "sigma_own": 40401.5703,
+     "sigma_raw": 40401.5703,
+     "acc": 0.15518,
+     "acc_ci": [
+      0.1515,
+      0.1593
+     ],
+     "acc_pct": 15.518,
+     "acc_ci_pct": [
+      15.15,
+      15.93
+     ],
+     "seconds": 2.64,
+     "own": {
+      "ce_cal": 4.42027,
+      "ce_cal_ci": [
+       4.4065,
+       4.434
+      ],
+      "bpb_cal": 2.73691,
+      "bpb_cal_ci": [
+       2.7188,
+       2.7561
+      ],
+      "sigma": 40401.5703
+     }
+    }
+   }
+  },
+  "new": {
+   "source": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\data\\eval_new_1m.bin",
+   "bytes": 1000133,
+   "bpe_tokens": 428894,
+   "long": {
+    "128": {
+     "seq": 128,
+     "n_windows": 3350,
+     "n_tokens": 428800,
+     "target_bytes": 999896,
+     "avg_bytes_per_token": 2.331847,
+     "sigma_own": 40286.4414,
+     "sigma_raw": 40286.4414,
+     "acc": 0.1812,
+     "acc_ci": [
+      0.18,
+      0.1826
+     ],
+     "acc_pct": 18.12,
+     "acc_ci_pct": [
+      18.0,
+      18.26
+     ],
+     "seconds": 13.77,
+     "own": {
+      "ce_cal": 4.25894,
+      "ce_cal_ci": [
+       4.2546,
+       4.2635
+      ],
+      "bpb_cal": 2.63497,
+      "bpb_cal_ci": [
+       2.6291,
+       2.6408
+      ],
+      "sigma": 40286.4414
+     }
+    }
+   }
+  }
+ }
+}

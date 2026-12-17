@@ -1,0 +1,4 @@
+[i4] loaded+recalibrated in 0.6s (per-row int4 weights, emb int8)
+[i4] eval=old seq=128 acc=15.518% CE=4.4203 bpb=2.7369 bpbCI=[2.7188, 2.7561] accCI=[15.15, 15.93] sigma=40401.6 (2.64s)
+[i4] eval=new seq=128 acc=18.120% CE=4.2589 bpb=2.6350 bpbCI=[2.6291, 2.6408] accCI=[18.0, 18.26] sigma=40286.4 (13.77s)
+[i4] wrote results\exp\eval_i4.json

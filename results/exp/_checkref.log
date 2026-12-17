@@ -1,0 +1,1 @@
+[check] torch-hard vs ref_int：逐位一致 = True，最大差 = 0，argmax 一致 = True
