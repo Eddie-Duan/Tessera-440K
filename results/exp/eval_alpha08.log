@@ -1,0 +1,6 @@
+[ablate2] variant=base steps=15000 seed=20261210 ckpt=abl_alpha08.npz
+[eval eval_old_100k hard=1] acc=16.73% bpb=2.7031 (ce=4.3658, sigma=45320.8)
+[eval eval_new_1m hard=1] acc=19.23% bpb=2.6036 (ce=4.2082, sigma=45128.6)
+[eval eval_old_100k hard=0] acc=16.64% bpb=2.7015 (ce=4.3631, sigma=45340.9)
+[eval eval_new_1m hard=0] acc=19.18% bpb=2.6017 (ce=4.2052, sigma=45144.8)
+[ablate2] saved results\exp\eval_alpha08.json

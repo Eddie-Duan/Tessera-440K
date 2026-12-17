@@ -9,15 +9,16 @@ Zynq-7020 上的一个 44 万参数 Transformer 推理加速器：**用真实硬
 
 ---
 
-## 0. 当前状态（2026-12-17，v28 = v27 + 64-bit 权重口：仿真+构建通过；**上板待板卡重连**；decode **58.4k 拍/token（1.85×）**、prefill(12) **234,292 拍（−4.2%）**）
+## 0. 当前状态（2026-12-17，v28 = v27 + 64-bit 权重口：仿真+构建+**上板通过**；decode **58.4k 拍/token（1.85×）**、TTFT **1.12–13.19 ms**、TPOT **1.20–1.30 ms**（COM11 实测）、prefill(12) **234,292 拍（−4.2%）**）
 
 | 项 | 状态 |
 |---|---|
 | **v28（12/17 12:14–13:02，64-bit 权重口）** | 权重 ROM 改 **6×16,384×32 同址读 + 2 位组 mux 拼 64-bit 字**（96 RAMB36，与 v27 相同；`probe4` 实测）；`waddr[15:0]/wdata[63:0]` 贯通 `tess_axil`/`tess_top`/`sched`/`gemm_row`；`make_hexmem` 出 `w0..w5.mem`；`gemm_row` 1 字/拍载入（E=klen/8 拍/行，公式 `4E+(nq−1)·max(4E,nt·(E+4))+nt·(E+4)`，nt=1 特例 `4E·nq+E+4`）；LM Head 1 拍/切片（18 拍/行）；emb 16 字/token。仿真 **10/10 ALL PASS**（tb_model 8 步总拍 **643,427**，v27 1,002,549 → **−35.8%**）；构建 post-synth WNS **+6.117**、impl **+3.039 / +0.048**（TNS/THS 0、0 违例）；LUT **16630**、FF 6210、BRAM **116.5/140**、DSP **66**。 |
-| **板上逐 token 对拍** | ⏳ **待板卡连接**（12:45/12:57 检查：本机无 COM 端口、无 CH340/FTDI 设备、`xsdb` 无目标）。bit 已归档 `results/bit_v28/tessera_ps_v28.bit`（SHA256 `EF75A5F36D36B794E5CB7BE3B04CBC5556D3DDC237C05F81211BC617C536A3FA`，4,045,674 B）。连上后：`xsdb.bat results\_program_v28.tcl` → `xsdb.bat results\_v28_board_all.tcl` → `python results\_v28_verify_board.py` → 重跑 `_program_v28.tcl` → `pwsh -File results\exp\run_e1e2_v28.ps1 -Port COM11` |
+| **板上逐 token 对拍** | ✅ **已上板通过（12/17 22:08–22:10）**：5/5 贪心 48 token 全对 (`ItWas`/`zzzzzzzz`/`First:\n\n`/`ROMEO:`/`tessera!` 均 **48/48**)、T1 两次逐位一致、T1/T2 前 8 = tb RUN1/RUN3；`results/hw_v28_all.log`、`results/exp/_v28_board*.json`。bit `results/bit_v28/tessera_ps_v28.bit`（SHA256 `EF75A5F36D36B794E5CB7BE3B04CBC5556D3DDC237C05F81211BC617C536A3FA`，4,045,674 B）。流程：`_program_v28.tcl` → `_v28_board_all.tcl` → `_v28_verify_board.py`（重烧）→ `run_e1e2_v28.ps1 -Port COM11` |
 | 默认 prompt `It was the best of times, it was`（12 BPE token） | 贪心 48 token = golden **48/48**（v28 与 v27 权重/语义相同、golden 未变；仿真 tb_model/tb_sample 已验） |
-| `zzzzzzzz` / `First:\n\n` / `ROMEO:` / `tessera!` | 贪心 48 token = golden 48/48（仿真已验；上板待重连） |
-| **采样** | T=1 两次逐位一致；T1/T2 前 8 = `[65,15,0,39,93,83,222,121]` / `[109,62,174,104,207,73,167,105]`（与 v27 相同；仿真 tb_sample 已验） |
+| `zzzzzzzz` / `First:\n\n` / `ROMEO:` / `tessera!` | 贪心 48 token = golden 48/48（仿真 + 上板均 48/48） |
+| **采样** | T=1 两次逐位一致；T1/T2 前 8 = `[65,15,0,39,93,83,222,121]` / `[109,62,174,104,207,73,167,105]`（与 v27 相同；仿真 tb_sample + 上板均验） |
+| **上板 E1/E2（COM11 安静固件 `TESS_TOK_LOG=0`，12/17 22:08–22:10，20 次全部确定）** | TTFT **1.12 / 1.24 / 1.36 / 2.39 / 3.14 / 4.69 / 4.29 / 8.35 / 13.19 ms**（NP 1/2/3/6/8/12/11/21/32）；TPOT **1.198–1.301 ms**（NP1 1.198 → NP32 1.301）；e2e(ItWas, 48 tok) **57.5 ms（835 tok/s, NP1）→ 74.4 ms（645 tok/s, NP32）**；`results/hw_measure_v28.{csv,log}`，并入 `results/hw_measure.csv`（+21 行，含 E0 基线行） |
 | **仿真** | `pwsh -File scripts/sim.ps1` → **ALL PASS**（10 tb：tb_axil **118/118**、tb_gemm_row 144/144 **cycles=772**、tb_gemm_simple 16/16 **cycles=32**、tb_kv 2048/2048、tb_lcd_text 16/16、tb_model E2E 8 步 × 512 logits 逐值相等 **cycle=643,427**、tb_norm 84/84 cycles=387、tb_sample PASS、tb_softmax 16/16 200、tb_uart 5/5） |
 | 时序/资源（v28） | 实现后 **WNS +3.039 ns / WHS +0.048 ns**（post-synth +6.117；TNS/THS 0，0 违例）；Slice LUT **16630**、FF 6210、BRAM **116.5/140**（116 RAMB36 + 1 RAMB18）、DSP **66** |
 | **v28 改了什么** | ① ROM 6×16,384×32 数组 + 同址读 + 2 位组 mux → 64-bit 权重口（`mem/hex/w0..w5.mem`）；② `gemm_row` 64-bit：1 字/拍载入（E 拍/行）、`wbase/waddr` 16-bit、新载入公式；③ LM Head 1 拍/切片（16×S_M4 + S_M4B + S_M3；首行 S_M2 共 19 拍/行）；④ emb 16 字/token（`S_E1/S_E2/S_E3`，2 拍/字）；⑤ `sched` 基址 = `A_*/8`、`wb_*`/`c_waddr`/`gemm_waddr` 16-bit、`wb_gate_ch = wb + gch*2048`；⑥ `make_hexmem.py`/`run_all.py` 自检/`export_mem.py`/`ref_int.py`（N_ARRAYS=6, ARRAY_DEPTH=16,384）、`scripts/bd.tcl`、6 个 tb 的权重模型；`probe4` 证实 6×16,384×32 = 96 RAMB36（同 v27）。 |

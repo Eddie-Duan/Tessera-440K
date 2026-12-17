@@ -319,7 +319,8 @@ GEMM 输出上，救不了起点精度；emb 占参数量的 16.6%，留 int8 �
 - 产物：`results/bit_v25/tessera_ps_v25.bit`（4,045,674 B，SHA256 `89C74C33…19893F`）、`results/bit_v25/tessera_ps_v25.xsa`（1,266,301 B，SHA256 `822ED9F1…2E96113`）；副本 `prj/tessera_ps/tessera_ps_v25.{bit,xsa}`。
 - 仿真：`results/exp/deploy_v25_sim.log` **10/10 ALL PASS**；tb_model E2E 8 步 × 512 logits **逐值相等**，总拍 **1,028,481**（v24 1,094,009，−6.0%）；tb_axil 113/113；tb_gemm_row 144/144 cycles=1412；tb_sample PASS。
 - 周期（`results/exp/cycles_summary_v25.txt`）：prefill(12) **261,786 拍**（v24 269,977，−3.0%）；decode **109,529 拍/token**（v24 117,720，**−6.9%**；与设计预测 −8,191 一致）。
-- **上板：未做**——13:57 构建完成时本机已无 COM/FTDI 设备（板卡 USB 断开，`xsdb` `no targets`），板仍跑 v24；v25 与 v24 权重/协议/固件/golden 相同，回退只换 bit。
+- **上板（12/17 22:07–22:10，COM11 + JTAG）**：`_program_v28.tcl` 两次（BIT/ELF/RUN OK）→ `_v28_board_all.tcl` → `_v28_verify_board.py`：**5/5 贪心 48 token 全部 48/48**（`ItWas`/`zzzzzzzz`/`First:\n\n`/`ROMEO:`/`tessera!`）、T1 两次逐位一致、T1/T2 前 8 = tb RUN1/RUN3（`results/hw_v28_all.log`、`results/exp/_v28_board*.json`）。
+- **E1/E2（COM11 安静固件 `TESS_TOK_LOG=0`，`run_e1e2_v28.ps1 -Port COM11`，20 次全部确定）**：TTFT **1.12/1.239/1.361/2.392/3.143/4.686/4.295/8.351/13.194 ms**（NP 1/2/3/6/8/12/11/21/32）；TPOT **1.198/1.202/1.205/1.215/1.222/1.235/1.232/1.265/1.301 ms**；e2e(ItWas, 48 tok) **57.5 ms（835 tok/s, NP1）→ 74.4 ms（645 tok/s, NP32）**；`results/hw_measure_v28.{csv,log}` 已并入 `results/hw_measure.csv`（+21 行，含 E0 行）。TTFT(12) 4.69 ms（v27 9.68 ms，−51.6%；与仿真 234,292 拍 = 4.69 ms 吻合）；TPOT(NP1) 1.198 ms（v27 2.196 ms，−45.4%）；e2e(ItWas) 57.5 ms（v27 107 ms，−46%）。
 - 重连后验收：`_program_v25.tcl` → `_v25_board_all.tcl` → `_v25_verify_board.py` → `_program_v25.tcl` → `run_e1e2_v25.ps1 -Port COM11`；预期 TTFT(12) ≈ 5.24 ms、TPOT(12) ≈ 2.19 ms、e2e(NP=12) ≈ 109.7 ms / 437 tok/s。
 
 ## 15. v26（softmax_row 三遍流水）构建 + 上板验收（12/16 14:14–15:35；生产）
@@ -342,7 +343,7 @@ GEMM 输出上，救不了起点精度；emb 占参数量的 16.6%，留 int8 �
 - 精度：old **17.113% / 2.6793 bpb**、new **20.143% / 2.5695 bpb**（v21 部署 14.347/2.8165、16.233/2.7364 → −0.137/−0.167 bpb）；详见 `docs/90` §21–§22。
 - **v26 起 debug slot 48/49 语义**：48 = `{10'd0,T[21:0]}`、49 = `ss[20:0]`（旧为 `ksh`）。
 
-## 17. v28（64-bit 权重口）仿真 + 构建 + 周期（12/17 12:14–13:02；**上板待板卡重连**）
+## 17. v28（64-bit 权重口）仿真 + 构建 + 周期 + 上板（12/17 12:14–22:10）
 
 - 改动：ROM 改 **6×16,384×32 数组同址读 + 2 位组 mux 拼 64-bit 字**（96 RAMB36 不变；`probe4`）；`tess_axil`/`tess_top` 读口、`sched` 基址 `A_*/8` + `c_waddr/gemm_waddr/wb_*` 16-bit + emb 16 字/token + LM Head 18 拍/行、`gemm_row` 1 字/拍载入（`wdata[63:0]`，公式 `4E+(nq−1)·max(4E,nt(E+4))+nt(E+4)`，nt=1 → `4E·nq+E+4`）。权重/语义/golden 不变。
 - 仿真（`results/exp/deploy_v28_sim.log`，**10/10 ALL PASS**）：tb_axil 118/118；tb_gemm_row 144/144 **cycles=772**（v27 1412）；tb_gemm_simple 16/16 **cycles=32**（v27 44）；tb_kv 2048/2048；tb_lcd_text 16/16；tb_model E2E 8 步 × 512 logits 逐值相等（**cycle=643,427**，v27 1,002,549 → **−35.8%**；step0 234,292）；tb_norm 84/84 cycles=387；tb_sample 贪心 `[61,98,121,73,109,163,108,79]`、T1 `[65,15,0,39,93,83,222,121]`、T2 `[109,62,174,104,207,73,167,105]`（与 v27 逐位相同）；tb_softmax 16/16 200；tb_uart 5/5。

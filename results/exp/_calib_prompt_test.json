@@ -1,0 +1,180 @@
+{
+ "ckpt": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\trained.npz",
+ "candidates": {
+  "base5": {
+   "old_100k": {
+    "acc": 17.113,
+    "bpb": 2.67926,
+    "ce": 4.32716,
+    "sigma": 39549.1
+   },
+   "new_1m": {
+    "acc": 20.143,
+    "bpb": 2.56951,
+    "ce": 4.15313,
+    "sigma": 39366.3
+   },
+   "sh": {
+    "SH_WQ_L0": 11,
+    "SH_WK_L0": 11,
+    "SH_WV_L0": 11,
+    "SH_WO_L0": 13,
+    "SH_GATE_L0": 11,
+    "SH_UP_L0": 13,
+    "SH_DOWN_L0": 0,
+    "SH_WQ_L1": 13,
+    "SH_WK_L1": 12,
+    "SH_WV_L1": 12,
+    "SH_WO_L1": 12,
+    "SH_GATE_L1": 10,
+    "SH_UP_L1": 11,
+    "SH_DOWN_L1": 6,
+    "SH_AV_L0": 7,
+    "SH_AV_L1": 7,
+    "SH_ADD_L0": 1,
+    "SH_ADD_L1": 1
+   },
+   "n_calib": 5
+  },
+  "quick": {
+   "old_100k": {
+    "acc": 5.452,
+    "bpb": 3.05976,
+    "ce": 4.9417,
+    "sigma": 34826.1
+   },
+   "new_1m": {
+    "acc": 7.02,
+    "bpb": 2.98563,
+    "ce": 4.82571,
+    "sigma": 34907.4
+   },
+   "sh": {
+    "SH_WQ_L0": 11,
+    "SH_WK_L0": 12,
+    "SH_WV_L0": 11,
+    "SH_WO_L0": 13,
+    "SH_GATE_L0": 12,
+    "SH_UP_L0": 13,
+    "SH_DOWN_L0": 1,
+    "SH_WQ_L1": 13,
+    "SH_WK_L1": 13,
+    "SH_WV_L1": 12,
+    "SH_WO_L1": 11,
+    "SH_GATE_L1": 10,
+    "SH_UP_L1": 11,
+    "SH_DOWN_L1": 6,
+    "SH_AV_L0": 7,
+    "SH_AV_L1": 7,
+    "SH_ADD_L0": 2,
+    "SH_ADD_L1": 2
+   },
+   "n_calib": 23
+  },
+  "itwas": {
+   "old_100k": {
+    "acc": 6.329,
+    "bpb": 2.99042,
+    "ce": 4.82971,
+    "sigma": 35242.5
+   },
+   "new_1m": {
+    "acc": 8.434,
+    "bpb": 2.90891,
+    "ce": 4.70171,
+    "sigma": 35452.7
+   },
+   "sh": {
+    "SH_WQ_L0": 11,
+    "SH_WK_L0": 11,
+    "SH_WV_L0": 11,
+    "SH_WO_L0": 13,
+    "SH_GATE_L0": 12,
+    "SH_UP_L0": 13,
+    "SH_DOWN_L0": 0,
+    "SH_WQ_L1": 13,
+    "SH_WK_L1": 12,
+    "SH_WV_L1": 12,
+    "SH_WO_L1": 12,
+    "SH_GATE_L1": 11,
+    "SH_UP_L1": 11,
+    "SH_DOWN_L1": 6,
+    "SH_AV_L0": 7,
+    "SH_AV_L1": 7,
+    "SH_ADD_L0": 2,
+    "SH_ADD_L1": 2
+   },
+   "n_calib": 40
+  },
+  "prose64": {
+   "old_100k": {
+    "acc": 6.889,
+    "bpb": 2.98934,
+    "ce": 4.82796,
+    "sigma": 35883.7
+   },
+   "new_1m": {
+    "acc": 9.07,
+    "bpb": 2.89896,
+    "ce": 4.68562,
+    "sigma": 35983.0
+   },
+   "sh": {
+    "SH_WQ_L0": 11,
+    "SH_WK_L0": 12,
+    "SH_WV_L0": 11,
+    "SH_WO_L0": 13,
+    "SH_GATE_L0": 12,
+    "SH_UP_L0": 13,
+    "SH_DOWN_L0": 0,
+    "SH_WQ_L1": 13,
+    "SH_WK_L1": 12,
+    "SH_WV_L1": 12,
+    "SH_WO_L1": 12,
+    "SH_GATE_L1": 11,
+    "SH_UP_L1": 11,
+    "SH_DOWN_L1": 6,
+    "SH_AV_L0": 7,
+    "SH_AV_L1": 7,
+    "SH_ADD_L0": 2,
+    "SH_ADD_L1": 2
+   },
+   "n_calib": 64
+  },
+  "prose128": {
+   "old_100k": {
+    "acc": 6.817,
+    "bpb": 2.97265,
+    "ce": 4.80101,
+    "sigma": 35943.3
+   },
+   "new_1m": {
+    "acc": 8.983,
+    "bpb": 2.88652,
+    "ce": 4.66553,
+    "sigma": 36133.3
+   },
+   "sh": {
+    "SH_WQ_L0": 11,
+    "SH_WK_L0": 12,
+    "SH_WV_L0": 11,
+    "SH_WO_L0": 13,
+    "SH_GATE_L0": 12,
+    "SH_UP_L0": 13,
+    "SH_DOWN_L0": 1,
+    "SH_WQ_L1": 13,
+    "SH_WK_L1": 12,
+    "SH_WV_L1": 12,
+    "SH_WO_L1": 12,
+    "SH_GATE_L1": 11,
+    "SH_UP_L1": 11,
+    "SH_DOWN_L1": 6,
+    "SH_AV_L0": 7,
+    "SH_AV_L1": 7,
+    "SH_ADD_L0": 2,
+    "SH_ADD_L1": 2
+   },
+   "n_calib": 128
+  }
+ }
+}

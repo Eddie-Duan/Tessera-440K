@@ -1,0 +1,6 @@
+[calib base5] n=5 SH_ADD_L0=1 SH_ADD_L1=1 old=2.67926 (acc 17.113) new=2.56951 (acc 20.143) [17.5s]
+[calib quick] n=23 SH_ADD_L0=2 SH_ADD_L1=2 old=3.05976 (acc 5.452) new=2.98563 (acc 7.02) [14.8s]
+[calib itwas] n=40 SH_ADD_L0=2 SH_ADD_L1=2 old=2.99042 (acc 6.329) new=2.90891 (acc 8.434) [14.9s]
+[calib prose64] n=64 SH_ADD_L0=2 SH_ADD_L1=2 old=2.98934 (acc 6.889) new=2.89896 (acc 9.07) [19.0s]
+[calib prose128] n=128 SH_ADD_L0=2 SH_ADD_L1=2 old=2.97265 (acc 6.817) new=2.88652 (acc 8.983) [16.5s]
+[saved] C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\exp\_calib_prompt_test.json

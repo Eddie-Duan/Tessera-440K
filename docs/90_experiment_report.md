@@ -329,7 +329,9 @@ int8 的 q/k 均值约 65~75，16 维点积典型幅值 2.1×10⁴。`sat8((Q·K
 
 | # | 问题 | 状态 | 下一步 |
 |---|---|---|---|
-| 1 | 板上 decode 输出与仿真不同（`f_sat8` 负向饱和失效，WO 输出回绕） | **已解决**（v16）：`f_sat8` 改位级饱和；golden 48/48 | 加回归：tb 增加负端饱和用例 + 上板抓取 res_yb 对照（已含） |
+| 1 | 板上 decode 输出与仿真不同（
+`f_sat8` 负向饱和失效，WO 输出回绕） | **已解决**（v16）：
+`f_sat8` 改位级饱和；golden 48/48 | 加回归：tb 增加负端饱和用例 + 上板抓取 res_yb 对照（已含） |
 | 2 | BOOT.BIN 含旧 bit | 未处理 | 需用户授权写 SD |
 | 3 | `hard=True` QAT 反传 NaN | 已知缺陷 | 放弃该路径，或重写 STE |
 | 4 | 模型准确率 44.06%（目标 45%；新全量口径 v16 = old64 43.86 / new64 44.29，见 §9.1） | 差 0.94 点；教师 v2 → 43.88%（−0.18）；**量化/容量诊断（12/15）：int8 权重 +1.3 点、float 无增益 → 瓶颈是 44 万参数 student 容量**（`65_distill.md` §3.6） | **ROM 不增块内的容量加宽**（FFN 320→400，+15.6% 参数，仍在 64 块内）/ 更长训练 / 蒸馏超参；d=160/L=2 等更大 student 会超 32,768 字档位 → 128 块装不下；不再堆教师或单堆精度；seq128/语料 v2 配方 30k 满跑低 0.4–1.9 点，已否（§9.2） |
@@ -667,7 +669,13 @@ v16 判平（old 略正、new 略负）；且 F448_30k 不及 F448_8k（new128 �
 | 77 | v28 工具链（12:20–12:25） | `make_hexmem.py` 6 数组（`w0..w5.mem`，自检还原）、`bd.tcl` 列表、`export_mem.py`/`ref_int.py`（N_ARRAYS=6/ARRAY_DEPTH=16384）、`run_all.py` hexmem 自检改 6 数组 | `run_all` exit 0 全部通过（`deploy_v28_run_all.log`；自检数字同 v27）；踩坑：旧 3×32,768 自检 + `buf` int64 需转 uint8 |
 | 78 | v28 RTL + tb（12:22–12:43） | `gemm_row.sv`/`tess_axil.sv`/`tess_top.sv`/`sched.sv` 64-bit；`tbc` 子代理改 6 个 tb（tb_gemm_row/simple/model/sample/cycles/axil）；`run_all` → `sim.ps1` | xvlog 0 error；tb 单跑 PASS（772/32/118）；全量 sim 10/10 ALL PASS（tb_model 总拍 **643,427**，−35.8%）；`tb_sample` 与 v27 逐位相同 |
 | 79 | v28 周期拆解（12:37–12:43） | `tb_cycles.sv`（64-bit 权重模型）→ `cycles_summary_v28.txt` | prefill(12) **234,292**（−4.2%）；decode **58,449 拍/token**（1.85×；GEMM 41,470 + LM 8,756 ≈ 98% 流下限；总拍 84% 流下限） |
-| 80 | v28 构建（12:43–13:0x） | `bd.tcl` 干净重建；`_mk_v28_scripts.py` 生成 board/E1E2 脚本与 golden | post-synth +{F['wns_synth']}、impl **+{F['wns_impl']}**/{F['whs_impl']}；LUT {F['lut_total']}、FF {F['ff']}、BRAM {F['bram']}/140、DSP {F['dsp']}；bit SHA `{F['bit_sha']}`；**上板待板卡重连**（本机无 COM/FTDI/xsdb 目标） |
+| 80 | v28 构建（12:43–13:0x） | `bd.tcl` 干净重建；`_mk_v28_scripts.py` 生成 board/E1E2 脚本与 golden | post-synth ++6.117、impl **++3.039**/+0.048；LUT 16,630、FF 6,210、BRAM 116.5/140、DSP 66；bit SHA `EF75A5F3…C536A3FA`；**上板待板卡重连**（本机无 COM/FTDI/xsdb 目标） |
+| 81 | 精度：标定 prompt 实验（12/17 19:56–19:58） | `_calib_prompt_test.py`：5 组标定序列 × 同 v27 权重 | 现用 5-token `tessera!` 最佳（2.6793/2.5695）；23–128 token 自然 prompt 令自动 `SH_ADD` 选到 2 → 掉 0.3–0.4 bpb；标定杠杆关闭 |
+| 82 | 精度：蒸馏配方探针（19:59–20:54） | 15k×4：α=0.8 / T=2.0 / SH_ADD+1 / seed2；`eval_bpe_i8` 复核 T=2 CI | α=0.8（2.7032/2.6036）与 SH_ADD+1（2.6963/2.5918）更差；T=2 old 2.6486 / new 2.5415（new CI 不重叠 −0.028）但 acc 显著降（−0.77/−1.54 pt）→ 取舍不替换；seed2 CUDA OOM 崩于 ~4.4k 未重跑 |
+| 83 | 精度：证据边界（21:15–21:18） | 读 `teacher_bpe.meta.json`/`results/bpe/teacher_eval.log`、docs/90 行 73/334、§20–§21 消融与容量账 | 教师 1.7568 bpb ≪ 学生 2.57 → 非瓶颈；QAT 早因 NaN 放弃；L3/F384 超 ROM 预算（393,216 B 已满）；结构单项（sat8/EXP_STEP/SCORE_SH）已消融均更差 |
+| 84 | 精度：长训练 60k（19:59–21:54） | `exp_bpe_i8.py --steps 60000`（其余同 v27）→ `eval_bpe_i8` | 更差：val8 3.9421/20.03%、full 3.9399/20.23%（v27 3.8451/20.58%）；old 2.6890/16.954、new 2.5823/19.663（v27 2.6793/2.5695）→ 退火拉长不是增益；负结果、生产维持 v27 |
+| 85 | v28 上板验收（22:07–22:10） | `_program_v28.tcl`、`_v28_board_all.tcl`、`_v28_verify_board.py`、`run_e1e2_v28.ps1 -Port COM11`、`_merge_hw_measure_v28.py` | 5/5 贪心 48/48；T1 两次一致；T1/T2=tb；E1/E2：TTFT 1.12–13.19 ms（NP 1→32）、TPOT 1.198–1.301 ms、e2e 57.5–74.4 ms（835→645 tok/s）；`hw_measure.csv` +21 行 |
+| 86 | 精度：低 LR 续训 warm-start（22:00–22:04） | `exp_bpe_i8 --init v27 --steps 10000 --lr 5e-5` | val8 3.9903@5000（v27 3.8528）→ 更差；~5.1k 因僵尸进程 pid 19124 占显存 OOM 终止；判负不重跑 |
 
 | — | **未执行/未做** | ① S0-30k 对照（大概率复现 v16）；★ 精确 RMSNorm 已做（v27，§21/§22）；② byte-on-corpus_v2 对照（BPE 归因）；③ 更强 seq128 teacher / 更大模型；④ FFN>320（int8 下 ROM 393,216 B = 6×16,384×32 已满，需重排/外挂）；⑤ `docs/50` E0–E7：E1/E2 已测（§14.1）、v22 流水化（§14）、E6 双缓冲（v23，§15）、E5 行并行（v24，§16）、LM Head 流水（v25，§17）、softmax 流水（v26，§18）、**C 64-bit 权重口已构建（v28，§23；上板待板卡重连）**；E7 合并、attn 行并行、B（attn 流水）未做；⑥ 板级 v28 上板验收（等板卡重连）；⑦ 板级采样温度复核（v21 沿用 v18 shift 11/12，tb/板已一致）；**⑧ 精度方向容量/结构探针已做（§20）**；**v27 精度部署已完成（§21/§22）** | — | 留给下一轮，按需授权 | `docs/50_technique.md`、`docs/65` §3.6 |
 
@@ -1450,11 +1458,81 @@ TTFT(ms)：NP1 **2.114**、NP2 2.235、NP3 2.358、NP6 2.748、NP8 3.358、NP11 
 - 产物：`results/bit_v28/tessera_ps_v28.bit`（4,045,674 B，SHA256 `EF75A5F36D36B794E5CB7BE3B04CBC5556D3DDC237C05F81211BC617C536A3FA`）、`tessera_ps_v28.xsa`（1,272,666 B，`F940B6442948E317428E5BF5CDD4CD9AB8BD5BFD95ABFD2235933479D351E173`）；报告 `results/exp/int8_v28_synth/`；副本 `prj/tessera_ps/tessera_ps_v28.{bit,xsa}`。
 - 构建注意：`prj/tessera_ps` 已清空重建（保留 v27 的 impl 通过增量规则失效 → 干净重建）；BD 仍为同一 `tessera_ps`（tess_axil 模块端口不变）。
 
-### 23.7 上板：待板卡重连
+### 23.7 上板：12/17 22:07–22:10 通过（板卡重连后）
 
-- 12:45–12:57 检查：`[System.IO.Ports.SerialPort]::GetPortNames()` = `[]`；`Get-PnpDevice -PresentOnly` 无 CH340/FTDI；`xsdb connect; targets` 无目标 → 本机无板卡 USB → v28 **未上板**（权重/语义/golden 与 v27 相同，仿真 tb_model/tb_sample 已逐值验证；板级验收待重连）。
-- 重连后脚本已备好（由 v27 脚本复制生成）：`_program_v28.tcl`、`_v28_board_all.tcl`、`_v28_verify_board.py`、`run_e1e2_v28.ps1`、`_merge_hw_measure_v28.py`。预期：5/5 贪心 48/48；板级 `[5]` 拍数 ≈ v27 × 0.54（`ItWas` 5,485,549 → ~2.9M）；TTFT(12) ≈ 5.24→**~2.9 ms**、TPOT ≈ 2.193→**~1.18 ms**（~850 tok/s）、48-token e2e ≈ 107→**~58 ms**。
+- 22:03 端口恢复（COM11=板载 CH340、COM14=外置 USB-TTL；FTDI `VID_0403 PID_6014` OK）。`_program_v28.tcl` 两次（BIT/ELF/RUN OK）→ `_v28_board_all.tcl` → `_v28_verify_board.py`：**5/5 贪心 48 token 全部 48/48**（`greedy_ItWas`/`greedy_zzzzzzzz`/`greedy_FirstNL`/`greedy_ROMEO`/`greedy_tessera`）、T1 两次逐位一致、T1/T2 前 8 = tb RUN1/RUN3；`results/hw_v28_all.log`。
+- E1/E2（COM11 安静固件 `TESS_TOK_LOG=0`，`run_e1e2_v28.ps1 -Port COM11`，20 次全部确定、与 v27 同固件）：TTFT **1.12/1.239/1.361/2.392/3.143/4.686/4.295/8.351/13.194 ms**（NP 1/2/3/6/8/12/11/21/32）；TPOT **1.198/1.202/1.205/1.215/1.222/1.235/1.232/1.265/1.301 ms**（对应 NP 1/2/3/6/8/12/11/21/32）；e2e(ItWas, 48 tok) **57.5 ms（835 tok/s, NP1）→ 74.4 ms（645 tok/s, NP32）**；`results/hw_measure_v28.{csv,log}` 并入 `results/hw_measure.csv`（+21 行，含 E0 行）。
+- 实测与预估：TTFT(12) **4.69 ms**（v27 9.68 ms，−51.6%）；TPOT(NP1) **1.198 ms**（v27 2.196 ms，−45.4%）；e2e(ItWas) **57.5 ms**（v27 107 ms，−46%）。
 
 ### 23.8 结论
 
-64-bit 权重口（6×16,384×32 同址读拼字）在 **BRAM 不增（116.5/140）** 的前提下把 decode 从 108,089 压到 **58,449 拍/token（1.85×）**、prefill(12) 244,506→234,292（−4.2%）；全量 10 tb ALL PASS 且 logits/采样与 v27 逐位一致；构建时序通过（WNS +3.039）。**上板验收待板卡重连**（权重/语义/golden 不变，只需换 bit）。下一步候选见 `docs/50` §9：B（attn 流水，prefill −2.2%）、D（attn 行并行）、E7 合并；decode 已近 64-bit 权重流下限（84%），继续提速需更宽权重口或提频。
+64-bit 权重口（6×16,384×32 同址读拼字）在 **BRAM 不增（116.5/140）** 的前提下把 decode 从 108,089 压到 **58,449 拍/token（1.85×）**、prefill(12) 244,506→234,292（−4.2%）；全量 10 tb ALL PASS 且 logits/采样与 v27 逐位一致；构建时序通过（WNS +3.039）。**上板验收 12/17 22:07–22:10 通过**（5/5 贪心 48/48、T1/T2 与 tb 一致；E1/E2 实测见 §23.7）。下一步候选见 `docs/50` §9：B（attn 流水，prefill −2.2%）、D（attn 行并行）、E7 合并；decode 已近 64-bit 权重流下限（84%），继续提速需更宽权重口或提频。
+
+## 24. 精度第二轮：标定 prompt / 蒸馏配方 / 长训练 / 证据边界（12/17 19:47–22:10）
+
+### 24.1 授权与口径
+
+- 用户 12/17 19:47 授权继续做精度提升，并列出候选杠杆：① 结构消融单项（sat8 截断 / `EXP_STEP` / `SCORE_SH`）② 更长/更好训练 ③ 更大教师/语料 ④ 容量（L3 / F384）⑤ QAT ⑥ 标定 prompt；同时允许改硬件（"榨干 7Z020"）。
+- 本轮纪律：只做**可判读**且不新增硬件风险的探针（v28 的结构提速单列 §23）；**有确证收益才重训/重导/构建/上板/推送**，没有收益就如实记负结果、不替换生产。
+- 生产基线：**v27**（BPE-int8，精确 RMSNorm，`SH_ADD=1`，`ffn=320`，`L2`）。`eval_bpe_i8` 口径：
+  - `old_100k`（8be97b61…）：bpe **2.67926 bpb**（CI 2.6606–2.6985）/ acc **17.101%**（16.73–17.48）
+  - `new_1M`（1023e2f2…）：bpe **2.56951 bpb**（CI 2.5639–2.5752）/ acc **20.143%**（20.01–20.28）
+- 评估口径：`tools/tessera/bpe/eval_bpe_i8.py`（BPE 主表 + 字节对照；`bpb_cal = CE(z/σ_own)/ln2/avgB`；hard=True 为部署口径、soft 为浮点对照；bootstrap CI n_boot=1000）。探针统一 15k 步、同 seed（20261210）、其余同 v27 重训配方（T=1.0, α=0.5, seq128, batch32, lr3e-4, warmup500, recal250）。
+
+### 24.2 标定 prompt（`_calib_prompt_test.py`，19:56–19:58）
+
+同一 v27 权重、只改 `quantize.calibrate` 使用的 token 序列（影响自动 `SH_ADD` 与 per-row 表；不改变训练权重）：
+
+| 标定序列 | token 数 | SH_ADD L0/L1 | old bpb / acc | new bpb / acc |
+|---|---|---|---|---|
+| `tessera!`（现用，BPE `[80,388,96,61,3]`） | 5 | **1 / 1** | **2.67926 / 17.113** | **2.56951 / 20.143** |
+| "The quick brown fox jumps over the lazy dog." | 23 | 2 / 2 | 3.05976 / 5.452 | 2.98563 / 7.020 |
+| "It was the best of times, it was the worst of times." | 40 | 2 / 2 | 2.99042 / 6.329 | 2.90891 / 8.434 |
+| val 文本前 64 BPE token | 64 | 2 / 2 | 2.98934 / 6.889 | 2.89896 / 9.070 |
+| val 文本前 128 BPE token | 128 | 2 / 2 | 2.97265 / 6.817 | 2.88652 / 8.983 |
+
+**结论**：现用 5-token `tessera!` 标定最好；"更自然/更长"的标定会令自动 `SH_ADD` 选到 2（每层残差更新减半），**掉 0.3–0.4 bpb**。→ 标定杠杆关闭，保持现状（`quantize.CALIB_PROMPT` 与固件/文档一致）。
+
+### 24.3 蒸馏配方探针（15k 步，19:59–20:54）
+
+| 配方 | ckpt | best val8 / full-val (loss, acc) | hard old bpb / acc | hard new bpb / acc | 结论 |
+|---|---|---|---|---|---|
+| v27 基线（30k，T=1.0，α=0.5） | `trained_bpe_i8_v27.npz` | 3.8528 / 3.8451, 20.58% | 2.6793 / 17.10 | 2.5695 / 20.14 | 生产 |
+| α=0.8（`--alpha 0.8`） | `abl_alpha08.npz` | 3.8210 / 3.8141, 19.62% | 2.70315 / 16.730 | 2.60356 / 19.233 | 差（不采用） |
+| T=2.0（`--T 2.0`） | `abl_T2.npz` | 3.9795 / 3.9725, 18.78% | **2.64856** / 16.341 | **2.54155** / 18.601 | bpb 好、acc 差 → 取舍 |
+| SH_ADD+1（`_ablate2.py`，每次 recal 把 `SH_ADD_L0/L1` +1） | `abl2_shadd.npz` | 3.9202 / 3.9177, 20.91% | 2.6963 / 17.689 | 2.59182 / 20.294 | 差（不采用） |
+| seed2（seed 777，`_ablate2.py`） | — | — | — | — | **CUDA OOM 崩于 ~4.4k**，未重跑 |
+
+- **T=2.0（CI）**：old 2.64856 [2.6302, 2.6665] vs v27 old 2.67926 [2.6606, 2.6985]（略重叠 → 边缘）；new 2.54155 [2.5358, 2.5471] vs 2.56951 [2.5639, 2.5752]（**不重叠 → 显著 −0.028**）。但 argmax acc：old 16.341 [15.97, 16.74] vs 17.113 [16.74, 17.49]；new 18.601 [18.47, 18.75] vs 20.143 [20.01, 20.28] → **显著更差（−0.77 / −1.54 pt）**。`σ_own` 从 39,549 / 39,366 降到 35,529 / 35,483 → T=2 的学生分布更软，温度标定后 bpb 更优，但裸 argmax 更差。
+- **处置**：不替换生产（bpb 改善与 argmax 下降互为取舍，且幅度小）；记录备查。α=0.8 与 SH_ADD+1 均明显更差 → 排除。
+- **seed2**：`abl2_seed2.err` = `torch.AcceleratorError: CUDA error: out of memory`（与 T=2 / α=0.8 共用 8 GB 卡、4 个训练进程并行时崩于 ~4.4k）；种子方差不是本轮目标，未重跑（教训：8 GB 卡上最多并行 2–3 个 15k 探针）。
+- **小坑**：多进程并发时 `pick_device()` 的 `torch.cuda.get_device_name(0)` 偶发抛 `AssertionError: Invalid device id`（首次启动 3 个进程全挂），重试即可；`_ablate2.py` 的 `shadd` 用包装 `Q.calibrate` 实现，日志里的 `SH_ADD extra=N` 是原值（实际已 +1）。
+
+### 24.4 长训练 60k（19:59–22:xx）
+
+- 配置：与 v27 重训完全一致（T=1.0、α=0.5、BPE、seq128、batch32、lr3e-4、warmup500、recal250），仅 `--steps 60000`。余弦退火被拉长：30k 时 LR 仍 1.6e-4（v27 在 30k 已退到末端），因此**不能拿中途 val 与 v27 直接比**。
+- 进度：20:47 @14000 best 4.1138；21:01 @21500 best 4.0088；21:12 @30300 best 3.9421；21:17 @34000 val 4.1416（best 3.9421）。
+- 结果（21:54 完成，6713 s）：`best_step=22500` val8 **3.9421 / 20.03%**；full-val **3.9399 / 20.23%**（v27: val8 3.8528/20.52%、full 3.8451/20.58% → 更差 **+0.095**）；`eval_bpe_i8`：old **2.68904 / 16.954%**、new **2.58230 / 19.663%**（v27: 2.67926/17.101、2.56951/20.143 → 两项均更差 ~+0.010/+0.013 bpb、acc −0.15/−0.48 pt）。
+- **原因**：同配方把余弦退火拉长到 60k，30k 时 LR 仍 1.6e-4（v27 在 30k 已退到 ~3e-5 末端），best 出现在 22,500（高 LR 段）→ 60k 实际是“更慢退火”，不是“在收敛点多训”。**结论：步数/退火不是瓶颈，负结果，不替换生产。**
+- **低 LR 续训（warm-start）**：`exp_bpe_i8.py --init trained_bpe_i8_v27.npz --steps 10000 --lr 5e-5`；val8 @500=4.0752、@5000 最好 **3.9903**（v27 val8 3.8528）→ 即使从 v27 收敛点出发，lr 5e-5 仍明显更差；~5.1k 步因机器上残留僵尸进程（seed2 的 PID 19124 占显存）OOM 终止 → 判负，不重跑（**教训：训练结束后清残留 python 进程**）。
+
+### 24.5 未做项的证据边界
+
+- **QAT**：`hard=True` 的反传经 `floor`+`frexp` 产生 `inf` → 训练发散/NaN（台账行 17/33 已记），要可用需重写 STE；成本高、收益未知 → 本轮不做。
+- **更大教师 / 语料**：`teacher_bpe.meta.json`：10,818,048 参数（6 层、d384、H12、FFN1024、6000 步），`val_loss_seq128=2.7076 / acc 34.64%`；`results/bpe/teacher_eval.log`：`new_1M` BPE **1.7568 bpb / 32.72%** ≪ 学生 2.57 → **教师不是瓶颈**。训练语料 29.2 MB（≈28.8M BPE token，≈73 token/参数）也与"学生欠拟合"一致（§21 证据）→ 换教师/加语料不解决。
+- **容量（L3 / F384）**：int8 权重 `L=2,FFN=320` 已是 393,216 B = 6×16,384×32 = 96/140 RAMB36（v28 全系统 116.5/140）；L=3 int8 = 557,056 B（136 块）→ 超预算；F384 = 442,368 B 亦超。要上容量必须重做 ROM 组织（emb 移 LUTRAM / 外部存储 / 重排）→ 硬件大改，本轮不做。此前（12/16）FFN 探针：F384/F448 在 int4 时代都装不下，int8 更紧；FFN=448 与 v16 打成平手（§11）。
+- **结构消融单项（sat8 / EXP_STEP / SCORE_SH）**：已有 12/16 消融（§21.2）：`attn_nat` 2.899/2.796、`attn_exp2` 2.867/2.776、`score_wide` 2.859/2.769、`sat_off` 3.197/3.124，全部差于 `norm_exact` 2.7096/2.6070 → 精确 RMSNorm 是主因且已落地 v27；其余结构项预期收益很小，未单项跑（成本：每个 15k 探针 ≈ 12–50 min GPU 争用）。
+- **未测**：更长上下文（seq>128 需重做 KV/位置）、更大词表（emb 变 int8 后 ROM 承压）、权重 4-bit/混合精度（v16–v19 已证 int4 掉 0.8–1.8 bpb）、QAT-2（STE 重写）。
+
+### 24.6 结论（截至 22:10）
+
+1. **生产维持 v27 权重**；v28 只是结构提速（逐位等价、golden 不变），**上板验收已通过（12/17 22:08，§23.7）**。
+2. **已证伪并关闭**：标定 prompt（保持 `tessera!` 5-token）、α=0.8、SH_ADD+1。
+3. **取舍未采纳**：T=2.0（bpb 改善 vs argmax 下降）。
+4. **长训练 60k 负结果**：val +0.095、bpb +0.010/+0.013 → 步数/退火不是瓶颈；低 LR 续训（warm-start）同样更差 → 训练已收敛，配方已到顶。
+5. 总体判断：在固定 44 万参数 + int8 ROM 预算下，v27 已是"配方+结构"的较强点；再上一档需要容量/硬件大改（L3 + ROM 重组，或更大模型）。
+
+### 24.7 产物与命令
+
+- 脚本：`results/exp/_calib_prompt_test.py`、`_ablate2.py`、`_patch_acc24_a.py`、`_patch_acc24_b.py`；探针 ckpt：`tools/tessera/bpe/abl_alpha08.npz`、`abl_T2.npz`、`abl2_shadd.npz`、`trained_bpe_i8_60k.npz`；JSON：`results/exp/eval_alpha08.json`、`eval_T2.json`、`abl2_shadd.json`、`bpe_i8_eval_T2.json`、`_calib_prompt_test.json`、`bpe_i8_60k_train.meta.json`。
+- 命令：`python -X utf8 -u tools\tessera\bpe\exp_bpe_i8.py --out tools\tessera\bpe\trained_bpe_i8_60k.npz --meta results\exp\bpe_i8_60k_train.meta.json --steps 60000`；评测 `python -X utf8 -u tools\tessera\bpe\eval_bpe_i8.py --bpe-ckpt <npz> --out results\exp\<json> --bpe-seqs 128 --byte-seqs 128 --no-cross --no-sensitivity --skip-gen --n-boot 1000`。

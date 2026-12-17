@@ -1,0 +1,284 @@
+{
+ "variant": "base",
+ "steps": 15000,
+ "seed": 20261210,
+ "calib": [
+  80,
+  388,
+  96,
+  61,
+  3
+ ],
+ "method": "TessNet hard=False (train.py, exact RMSNorm) + optional patches (_ablate2.py)",
+ "eval_hard": {
+  "eval_old_100k": {
+   "acc_pct": 16.341,
+   "bpb": 2.64856,
+   "ce_cal": 4.27757,
+   "sigma": 35529.0,
+   "seconds": 4.57
+  },
+  "eval_new_1m": {
+   "acc_pct": 18.601,
+   "bpb": 2.54155,
+   "ce_cal": 4.10794,
+   "sigma": 35482.8,
+   "seconds": 22.53
+  }
+ },
+ "eval_soft": {
+  "eval_old_100k": {
+   "acc_pct": 15.928,
+   "bpb": 2.65241,
+   "ce_cal": 4.28379,
+   "sigma": 35984.5,
+   "seconds": 0.46
+  },
+  "eval_new_1m": {
+   "acc_pct": 18.482,
+   "bpb": 2.54474,
+   "ce_cal": 4.11309,
+   "sigma": 35939.6,
+   "seconds": 3.44
+  }
+ },
+ "total_seconds": 32.3,
+ "ckpt_meta": {
+  "role": "student_distill",
+  "out": "tools\\tessera\\bpe\\abl_T2.npz",
+  "data": "",
+  "data_bytes": 29226298,
+  "steps": 15000,
+  "seconds": 3055.2,
+  "seq": 128,
+  "batch": 32,
+  "lr": 0.0003,
+  "warmup": 500,
+  "recal": 250,
+  "T": 2.0,
+  "alpha": 0.5,
+  "teacher": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\bpe\\teacher_bpe.npz",
+  "lscale": 32154.9,
+  "tscale": 2.699347,
+  "val_loss": 3.9725,
+  "val_acc": 0.1878,
+  "val_acc_t1": 0.1878,
+  "calib": {
+   "sh": {
+    "SH_WQ_L0": 10,
+    "SH_WK_L0": 10,
+    "SH_WV_L0": 10,
+    "SH_WO_L0": 8,
+    "SH_GATE_L0": 10,
+    "SH_UP_L0": 10,
+    "SH_DOWN_L0": 6,
+    "SH_WQ_L1": 10,
+    "SH_WK_L1": 10,
+    "SH_WV_L1": 10,
+    "SH_WO_L1": 8,
+    "SH_GATE_L1": 10,
+    "SH_UP_L1": 10,
+    "SH_DOWN_L1": 7,
+    "SH_AV_L0": 7,
+    "SH_AV_L1": 7,
+    "SH_ADD_L0": 2,
+    "SH_ADD_L1": 2
+   },
+   "extra": 2,
+   "passes": 8,
+   "maxabs": {
+    "SH_WQ_L0": 124749,
+    "SH_WK_L0": 82797,
+    "SH_WV_L0": 112631,
+    "SH_AV_L0": 16129,
+    "SH_WO_L0": 84457,
+    "SH_ADD_L0": 127,
+    "SH_GATE_L0": 115860,
+    "SH_UP_L0": 107957,
+    "SH_DOWN_L0": 34841,
+    "SH_WQ_L1": 105745,
+    "SH_WK_L1": 77796,
+    "SH_WV_L1": 96206,
+    "SH_AV_L1": 16129,
+    "SH_WO_L1": 62717,
+    "SH_ADD_L1": 127,
+    "SH_GATE_L1": 93973,
+    "SH_UP_L1": 117562,
+    "SH_DOWN_L1": 35561
+   }
+  },
+  "kind": "bpe_i8",
+  "weights": "int8 grid: W_QMAX=127, q_ste lower bound -127 (fp32 master weights stored)",
+  "wqmax": 127,
+  "grid": "int8",
+  "calib_tokens": [
+   80,
+   388,
+   96,
+   61,
+   3
+  ],
+  "calib_prompt_quantize_at_import": "[80, 388, 96, 61, 3]",
+  "seconds_wall": 3064.3,
+  "tokens_per_step": 4096,
+  "tokdir": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\bpe",
+  "sha256": "5083712adbc0722a7b867962b0eb8d7e20f03e83ce26d31486acf9599e35ac6d",
+  "sha256_teacher": "aa38666169a5fada1c113a77d123b44f73564e9c29087047a5f44f01311e1b5f",
+  "best_step": 11000,
+  "val8_best_loss": 3.9795,
+  "val8_best_acc_pct": 18.88,
+  "val_history": [
+   [
+    500,
+    4.9841,
+    6.18
+   ],
+   [
+    1000,
+    4.7407,
+    8.25
+   ],
+   [
+    1500,
+    4.4667,
+    10.28
+   ],
+   [
+    2000,
+    4.4323,
+    12.02
+   ],
+   [
+    2500,
+    4.2797,
+    13.4
+   ],
+   [
+    3000,
+    4.4139,
+    11.98
+   ],
+   [
+    3500,
+    4.1975,
+    14.77
+   ],
+   [
+    4000,
+    4.3617,
+    13.05
+   ],
+   [
+    4500,
+    4.112,
+    16.18
+   ],
+   [
+    5000,
+    4.6981,
+    8.77
+   ],
+   [
+    5500,
+    4.6431,
+    8.78
+   ],
+   [
+    6000,
+    4.1009,
+    17.11
+   ],
+   [
+    6500,
+    4.2169,
+    15.65
+   ],
+   [
+    7000,
+    4.1494,
+    16.57
+   ],
+   [
+    7500,
+    4.6633,
+    9.26
+   ],
+   [
+    8000,
+    4.5816,
+    9.87
+   ],
+   [
+    8500,
+    4.0085,
+    18.45
+   ],
+   [
+    9000,
+    4.1525,
+    16.98
+   ],
+   [
+    9500,
+    4.0904,
+    17.69
+   ],
+   [
+    10000,
+    4.4128,
+    12.21
+   ],
+   [
+    10500,
+    4.4606,
+    11.73
+   ],
+   [
+    11000,
+    3.9795,
+    18.88
+   ],
+   [
+    11500,
+    4.0776,
+    18.1
+   ],
+   [
+    12000,
+    4.0723,
+    17.81
+   ],
+   [
+    12500,
+    4.0308,
+    18.56
+   ],
+   [
+    13000,
+    4.0142,
+    18.67
+   ],
+   [
+    13500,
+    4.0229,
+    18.33
+   ],
+   [
+    14000,
+    4.0375,
+    18.18
+   ],
+   [
+    14500,
+    4.0167,
+    18.57
+   ],
+   [
+    15000,
+    4.0146,
+    18.59
+   ]
+  ],
+  "distill_line": "[distill] best val loss 3.9725  acc 18.78%  （T=1 裸 logits acc 18.78%）  15000 步 / 3055s"
+ }
+}
