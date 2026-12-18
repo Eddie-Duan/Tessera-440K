@@ -1,0 +1,13 @@
+CALIB_PROMPT = [80, 388, 96, 61, 3]
+
+--- Tn=5 (n_batch=1) ---
+  xn1_L0=24.4% q_lin_L0=16.9% k_lin_L0=16.9% v_lin_L0=17.5% wo_L0=20.3% xn2_L0=35.8% gate_L0=0.9% up_L0=0.9% down_L0=60.2% res_f_L0=3.0% gate_L1=27.1% up_L1=26.4% down_L1=21.6% res_f_L1=1.4% xn_final=35.5%
+
+--- Tn=32 (n_batch=2) ---
+  xn1_L0=26.8% q_lin_L0=18.4% k_lin_L0=20.0% v_lin_L0=9.7% wo_L0=5.6% xn2_L0=35.6% gate_L0=1.6% up_L0=3.2% down_L0=78.3% res_f_L0=8.1% gate_L1=22.9% up_L1=19.9% down_L1=22.5% res_f_L1=3.6% xn_final=37.2%
+
+--- Tn=64 (n_batch=2) ---
+  xn1_L0=27.0% q_lin_L0=18.4% k_lin_L0=19.9% v_lin_L0=9.9% wo_L0=3.6% xn2_L0=35.6% gate_L0=1.5% up_L0=3.1% down_L0=78.8% res_f_L0=8.1% gate_L1=22.9% up_L1=19.8% down_L1=22.4% res_f_L1=3.5% xn_final=37.3%
+
+--- Tn=128 (n_batch=2) ---
+  xn1_L0=27.0% q_lin_L0=18.4% k_lin_L0=20.0% v_lin_L0=10.0% wo_L0=2.2% xn2_L0=35.5% gate_L0=1.5% up_L0=3.2% down_L0=79.4% res_f_L0=8.0% gate_L1=22.8% up_L1=19.8% down_L1=22.3% res_f_L1=3.5% xn_final=37.3%

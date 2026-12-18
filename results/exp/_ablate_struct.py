@@ -49,6 +49,7 @@ import train_distill as TD                            # noqa: E402
 import eval_bpe as EB                                 # noqa: E402
 import ref_int as R                                   # noqa: E402
 import bpe as B                                       # noqa: E402
+import quantize as Q                                  # noqa: E402
 
 CALIB = [80, 388, 96, 61, 3]
 OUT_OLD = REPO / "results" / "exp" / "_probe_old.json"
@@ -120,8 +121,87 @@ def _sat8_relaxed(self, x):
     return torch.clamp(x, -32767.0, 32767.0)
 
 
+def _sat8_ste(self, x):
+    """前向不变（仍 clamp ±127），反向把饱和区的梯度改成 1（clipped STE）。
+
+    动机：soft 口径 sat8 = 裸 clamp，饱和区梯度 0；v27 健康度统计显示 norm 输出
+    27–37% 饱和、down_L0 79% 饱和 → 大量单元无梯度。只改梯度、不改函数（部署
+    语义不变），若有效 = 零 RTL 的纯训练改动。hard 口径仍返 clamp（评测一致）。
+    """
+    c = torch.clamp(x, -127.0, 127.0)
+    if self.hard:
+        return c
+    return c + (x - x.detach())
+
+
+def _calibrate_closure(weights, luts, tokens=None):
+    """calibrate 的「闭合」版：表轮询到收敛（rowmax 不再变）才停。
+
+    动机（_calib_closure.py，12/18）：原 calibrate 的终表取自 cal1/2/3 的 rowmax，
+    cal4/5/6 的更大 rowmax 不再回写 → 表不闭合（L0.down 在 5-token 上 gain·rowmax
+    p50=160、max=877，30–60% 饱和）。本函数把 cal4 改成「重算表→跑→再算表」的
+    收敛环（最多 6 轮，到表不再变化为止），其余（auto_sh/AV 冻结/RMS_TARGET/最终
+    校核趟）与 quantize.calibrate 完全一致。
+    """
+    from quantize import row_tables, _residual_rms, RMS_TARGET
+    tokens = list(CALIB if tokens is None else tokens)
+    model = R.Tessera(weights, luts, dict.fromkeys(R.SH_KEYS, 0))
+    model.auto_sh = True
+    model.cal_rows = {}
+    passes = 0
+    cal1 = {}
+    model._run(tokens, cal1)
+    passes += 1
+    sh = dict(model.sh)
+    av = ("SH_AV_L0", "SH_AV_L1")
+    for k in av:
+        sh[k] = max(0, R.bitlen(cal1.get(k, 0)) - R.POW2_SHIFT)
+    model.sh, model.freeze, model.pos = dict(sh), set(av), 0
+    cal2 = {}
+    model._run(tokens, cal2)
+    passes += 1
+    sh.update(model.sh)
+
+    tables = {nm: row_tables(model.cal_rows[nm])
+              for nm, _k in R.MAT_SH if nm in model.cal_rows}
+    for rnd in range(6):
+        for nm, (mul, shq) in tables.items():
+            model.mul[nm], model.shq[nm] = mul, shq
+        model.pos = 0
+        cal = {}
+        model._run(tokens, cal)
+        passes += 1
+        newt = {nm: row_tables(model.cal_rows[nm])
+                for nm, _k in R.MAT_SH if nm in model.cal_rows}
+        same = all(np.array_equal(tables[nm][0], newt[nm][0]) and
+                   np.array_equal(tables[nm][1], newt[nm][1]) for nm in tables)
+        tables = newt
+        if same:
+            break
+    model.cal_rows = None
+
+    if RMS_TARGET is not None:
+        extra = next((e for e in range(8)
+                      if _residual_rms(model, tokens, sh, e) <= RMS_TARGET), 7)
+        passes += extra + 1
+        for k in ("SH_ADD_L0", "SH_ADD_L1"):
+            sh[k] += extra
+    else:
+        extra = 0
+    model.sh, model.freeze, model.pos = dict(sh), set(R.SH_KEYS), 0
+    cal5 = {}
+    model._run(tokens, cal5)
+    passes += 1
+    return sh, cal5, passes, extra, tables
+
+
 def apply_variant(variant: str) -> None:
+    if variant in ("calib_long", "calib_closure", "calib_long_closure"):
+        return
     if variant == "base":
+        return
+    if variant == "sat_ste":
+        T._RS.sat8 = _sat8_ste
         return
     if variant == "norm_exact":
         T.TessNet.norm = _norm_exact
@@ -161,12 +241,15 @@ def eval_ckpt(ck, dev, hard, n_boot=300):
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--variant", required=True,
-                    choices=["base", "norm_exact", "attn_nat", "attn_exp2", "score_wide", "sat_off"])
+                    choices=["base", "norm_exact", "attn_nat", "attn_exp2", "score_wide", "sat_off",
+                             "calib_long", "calib_closure", "calib_long_closure", "sat_ste"])
     ap.add_argument("--steps", type=int, default=15000)
     ap.add_argument("--seed", type=int, default=20261210)
     ap.add_argument("--device", default="cuda")
     ap.add_argument("--out", default="")
     ap.add_argument("--ckpt", default="")
+    ap.add_argument("--calib-tokens", default="",
+                    help="comma-separated token ids (calib_long/calib_closure 用)");
     ap.add_argument("--skip-train", action="store_true", help="只评测已有 ckpt")
     a = ap.parse_args(argv)
 
@@ -177,7 +260,19 @@ def main(argv=None):
 
     print(f"[ablate] variant={tag} steps={a.steps} seed={a.seed} ckpt={ck_p.name}", flush=True)
     apply_variant(tag)
-    calib = M.pin_calib(CALIB)
+    if a.calib_tokens:
+        toks = [int(x) for x in a.calib_tokens.split(",") if x.strip()]
+    elif tag in ("calib_long", "calib_long_closure"):
+        toks = TD.load_tokens()[100000:100128].tolist()
+    else:
+        toks = list(CALIB)
+    calib = M.pin_calib(toks)
+    if tag in ("calib_closure", "calib_long_closure"):
+        def _cal_closure(weights, luts, tokens=None):
+            if tokens is None:
+                tokens = list(M._CALIB)
+            return _calibrate_closure(weights, luts, tokens=list(tokens))
+        Q.calibrate = _cal_closure
     print(f"[ablate] calib pinned={calib}", flush=True)
     EX.install(BPE)
 

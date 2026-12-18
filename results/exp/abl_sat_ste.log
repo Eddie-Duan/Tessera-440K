@@ -1,0 +1,36 @@
+[ablate] variant=sat_ste steps=15000 seed=20261210 ckpt=abl_sat_ste.npz
+[ablate] calib pinned=[80, 388, 96, 61, 3]
+[dev] cuda:0 NVIDIA GeForce RTX 5070 Laptop GPU (torch 2.11.0+cu130, TF32=off)
+[data] BPE tokens: train+val = 29,226,298 tok (val=435,060 tok, V=512, EOS id=0)
+[calib] phase=float SH_ADD extra=2
+[loss] 学生 logits 逐 token std=32154.9（固定温度口径，CE 起始 ≈ 6.24）
+[teacher] logits 逐 token std=2.699；T=1.0 alpha=0.5
+  step   100  loss 4.8531  lr 6.0e-05    13.5s (7.4 it/s)
+  step   200  loss 4.8102  lr 1.2e-04    26.0s (7.7 it/s)
+  [recal @ 250] SH_ADD extra=2
+  step   300  loss 4.5999  lr 1.8e-04    39.2s (7.7 it/s)
+  step   400  loss 3.8897  lr 2.4e-04    51.6s (7.8 it/s)
+  step   500  loss 3.6752  lr 3.0e-04    64.3s (7.8 it/s)
+  [recal @ 500] SH_ADD extra=3
+  [val @ 500] loss 7.0842 acc 0.58%  最好 7.0842  <- best（记住）
+  step   600  loss 3.9920  lr 3.0e-04    76.8s (7.8 it/s)
+  step   700  loss 4.0027  lr 3.0e-04    89.1s (7.9 it/s)
+  [recal @ 750] SH_ADD extra=3
+  step   800  loss 3.9653  lr 3.0e-04   100.9s (7.9 it/s)
+  step   900  loss 3.8817  lr 3.0e-04   111.1s (8.1 it/s)
+  step  1000  loss 3.9093  lr 3.0e-04   122.6s (8.2 it/s)
+  [recal @ 1000] SH_ADD extra=3
+  [val @ 1000] loss 6.5975 acc 0.63%  最好 6.5975  <- best（记住）
+  step  1100  loss 4.0344  lr 3.0e-04   134.5s (8.2 it/s)
+  step  1200  loss 3.8782  lr 3.0e-04   143.8s (8.3 it/s)
+  [recal @ 1250] SH_ADD extra=3
+  step  1300  loss 3.9625  lr 3.0e-04   157.1s (8.3 it/s)
+  step  1400  loss 4.0986  lr 2.9e-04   171.1s (8.2 it/s)
+  step  1500  loss 4.1655  lr 2.9e-04   184.7s (8.1 it/s)
+  [recal @ 1500] SH_ADD extra=3
+  [val @ 1500] loss 6.8185 acc 0.70%  最好 6.5975
+  step  1600  loss 4.2869  lr 2.9e-04   198.1s (8.1 it/s)
+  step  1700  loss 4.2585  lr 2.9e-04   211.3s (8.0 it/s)
+  [recal @ 1750] SH_ADD extra=3
+  step  1800  loss 4.2327  lr 2.9e-04   225.1s (8.0 it/s)
+  step  1900  loss 4.2379  lr 2.9e-04   239.3s (7.9 it/s)

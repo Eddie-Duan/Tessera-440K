@@ -1,0 +1,7 @@
+recalibrate extra = 1 SH_ADD_L0 = 1 SH_DOWN_L0 = 0
+deploy-table match: OK
+
+=== d31 clamp & down pre-sat8 (v27 deployed tables, 2 val batches) ===
+  d31_frac_at31: mean over batches = 87.25%
+  down_pre_L0: frac>127=79.26%  mean|y|=565.5  max=50804  frac>254=55.56%  frac>508=28.71%
+  down_pre_L1: frac>127=22.00%  mean|y|=88.2  max=1396  frac>254=5.10%  frac>508=0.46%

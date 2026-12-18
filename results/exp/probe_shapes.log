@@ -1,0 +1,417 @@
+[dev] cuda:0 NVIDIA GeForce RTX 5070 Laptop GPU (torch 2.11.0+cu130, TF32=off)
+[data] BPE train=28,791,238 tok  val=435,060 tok  V=512
+[teacher] logits 逐 token std=2.699  T=1.0 alpha=0.5
+[config L3F128] L=3 FFN=128 params=336,640  steps=15000
+  [L3F128] step   100 loss 3.4168    8.3s (12.0 it/s)
+  [L3F128] step   200 loss 3.2198   11.0s (18.1 it/s)
+  [L3F128] step   300 loss 3.0475   13.8s (21.7 it/s)
+  [L3F128] step   400 loss 2.7512   16.5s (24.3 it/s)
+  [L3F128] step   500 loss 2.5637   19.2s (26.1 it/s)
+  [L3F128] val @500 loss 4.6395 acc 10.73% best 4.6395  <- best
+  [L3F128] step   600 loss 2.4444   22.0s (27.2 it/s)
+  [L3F128] step   700 loss 2.3621   24.7s (28.3 it/s)
+  [L3F128] step   800 loss 2.3006   27.3s (29.3 it/s)
+  [L3F128] step   900 loss 2.2508   30.0s (30.0 it/s)
+  [L3F128] step  1000 loss 2.2101   32.7s (30.6 it/s)
+  [L3F128] val @1000 loss 4.0563 acc 17.43% best 4.0563  <- best
+  [L3F128] step  1100 loss 2.1761   35.4s (31.1 it/s)
+  [L3F128] step  1200 loss 2.1446   38.0s (31.5 it/s)
+  [L3F128] step  1300 loss 2.1197   40.7s (31.9 it/s)
+  [L3F128] step  1400 loss 2.1025   43.3s (32.3 it/s)
+  [L3F128] step  1500 loss 2.0852   46.0s (32.6 it/s)
+  [L3F128] val @1500 loss 3.8196 acc 21.16% best 3.8196  <- best
+  [L3F128] step  1600 loss 2.0658   48.6s (32.9 it/s)
+  [L3F128] step  1700 loss 2.0510   51.3s (33.2 it/s)
+  [L3F128] step  1800 loss 2.0426   54.0s (33.4 it/s)
+  [L3F128] step  1900 loss 2.0278   56.9s (33.4 it/s)
+  [L3F128] step  2000 loss 2.0210   59.5s (33.6 it/s)
+  [L3F128] val @2000 loss 3.7002 acc 22.94% best 3.7002  <- best
+  [L3F128] step  2100 loss 2.0123   62.1s (33.8 it/s)
+  [L3F128] step  2200 loss 2.0007   64.7s (34.0 it/s)
+  [L3F128] step  2300 loss 1.9984   67.5s (34.0 it/s)
+  [L3F128] step  2400 loss 1.9897   70.4s (34.1 it/s)
+  [L3F128] step  2500 loss 1.9832   73.3s (34.1 it/s)
+  [L3F128] val @2500 loss 3.6370 acc 23.75% best 3.6370  <- best
+  [L3F128] step  2600 loss 1.9776   76.0s (34.2 it/s)
+  [L3F128] step  2700 loss 1.9736   78.6s (34.3 it/s)
+  [L3F128] step  2800 loss 1.9681   81.3s (34.4 it/s)
+  [L3F128] step  2900 loss 1.9612   83.9s (34.6 it/s)
+  [L3F128] step  3000 loss 1.9564   86.5s (34.7 it/s)
+  [L3F128] val @3000 loss 3.5899 acc 24.44% best 3.5899  <- best
+  [L3F128] step  3100 loss 1.9533   89.2s (34.7 it/s)
+  [L3F128] step  3200 loss 1.9488   91.9s (34.8 it/s)
+  [L3F128] step  3300 loss 1.9434   94.6s (34.9 it/s)
+  [L3F128] step  3400 loss 1.9432   97.3s (34.9 it/s)
+  [L3F128] step  3500 loss 1.9390  100.6s (34.8 it/s)
+  [L3F128] val @3500 loss 3.5616 acc 24.94% best 3.5616  <- best
+  [L3F128] step  3600 loss 1.9376  103.2s (34.9 it/s)
+  [L3F128] step  3700 loss 1.9304  105.8s (35.0 it/s)
+  [L3F128] step  3800 loss 1.9339  108.4s (35.0 it/s)
+  [L3F128] step  3900 loss 1.9234  111.0s (35.1 it/s)
+  [L3F128] step  4000 loss 1.9261  113.6s (35.2 it/s)
+  [L3F128] val @4000 loss 3.5309 acc 24.97% best 3.5309  <- best
+  [L3F128] step  4100 loss 1.9177  116.2s (35.3 it/s)
+  [L3F128] step  4200 loss 1.9198  118.8s (35.3 it/s)
+  [L3F128] step  4300 loss 1.9120  121.6s (35.4 it/s)
+  [L3F128] step  4400 loss 1.9057  124.1s (35.4 it/s)
+  [L3F128] step  4500 loss 1.9072  126.7s (35.5 it/s)
+  [L3F128] val @4500 loss 3.4935 acc 25.67% best 3.4935  <- best
+  [L3F128] step  4600 loss 1.9013  129.3s (35.6 it/s)
+  [L3F128] step  4700 loss 1.8994  131.9s (35.6 it/s)
+  [L3F128] step  4800 loss 1.8945  134.4s (35.7 it/s)
+  [L3F128] step  4900 loss 1.8907  137.0s (35.8 it/s)
+  [L3F128] step  5000 loss 1.8890  139.5s (35.8 it/s)
+  [L3F128] val @5000 loss 3.4774 acc 25.99% best 3.4774  <- best
+  [L3F128] step  5100 loss 1.8835  142.1s (35.9 it/s)
+  [L3F128] step  5200 loss 1.8889  144.8s (35.9 it/s)
+  [L3F128] step  5300 loss 1.8829  147.3s (36.0 it/s)
+  [L3F128] step  5400 loss 1.8782  149.8s (36.0 it/s)
+  [L3F128] step  5500 loss 1.8821  152.4s (36.1 it/s)
+  [L3F128] val @5500 loss 3.4581 acc 26.56% best 3.4581  <- best
+  [L3F128] step  5600 loss 1.8759  155.1s (36.1 it/s)
+  [L3F128] step  5700 loss 1.8736  157.9s (36.1 it/s)
+  [L3F128] step  5800 loss 1.8729  160.4s (36.1 it/s)
+  [L3F128] step  5900 loss 1.8695  163.1s (36.2 it/s)
+  [L3F128] step  6000 loss 1.8729  165.8s (36.2 it/s)
+  [L3F128] val @6000 loss 3.4432 acc 26.88% best 3.4432  <- best
+  [L3F128] step  6100 loss 1.8726  168.4s (36.2 it/s)
+  [L3F128] step  6200 loss 1.8665  170.9s (36.3 it/s)
+  [L3F128] step  6300 loss 1.8656  173.7s (36.3 it/s)
+  [L3F128] step  6400 loss 1.8653  176.3s (36.3 it/s)
+  [L3F128] step  6500 loss 1.8665  178.8s (36.3 it/s)
+  [L3F128] val @6500 loss 3.4261 acc 27.44% best 3.4261  <- best
+  [L3F128] step  6600 loss 1.8646  181.6s (36.3 it/s)
+  [L3F128] step  6700 loss 1.8613  184.1s (36.4 it/s)
+  [L3F128] step  6800 loss 1.8658  186.6s (36.4 it/s)
+  [L3F128] step  6900 loss 1.8589  189.2s (36.5 it/s)
+  [L3F128] step  7000 loss 1.8581  191.9s (36.5 it/s)
+  [L3F128] val @7000 loss 3.4177 acc 27.48% best 3.4177  <- best
+  [L3F128] step  7100 loss 1.8598  194.4s (36.5 it/s)
+  [L3F128] step  7200 loss 1.8580  197.1s (36.5 it/s)
+  [L3F128] step  7300 loss 1.8556  199.9s (36.5 it/s)
+  [L3F128] step  7400 loss 1.8565  202.6s (36.5 it/s)
+  [L3F128] step  7500 loss 1.8570  205.3s (36.5 it/s)
+  [L3F128] val @7500 loss 3.4105 acc 27.58% best 3.4105  <- best
+  [L3F128] step  7600 loss 1.8521  208.0s (36.5 it/s)
+  [L3F128] step  7700 loss 1.8496  210.5s (36.6 it/s)
+  [L3F128] step  7800 loss 1.8504  213.2s (36.6 it/s)
+  [L3F128] step  7900 loss 1.8489  216.0s (36.6 it/s)
+  [L3F128] step  8000 loss 1.8522  219.9s (36.4 it/s)
+  [L3F128] val @8000 loss 3.4060 acc 27.83% best 3.4060  <- best
+  [L3F128] step  8100 loss 1.8493  227.1s (35.7 it/s)
+  [L3F128] step  8200 loss 1.8487  233.1s (35.2 it/s)
+  [L3F128] step  8300 loss 1.8483  237.8s (34.9 it/s)
+  [L3F128] step  8400 loss 1.8418  242.2s (34.7 it/s)
+  [L3F128] step  8500 loss 1.8466  247.3s (34.4 it/s)
+  [L3F128] val @8500 loss 3.3962 acc 28.11% best 3.3962  <- best
+  [L3F128] step  8600 loss 1.8449  252.3s (34.1 it/s)
+  [L3F128] step  8700 loss 1.8466  257.1s (33.8 it/s)
+  [L3F128] step  8800 loss 1.8443  261.6s (33.6 it/s)
+  [L3F128] step  8900 loss 1.8393  266.0s (33.5 it/s)
+  [L3F128] step  9000 loss 1.8394  270.4s (33.3 it/s)
+  [L3F128] val @9000 loss 3.3873 acc 28.06% best 3.3873  <- best
+  [L3F128] step  9100 loss 1.8415  275.1s (33.1 it/s)
+  [L3F128] step  9200 loss 1.8389  279.3s (32.9 it/s)
+  [L3F128] step  9300 loss 1.8348  284.4s (32.7 it/s)
+  [L3F128] step  9400 loss 1.8383  288.6s (32.6 it/s)
+  [L3F128] step  9500 loss 1.8389  292.9s (32.4 it/s)
+  [L3F128] val @9500 loss 3.3843 acc 28.04% best 3.3843  <- best
+  [L3F128] step  9600 loss 1.8360  297.0s (32.3 it/s)
+  [L3F128] step  9700 loss 1.8365  302.2s (32.1 it/s)
+  [L3F128] step  9800 loss 1.8343  306.0s (32.0 it/s)
+  [L3F128] step  9900 loss 1.8378  311.3s (31.8 it/s)
+  [L3F128] step 10000 loss 1.8362  316.2s (31.6 it/s)
+  [L3F128] val @10000 loss 3.3760 acc 28.23% best 3.3760  <- best
+  [L3F128] step 10100 loss 1.8319  321.1s (31.5 it/s)
+  [L3F128] step 10200 loss 1.8344  325.9s (31.3 it/s)
+  [L3F128] step 10300 loss 1.8341  330.7s (31.1 it/s)
+  [L3F128] step 10400 loss 1.8303  335.7s (31.0 it/s)
+  [L3F128] step 10500 loss 1.8300  340.6s (30.8 it/s)
+  [L3F128] val @10500 loss 3.3749 acc 28.44% best 3.3749  <- best
+  [L3F128] step 10600 loss 1.8304  345.6s (30.7 it/s)
+  [L3F128] step 10700 loss 1.8285  350.4s (30.5 it/s)
+  [L3F128] step 10800 loss 1.8274  355.2s (30.4 it/s)
+  [L3F128] step 10900 loss 1.8317  359.9s (30.3 it/s)
+  [L3F128] step 11000 loss 1.8301  364.8s (30.2 it/s)
+  [L3F128] val @11000 loss 3.3677 acc 28.48% best 3.3677  <- best
+  [L3F128] step 11100 loss 1.8310  369.8s (30.0 it/s)
+  [L3F128] step 11200 loss 1.8285  374.7s (29.9 it/s)
+  [L3F128] step 11300 loss 1.8304  379.6s (29.8 it/s)
+  [L3F128] step 11400 loss 1.8255  384.5s (29.7 it/s)
+  [L3F128] step 11500 loss 1.8253  389.2s (29.5 it/s)
+  [L3F128] val @11500 loss 3.3595 acc 28.55% best 3.3595  <- best
+  [L3F128] step 11600 loss 1.8274  394.3s (29.4 it/s)
+  [L3F128] step 11700 loss 1.8242  399.2s (29.3 it/s)
+  [L3F128] step 11800 loss 1.8259  404.1s (29.2 it/s)
+  [L3F128] step 11900 loss 1.8222  408.9s (29.1 it/s)
+  [L3F128] step 12000 loss 1.8238  413.7s (29.0 it/s)
+  [L3F128] val @12000 loss 3.3621 acc 28.17% best 3.3595
+  [L3F128] step 12100 loss 1.8249  418.7s (28.9 it/s)
+  [L3F128] step 12200 loss 1.8219  423.4s (28.8 it/s)
+  [L3F128] step 12300 loss 1.8246  428.2s (28.7 it/s)
+  [L3F128] step 12400 loss 1.8228  433.3s (28.6 it/s)
+  [L3F128] step 12500 loss 1.8246  438.0s (28.5 it/s)
+  [L3F128] val @12500 loss 3.3593 acc 28.53% best 3.3593  <- best
+  [L3F128] step 12600 loss 1.8230  443.1s (28.4 it/s)
+  [L3F128] step 12700 loss 1.8238  448.0s (28.4 it/s)
+  [L3F128] step 12800 loss 1.8229  452.8s (28.3 it/s)
+  [L3F128] step 12900 loss 1.8249  457.6s (28.2 it/s)
+  [L3F128] step 13000 loss 1.8200  462.5s (28.1 it/s)
+  [L3F128] val @13000 loss 3.3549 acc 28.70% best 3.3549  <- best
+  [L3F128] step 13100 loss 1.8243  467.5s (28.0 it/s)
+  [L3F128] step 13200 loss 1.8212  472.5s (27.9 it/s)
+  [L3F128] step 13300 loss 1.8219  477.5s (27.9 it/s)
+  [L3F128] step 13400 loss 1.8217  482.4s (27.8 it/s)
+  [L3F128] step 13500 loss 1.8203  487.1s (27.7 it/s)
+  [L3F128] val @13500 loss 3.3531 acc 28.61% best 3.3531  <- best
+  [L3F128] step 13600 loss 1.8185  491.9s (27.6 it/s)
+  [L3F128] step 13700 loss 1.8196  496.5s (27.6 it/s)
+  [L3F128] step 13800 loss 1.8196  501.3s (27.5 it/s)
+  [L3F128] step 13900 loss 1.8182  506.0s (27.5 it/s)
+  [L3F128] step 14000 loss 1.8192  510.6s (27.4 it/s)
+  [L3F128] val @14000 loss 3.3515 acc 28.72% best 3.3515  <- best
+  [L3F128] step 14100 loss 1.8177  515.6s (27.3 it/s)
+  [L3F128] step 14200 loss 1.8194  520.5s (27.3 it/s)
+  [L3F128] step 14300 loss 1.8192  525.7s (27.2 it/s)
+  [L3F128] step 14400 loss 1.8168  530.5s (27.1 it/s)
+  [L3F128] step 14500 loss 1.8171  535.3s (27.1 it/s)
+  [L3F128] val @14500 loss 3.3507 acc 28.70% best 3.3507  <- best
+  [L3F128] step 14600 loss 1.8211  540.3s (27.0 it/s)
+  [L3F128] step 14700 loss 1.8178  545.2s (27.0 it/s)
+  [L3F128] step 14800 loss 1.8177  550.2s (26.9 it/s)
+  [L3F128] step 14900 loss 1.8204  555.1s (26.8 it/s)
+  [L3F128] step 15000 loss 1.8180  559.9s (26.8 it/s)
+  [L3F128] val @15000 loss 3.3496 acc 28.75% best 3.3496  <- best
+[done L3F128] 560s  old bpb=2.49927  new bpb=2.33611
+[config L3F160] L=3 FFN=160 params=373,504  steps=15000
+  [L3F160] step   100 loss 3.4194    4.8s (20.8 it/s)
+  [L3F160] step   200 loss 3.2201    9.4s (21.2 it/s)
+  [L3F160] step   300 loss 3.0226   14.2s (21.2 it/s)
+  [L3F160] step   400 loss 2.7275   18.8s (21.3 it/s)
+  [L3F160] step   500 loss 2.5431   23.4s (21.4 it/s)
+  [L3F160] val @500 loss 4.6047 acc 10.85% best 4.6047  <- best
+  [L3F160] step   600 loss 2.4264   28.2s (21.3 it/s)
+  [L3F160] step   700 loss 2.3429   32.9s (21.3 it/s)
+  [L3F160] step   800 loss 2.2808   37.5s (21.4 it/s)
+  [L3F160] step   900 loss 2.2322   42.2s (21.3 it/s)
+  [L3F160] step  1000 loss 2.1930   46.8s (21.4 it/s)
+  [L3F160] val @1000 loss 4.0211 acc 17.87% best 4.0211  <- best
+  [L3F160] step  1100 loss 2.1593   51.4s (21.4 it/s)
+  [L3F160] step  1200 loss 2.1293   56.0s (21.4 it/s)
+  [L3F160] step  1300 loss 2.1043   60.6s (21.5 it/s)
+  [L3F160] step  1400 loss 2.0874   65.2s (21.5 it/s)
+  [L3F160] step  1500 loss 2.0712   69.7s (21.5 it/s)
+  [L3F160] val @1500 loss 3.7968 acc 21.24% best 3.7968  <- best
+  [L3F160] step  1600 loss 2.0515   74.3s (21.5 it/s)
+  [L3F160] step  1700 loss 2.0379   78.9s (21.5 it/s)
+  [L3F160] step  1800 loss 2.0295   83.5s (21.6 it/s)
+  [L3F160] step  1900 loss 2.0137   88.2s (21.5 it/s)
+  [L3F160] step  2000 loss 2.0067   92.8s (21.6 it/s)
+  [L3F160] val @2000 loss 3.6922 acc 22.97% best 3.6922  <- best
+  [L3F160] step  2100 loss 2.0002   97.5s (21.5 it/s)
+  [L3F160] step  2200 loss 1.9883  102.1s (21.5 it/s)
+  [L3F160] step  2300 loss 1.9849  106.7s (21.5 it/s)
+  [L3F160] step  2400 loss 1.9771  111.4s (21.6 it/s)
+  [L3F160] step  2500 loss 1.9693  116.0s (21.6 it/s)
+  [L3F160] val @2500 loss 3.6158 acc 24.52% best 3.6158  <- best
+  [L3F160] step  2600 loss 1.9621  120.6s (21.6 it/s)
+  [L3F160] step  2700 loss 1.9553  125.2s (21.6 it/s)
+  [L3F160] step  2800 loss 1.9491  129.8s (21.6 it/s)
+  [L3F160] step  2900 loss 1.9405  134.4s (21.6 it/s)
+  [L3F160] step  3000 loss 1.9343  139.1s (21.6 it/s)
+  [L3F160] val @3000 loss 3.5498 acc 25.40% best 3.5498  <- best
+  [L3F160] step  3100 loss 1.9293  143.9s (21.5 it/s)
+  [L3F160] step  3200 loss 1.9255  148.6s (21.5 it/s)
+  [L3F160] step  3300 loss 1.9195  153.3s (21.5 it/s)
+  [L3F160] step  3400 loss 1.9187  157.8s (21.5 it/s)
+  [L3F160] step  3500 loss 1.9130  162.4s (21.5 it/s)
+  [L3F160] val @3500 loss 3.5107 acc 25.89% best 3.5107  <- best
+  [L3F160] step  3600 loss 1.9108  167.1s (21.5 it/s)
+  [L3F160] step  3700 loss 1.9043  171.7s (21.5 it/s)
+  [L3F160] step  3800 loss 1.9074  176.2s (21.6 it/s)
+  [L3F160] step  3900 loss 1.8976  180.8s (21.6 it/s)
+  [L3F160] step  4000 loss 1.9009  185.3s (21.6 it/s)
+  [L3F160] val @4000 loss 3.4842 acc 25.73% best 3.4842  <- best
+  [L3F160] step  4100 loss 1.8927  190.0s (21.6 it/s)
+  [L3F160] step  4200 loss 1.8968  194.6s (21.6 it/s)
+  [L3F160] step  4300 loss 1.8901  199.2s (21.6 it/s)
+  [L3F160] step  4400 loss 1.8853  203.8s (21.6 it/s)
+  [L3F160] step  4500 loss 1.8886  208.3s (21.6 it/s)
+  [L3F160] val @4500 loss 3.4623 acc 26.56% best 3.4623  <- best
+  [L3F160] step  4600 loss 1.8835  212.9s (21.6 it/s)
+  [L3F160] step  4700 loss 1.8826  217.6s (21.6 it/s)
+  [L3F160] step  4800 loss 1.8785  222.1s (21.6 it/s)
+  [L3F160] step  4900 loss 1.8744  226.7s (21.6 it/s)
+  [L3F160] step  5000 loss 1.8736  231.2s (21.6 it/s)
+  [L3F160] val @5000 loss 3.4454 acc 27.15% best 3.4454  <- best
+  [L3F160] step  5100 loss 1.8680  235.8s (21.6 it/s)
+  [L3F160] step  5200 loss 1.8744  240.4s (21.6 it/s)
+  [L3F160] step  5300 loss 1.8681  244.9s (21.6 it/s)
+  [L3F160] step  5400 loss 1.8642  249.5s (21.6 it/s)
+  [L3F160] step  5500 loss 1.8679  254.1s (21.6 it/s)
+  [L3F160] val @5500 loss 3.4347 acc 27.06% best 3.4347  <- best
+  [L3F160] step  5600 loss 1.8626  258.9s (21.6 it/s)
+  [L3F160] step  5700 loss 1.8605  263.8s (21.6 it/s)
+  [L3F160] step  5800 loss 1.8602  268.7s (21.6 it/s)
+  [L3F160] step  5900 loss 1.8564  273.5s (21.6 it/s)
+  [L3F160] step  6000 loss 1.8600  279.5s (21.5 it/s)
+  [L3F160] val @6000 loss 3.4254 acc 27.66% best 3.4254  <- best
+  [L3F160] step  6100 loss 1.8599  284.9s (21.4 it/s)
+  [L3F160] step  6200 loss 1.8542  290.6s (21.3 it/s)
+  [L3F160] step  6300 loss 1.8534  296.2s (21.3 it/s)
+  [L3F160] step  6400 loss 1.8530  300.9s (21.3 it/s)
+  [L3F160] step  6500 loss 1.8544  305.5s (21.3 it/s)
+  [L3F160] val @6500 loss 3.4050 acc 27.93% best 3.4050  <- best
+  [L3F160] step  6600 loss 1.8523  310.2s (21.3 it/s)
+  [L3F160] step  6700 loss 1.8495  314.9s (21.3 it/s)
+  [L3F160] step  6800 loss 1.8534  319.6s (21.3 it/s)
+  [L3F160] step  6900 loss 1.8471  324.2s (21.3 it/s)
+  [L3F160] step  7000 loss 1.8470  328.9s (21.3 it/s)
+  [L3F160] val @7000 loss 3.4008 acc 27.73% best 3.4008  <- best
+  [L3F160] step  7100 loss 1.8481  333.6s (21.3 it/s)
+  [L3F160] step  7200 loss 1.8463  338.3s (21.3 it/s)
+  [L3F160] step  7300 loss 1.8441  342.9s (21.3 it/s)
+  [L3F160] step  7400 loss 1.8446  347.6s (21.3 it/s)
+  [L3F160] step  7500 loss 1.8458  352.6s (21.3 it/s)
+  [L3F160] val @7500 loss 3.3890 acc 28.02% best 3.3890  <- best
+  [L3F160] step  7600 loss 1.8406  357.3s (21.3 it/s)
+  [L3F160] step  7700 loss 1.8380  362.0s (21.3 it/s)
+  [L3F160] step  7800 loss 1.8393  366.6s (21.3 it/s)
+  [L3F160] step  7900 loss 1.8371  371.3s (21.3 it/s)
+  [L3F160] step  8000 loss 1.8409  375.9s (21.3 it/s)
+  [L3F160] val @8000 loss 3.3877 acc 28.09% best 3.3877  <- best
+  [L3F160] step  8100 loss 1.8385  380.7s (21.3 it/s)
+  [L3F160] step  8200 loss 1.8373  385.3s (21.3 it/s)
+  [L3F160] step  8300 loss 1.8376  389.9s (21.3 it/s)
+  [L3F160] step  8400 loss 1.8306  394.5s (21.3 it/s)
+  [L3F160] step  8500 loss 1.8357  399.1s (21.3 it/s)
+  [L3F160] val @8500 loss 3.3736 acc 28.49% best 3.3736  <- best
+  [L3F160] step  8600 loss 1.8337  403.7s (21.3 it/s)
+  [L3F160] step  8700 loss 1.8358  408.3s (21.3 it/s)
+  [L3F160] step  8800 loss 1.8331  412.9s (21.3 it/s)
+  [L3F160] step  8900 loss 1.8279  417.5s (21.3 it/s)
+  [L3F160] step  9000 loss 1.8280  422.2s (21.3 it/s)
+  [L3F160] val @9000 loss 3.3637 acc 28.46% best 3.3637  <- best
+  [L3F160] step  9100 loss 1.8307  426.9s (21.3 it/s)
+  [L3F160] step  9200 loss 1.8278  431.5s (21.3 it/s)
+  [L3F160] step  9300 loss 1.8243  436.3s (21.3 it/s)
+  [L3F160] step  9400 loss 1.8282  440.9s (21.3 it/s)
+  [L3F160] step  9500 loss 1.8286  445.5s (21.3 it/s)
+  [L3F160] val @9500 loss 3.3615 acc 28.57% best 3.3615  <- best
+  [L3F160] step  9600 loss 1.8249  450.1s (21.3 it/s)
+  [L3F160] step  9700 loss 1.8266  454.8s (21.3 it/s)
+  [L3F160] step  9800 loss 1.8242  459.4s (21.3 it/s)
+  [L3F160] step  9900 loss 1.8271  464.0s (21.3 it/s)
+  [L3F160] step 10000 loss 1.8256  468.6s (21.3 it/s)
+  [L3F160] val @10000 loss 3.3556 acc 28.75% best 3.3556  <- best
+  [L3F160] step 10100 loss 1.8214  473.3s (21.3 it/s)
+  [L3F160] step 10200 loss 1.8244  477.9s (21.3 it/s)
+  [L3F160] step 10300 loss 1.8242  482.5s (21.3 it/s)
+  [L3F160] step 10400 loss 1.8198  487.0s (21.4 it/s)
+  [L3F160] step 10500 loss 1.8197  491.8s (21.4 it/s)
+  [L3F160] val @10500 loss 3.3553 acc 28.78% best 3.3553  <- best
+  [L3F160] step 10600 loss 1.8206  496.5s (21.3 it/s)
+  [L3F160] step 10700 loss 1.8181  501.4s (21.3 it/s)
+  [L3F160] step 10800 loss 1.8172  506.0s (21.3 it/s)
+  [L3F160] step 10900 loss 1.8212  512.0s (21.3 it/s)
+  [L3F160] step 11000 loss 1.8203  517.1s (21.3 it/s)
+  [L3F160] val @11000 loss 3.3493 acc 28.86% best 3.3493  <- best
+  [L3F160] step 11100 loss 1.8212  522.1s (21.3 it/s)
+  [L3F160] step 11200 loss 1.8180  526.8s (21.3 it/s)
+  [L3F160] step 11300 loss 1.8203  533.0s (21.2 it/s)
+  [L3F160] step 11400 loss 1.8153  539.9s (21.1 it/s)
+  [L3F160] step 11500 loss 1.8156  545.0s (21.1 it/s)
+  [L3F160] val @11500 loss 3.3409 acc 28.94% best 3.3409  <- best
+  [L3F160] step 11600 loss 1.8165  550.0s (21.1 it/s)
+  [L3F160] step 11700 loss 1.8144  555.6s (21.1 it/s)
+  [L3F160] step 11800 loss 1.8153  563.1s (21.0 it/s)
+  [L3F160] step 11900 loss 1.8122  570.7s (20.8 it/s)
+  [L3F160] step 12000 loss 1.8137  576.3s (20.8 it/s)
+  [L3F160] val @12000 loss 3.3420 acc 28.43% best 3.3409
+  [L3F160] step 12100 loss 1.8151  581.3s (20.8 it/s)
+  [L3F160] step 12200 loss 1.8124  586.8s (20.8 it/s)
+  [L3F160] step 12300 loss 1.8144  592.0s (20.8 it/s)
+  [L3F160] step 12400 loss 1.8125  597.3s (20.8 it/s)
+  [L3F160] step 12500 loss 1.8145  602.4s (20.8 it/s)
+  [L3F160] val @12500 loss 3.3393 acc 29.01% best 3.3393  <- best
+  [L3F160] step 12600 loss 1.8135  607.6s (20.7 it/s)
+  [L3F160] step 12700 loss 1.8136  613.0s (20.7 it/s)
+  [L3F160] step 12800 loss 1.8129  620.2s (20.6 it/s)
+  [L3F160] step 12900 loss 1.8145  627.0s (20.6 it/s)
+  [L3F160] step 13000 loss 1.8098  639.5s (20.3 it/s)
+  [L3F160] val @13000 loss 3.3365 acc 29.05% best 3.3365  <- best
+  [L3F160] step 13100 loss 1.8148  650.7s (20.1 it/s)
+  [L3F160] step 13200 loss 1.8115  661.9s (19.9 it/s)
+  [L3F160] step 13300 loss 1.8122  672.0s (19.8 it/s)
+  [L3F160] step 13400 loss 1.8120  681.9s (19.7 it/s)
+  [L3F160] step 13500 loss 1.8106  691.3s (19.5 it/s)
+  [L3F160] val @13500 loss 3.3350 acc 28.81% best 3.3350  <- best
+  [L3F160] step 13600 loss 1.8087  700.7s (19.4 it/s)
+  [L3F160] step 13700 loss 1.8097  710.7s (19.3 it/s)
+  [L3F160] step 13800 loss 1.8102  720.0s (19.2 it/s)
+  [L3F160] step 13900 loss 1.8082  729.3s (19.1 it/s)
+  [L3F160] step 14000 loss 1.8095  739.2s (18.9 it/s)
+  [L3F160] val @14000 loss 3.3335 acc 29.00% best 3.3335  <- best
+  [L3F160] step 14100 loss 1.8081  747.9s (18.9 it/s)
+  [L3F160] step 14200 loss 1.8093  757.5s (18.7 it/s)
+  [L3F160] step 14300 loss 1.8096  767.1s (18.6 it/s)
+  [L3F160] step 14400 loss 1.8067  776.4s (18.5 it/s)
+  [L3F160] step 14500 loss 1.8074  785.9s (18.5 it/s)
+  [L3F160] val @14500 loss 3.3348 acc 29.00% best 3.3335
+  [L3F160] step 14600 loss 1.8112  795.4s (18.4 it/s)
+Traceback (most recent call last):
+  File "C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\exp\_probe_capacity.py", line 282, in <module>
+    main()
+    ~~~~^^
+  File "C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\exp\_probe_capacity.py", line 278, in main
+    cmd_train(a)
+    ~~~~~~~~~^^^
+  File "C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\exp\_probe_capacity.py", line 217, in cmd_train
+    loss.backward()
+    ~~~~~~~~~~~~~^^
+  File "C:\Users\DUANboyang\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\torch\_tensor.py", line 631, in backward
+    torch.autograd.backward(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        self, gradient, retain_graph, create_graph, inputs=inputs
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\DUANboyang\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\torch\autograd\__init__.py", line 381, in backward
+    _engine_run_backward(
+    ~~~~~~~~~~~~~~~~~~~~^
+        tensors,
+        ^^^^^^^^
+    ...<5 lines>...
+        accumulate_grad=True,
+        ^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\DUANboyang\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\torch\autograd\graph.py", line 869, in _engine_run_backward
+    return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        t_outputs, *args, **kwargs
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )  # Calls into the C++ engine to run the backward pass
+    ^
+torch.AcceleratorError: CUDA error: out of memory
+Search for `cudaErrorMemoryAllocation' in https://docs.nvidia.com/cuda/cuda-runtime-api/group__CUDART__TYPES.html for more information.
+CUDA kernel errors might be asynchronously reported at some other API call, so the stacktrace below might be incorrect.
+For debugging consider passing CUDA_LAUNCH_BLOCKING=1
+Compile with `TORCH_USE_CUDA_DSA` to enable device-side assertions.
+
+Exception ignored in atexit callback <function dump_compile_times at 0x000002E609E4C1A0>:
+Traceback (most recent call last):
+  File "C:\Users\DUANboyang\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\torch\_dynamo\utils.py", line 910, in dump_compile_times
+    log.info(compile_times(repr="str", aggregate=True))
+  File "C:\Users\DUANboyang\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\torch\_dynamo\utils.py", line 896, in compile_times
+    out += tabulate(rows, headers=("Function", "Runtimes (s)"))
+  File "C:\Users\DUANboyang\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\torch\_dynamo\utils.py", line 244, in tabulate
+    import tabulate
+  File "<frozen importlib._bootstrap>", line 1371, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 1333, in _find_and_load_unlocked
+  File "<frozen importlib._bootstrap>", line 1267, in _find_spec
+  File "<frozen importlib._bootstrap_external>", line 1292, in find_spec
+  File "<frozen importlib._bootstrap_external>", line 1266, in _get_spec
+  File "<frozen importlib._bootstrap_external>", line 1369, in find_spec
+  File "<frozen importlib._bootstrap_external>", line 1412, in _fill_cache
+OSError: [WinError 1450] 系统资源不足，无法完成请求的服务。: 'C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\results\\exp'

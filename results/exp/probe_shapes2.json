@@ -1,0 +1,75 @@
+{
+ "mode": "train",
+ "configs": {
+  "L3F160": {
+   "layers": 3,
+   "ffn": 160,
+   "params": 373504,
+   "steps": 15000,
+   "seconds": 920.4,
+   "best_val_loss": 3.333,
+   "old": {
+    "n_windows": 335,
+    "n_tokens": 42880,
+    "acc_pct": 23.403,
+    "ce_cal": 4.02018,
+    "bpb": 2.48918,
+    "bpb_ci": [
+     2.4727,
+     2.5079
+    ],
+    "sigma": 1.3019,
+    "seconds": 0.29
+   },
+   "new": {
+    "n_windows": 3350,
+    "n_tokens": 428800,
+    "acc_pct": 28.309,
+    "ce_cal": 3.76029,
+    "bpb": 2.32646,
+    "bpb_ci": [
+     2.3214,
+     2.3317
+    ],
+    "sigma": 1.2985,
+    "seconds": 1.04
+   }
+  },
+  "L4F64": {
+   "layers": 4,
+   "ffn": 64,
+   "params": 328704,
+   "steps": 15000,
+   "seconds": 1102.4,
+   "best_val_loss": 3.3474,
+   "old": {
+    "n_windows": 335,
+    "n_tokens": 42880,
+    "acc_pct": 23.279,
+    "ce_cal": 4.04579,
+    "bpb": 2.50504,
+    "bpb_ci": [
+     2.4882,
+     2.5243
+    ],
+    "sigma": 1.3079,
+    "seconds": 0.18
+   },
+   "new": {
+    "n_windows": 3350,
+    "n_tokens": 428800,
+    "acc_pct": 28.006,
+    "ce_cal": 3.7802,
+    "bpb": 2.33878,
+    "bpb_ci": [
+     2.3337,
+     2.3442
+    ],
+    "sigma": 1.3003,
+    "seconds": 1.38
+   }
+  }
+ },
+ "lscale": 1.0,
+ "tscale": 2.699
+}

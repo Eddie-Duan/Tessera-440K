@@ -1,0 +1,20 @@
+[i8] W_QMAX=127 hard=True calib_tokens_bpe=[80, 388, 96, 61, 3] calib_tokens_byte_native=[116, 101, 115, 115, 101, 114, 97, 33] quantize.CALIB_PROMPT_at_import=[80, 388, 96, 61, 3]
+[i8] loaded+recalibrated nets in 0.6s
+[i8] eval=old bytes=100000 | bpe_tokens=42919 avg_bytes_per_token=2.3300
+[i8][byte] eval=old seq=128 acc=40.995% CE=2.6099 bpb=3.7652 sigma=35374.9 (4.22s)
+[i8][byte] eval=old seq=64  acc=42.150% CE=2.5862 bpb=3.7312 sigma=35507.8 (4.25s)
+[i8][bpe ] eval=old seq=128 acc=12.843% CE=4.5624 bpb=2.8249 sigma=36705.8 avgB=2.3300 (1.51s)
+[i8][bpe ] eval=old seq=64  acc=13.526% CE=4.5270 bpb=2.8030 sigma=37009.4 avgB=2.3300 (1.97s)
+[i8][bpe ] eval=old seq=56  acc=13.591% CE=4.5208 bpb=2.7992 sigma=36947.5 avgB=2.3300 (1.92s)
+[i8][bpe ] eval=old seq=28  acc=13.645% CE=4.5238 bpb=2.8010 sigma=37103.5 avgB=2.3300 (2.32s)
+[i8] eval=new bytes=1000133 | bpe_tokens=428894 avg_bytes_per_token=2.3319
+[i8][byte] eval=new seq=128 acc=41.279% CE=2.5787 bpb=3.7203 sigma=35293.4 (35.56s)
+[i8][byte] eval=new seq=64  acc=42.274% CE=2.5470 bpb=3.6745 sigma=35235.1 (41.08s)
+[i8][bpe ] eval=new seq=128 acc=15.583% CE=4.3889 bpb=2.7154 sigma=36523.1 avgB=2.3318 (14.23s)
+[i8][bpe ] eval=new seq=64  acc=16.310% CE=4.3453 bpb=2.6884 sigma=36488.7 avgB=2.3319 (17.9s)
+[i8][bpe ] eval=new seq=56  acc=16.378% CE=4.3420 bpb=2.6863 sigma=36504.4 avgB=2.3319 (17.67s)
+[i8][bpe ] eval=new seq=28  acc=16.312% CE=4.3424 bpb=2.6866 sigma=36438.0 avgB=2.3319 (21.11s)
+[i8] wrote C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\exp\eval_abl_calib_closure.json
+[i8-summary] {"old": {"byte_int8_128": {"acc_pct": 40.995, "ce_cal": 2.60987, "bpb_cal": 3.76525}, "bpe_int8_128": {"acc_pct": 12.843, "ce_cal": 4.5624, "bpb_cal": 2.82491, "avg_bytes_per_token": 2.330037}, "delta_bpb_128": -0.94034, "delta_bpb_64_vs_128": -0.96227}, "new": {"byte_int8_128": {"acc_pct": 41.279, "ce_cal": 2.5787, "bpb_cal": 3.72028}, "bpe_int8_128": {"acc_pct": 15.583, "ce_cal": 4.3889, "bpb_cal": 2.71538, "avg_bytes_per_token": 2.331847}, "delta_bpb_128": -1.0049, "delta_bpb_64_vs_128": -1.03191}}
+
+[stderr]

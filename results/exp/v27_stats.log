@@ -1,0 +1,67 @@
+SH_ADD extra = 1
+[stat] 统计口径：4 个 val batch（hard=True，部署口径）
+[sat] 注意力分数饱和率 L0 = 15.76%（阈值 <20%，PASS）
+[sat] 注意力分数饱和率 L1 =  2.34%（阈值 <20%，PASS）
+[norm] xn1_L0   输出电平数 rms= 84.53（≥6 为达标）、每行不同取值 中位数= 40 最小= 26、max|·|=127、饱和率=27.07%
+[norm] xn1_L1   输出电平数 rms= 85.52（≥6 为达标）、每行不同取值 中位数= 55 最小= 45、max|·|=127、饱和率=35.42%
+[norm] xn2_L0   输出电平数 rms=108.25（≥6 为达标）、每行不同取值 中位数= 53 最小= 38、max|·|=127、饱和率=35.57%
+[norm] xn2_L1   输出电平数 rms= 98.07（≥6 为达标）、每行不同取值 中位数= 59 最小= 46、max|·|=127、饱和率=37.29%
+[norm] xnf_final 输出电平数 rms= 96.66（≥6 为达标）、每行不同取值 中位数= 60 最小= 47、max|·|=127、饱和率=37.32%
+[res] 残差流饱和率 res_a_L0 =  1.20%（阈值 <1%，FAIL）
+[res] 残差流饱和率 res_a_L1 =  2.80%（阈值 <1%，FAIL）
+[res] 残差流饱和率 res_f_L0 =  8.02%（阈值 <1%，FAIL）
+[res] 残差流饱和率 res_f_L1 =  3.55%（阈值 <1%，FAIL）
+
+=== global SH ===
+  SH_ADD_L0 = 1
+  SH_ADD_L1 = 1
+  SH_AV_L0 = 7
+  SH_AV_L1 = 7
+  SH_DOWN_L0 = 0
+  SH_DOWN_L1 = 6
+  SH_GATE_L0 = 11
+  SH_GATE_L1 = 10
+  SH_UP_L0 = 13
+  SH_UP_L1 = 11
+  SH_WK_L0 = 11
+  SH_WK_L1 = 12
+  SH_WO_L0 = 13
+  SH_WO_L1 = 12
+  SH_WQ_L0 = 11
+  SH_WQ_L1 = 13
+  SH_WV_L0 = 11
+  SH_WV_L1 = 12
+
+=== per-row SH ranges (shq) ===
+  L0.down: n=128 sh_min=0 sh_max=1 med=0
+  L0.gate: n=320 sh_min=5 sh_max=11 med=9
+  L0.up: n=320 sh_min=5 sh_max=12 med=7
+  L0.wk: n=32 sh_min=4 sh_max=10 med=7
+  L0.wo: n=128 sh_min=2 sh_max=13 med=11
+  L0.wq: n=128 sh_min=5 sh_max=10 med=8
+  L0.wv: n=32 sh_min=8 sh_max=10 med=9
+  L1.down: n=128 sh_min=3 sh_max=10 med=7
+  L1.gate: n=320 sh_min=5 sh_max=10 med=7
+  L1.up: n=320 sh_min=5 sh_max=10 med=8
+  L1.wk: n=32 sh_min=3 sh_max=12 med=10
+  L1.wo: n=128 sh_min=1 sh_max=12 med=8
+  L1.wq: n=128 sh_min=2 sh_max=13 med=9
+  L1.wv: n=32 sh_min=3 sh_max=12 med=9
+
+=== per-row MUL ranges (mul) ===
+  L0.down: n=128 mul_min=69.0 mul_max=127.0 med=127
+  L0.gate: n=320 mul_min=64.0 mul_max=127.0 med=91
+  L0.up: n=320 mul_min=64.0 mul_max=126.0 med=91
+  L0.wk: n=32 mul_min=64.0 mul_max=121.0 med=87
+  L0.wo: n=128 mul_min=64.0 mul_max=125.0 med=84
+  L0.wq: n=128 mul_min=64.0 mul_max=127.0 med=91
+  L0.wv: n=32 mul_min=64.0 mul_max=123.0 med=89
+  L1.down: n=128 mul_min=64.0 mul_max=127.0 med=89
+  L1.gate: n=320 mul_min=64.0 mul_max=127.0 med=88
+  L1.up: n=320 mul_min=64.0 mul_max=126.0 med=89
+  L1.wk: n=32 mul_min=64.0 mul_max=125.0 med=89
+  L1.wo: n=128 mul_min=65.0 mul_max=127.0 med=97
+  L1.wq: n=128 mul_min=64.0 mul_max=127.0 med=89
+  L1.wv: n=32 mul_min=64.0 mul_max=125.0 med=91
+
+emb: max|.|= 127  sat(>=127)= 0.00152587890625 %

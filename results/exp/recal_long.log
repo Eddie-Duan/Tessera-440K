@@ -1,0 +1,6 @@
+[data] BPE tokens: train+val = 29,226,298 tok (val=435,060 tok, V=512, EOS id=0)
+[baseline(deployed 5-tok tables)] val8 4.1189/20.04%  full 4.1154/20.13%
+[long-train128] calib 1.9s passes=8 extra=2 SH_ADD_L0=2 SH_DOWN_L0=1 SH_WQ_L0=11
+[long-train128] val8 4.8418/7.30%  full 4.8374/7.29%
+[long-val128] calib 2.0s passes=8 extra=2 SH_ADD_L0=2 SH_DOWN_L0=1 SH_WQ_L0=11
+[long-val128] val8 4.7126/8.90%  full 4.7066/8.92%

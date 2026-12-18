@@ -1,0 +1,44 @@
+SH_ADD extra = 1
+
+=== saturation at every boundary (v27 hard, 4 val batches, % of |val|>=thr) ===
+  emb          sat=  0.01%  mean|x|=   16.435  max|x|=     127.0
+  xn1_L0       sat= 27.07%  mean|x|=   71.688  max|x|=     127.0
+  q_lin_L0     sat= 18.37%  mean|x|=   72.772  max|x|=     127.0
+  q_rope_L0    sat= 12.09%  mean|x|=   69.812  max|x|=     127.0
+  k_lin_L0     sat= 19.95%  mean|x|=   73.469  max|x|=     127.0
+  k_rope_L0    sat= 13.10%  mean|x|=   69.005  max|x|=     127.0
+  v_lin_L0     sat=  9.93%  mean|x|=   81.908  max|x|=     127.0
+  s32_L0       sat= 99.78%  mean|x|=36393.831  max|x|=  163371.0
+  d31_L0       sat= 87.29%  mean|x|=   27.853  max|x|=      31.0
+  p_L0         sat=  0.08%  mean|x|=    0.948  max|x|=     127.0
+  av_raw_L0    sat=  0.00%  mean|x|=12930.227  max|x|=   16256.0
+  attn_y_L0    sat=  0.13%  mean|x|=  101.009  max|x|=     127.0
+  wo_L0        sat=  2.06%  mean|x|=  109.810  max|x|=     127.0
+  res_a_L0     sat=  1.20%  mean|x|=   60.531  max|x|=     127.0
+  xn2_L0       sat= 35.57%  mean|x|=  105.230  max|x|=     127.0
+  gate_L0      sat=  1.49%  mean|x|=   82.102  max|x|=     127.0
+  up_L0        sat=  3.17%  mean|x|=   71.861  max|x|=     127.0
+  h_L0         sat=  0.00%  mean|x|=    0.565  max|x|=     126.0
+  down_L0      sat= 79.50%  mean|x|=  113.207  max|x|=     127.0
+  res_f_L0     sat=  8.02%  mean|x|=   49.141  max|x|=     127.0
+  xn1_L1       sat= 35.42%  mean|x|=   70.171  max|x|=     127.0
+  q_lin_L1     sat=  7.94%  mean|x|=   65.026  max|x|=     127.0
+  q_rope_L1    sat=  5.17%  mean|x|=   61.796  max|x|=     127.0
+  k_lin_L1     sat=  1.31%  mean|x|=   70.031  max|x|=     127.0
+  k_rope_L1    sat=  1.71%  mean|x|=   66.185  max|x|=     127.0
+  v_lin_L1     sat= 15.78%  mean|x|=   70.599  max|x|=     127.0
+  s32_L1       sat= 99.71%  mean|x|=25775.462  max|x|=  126082.0
+  d31_L1       sat= 91.45%  mean|x|=   29.544  max|x|=      31.0
+  p_L1         sat=  0.09%  mean|x|=    0.971  max|x|=     127.0
+  av_raw_L1    sat=  0.00%  mean|x|= 8306.999  max|x|=   16256.0
+  attn_y_L1    sat=  0.03%  mean|x|=   64.895  max|x|=     127.0
+  wo_L1        sat= 13.36%  mean|x|=   71.914  max|x|=     127.0
+  res_a_L1     sat=  2.80%  mean|x|=   49.492  max|x|=     127.0
+  xn2_L1       sat= 37.29%  mean|x|=   89.242  max|x|=     127.0
+  gate_L1      sat= 22.82%  mean|x|=   71.603  max|x|=     127.0
+  up_L1        sat= 19.77%  mean|x|=   68.677  max|x|=     127.0
+  h_L1         sat=  0.00%  mean|x|=   28.901  max|x|=     126.0
+  down_L1      sat= 22.33%  mean|x|=   68.725  max|x|=     127.0
+  res_f_L1     sat=  3.55%  mean|x|=   51.116  max|x|=     127.0
+  xn_final     sat= 37.32%  mean|x|=   86.937  max|x|=     127.0
+  logits       sat=  0.00%  mean|x|=31337.188  max|x|=  266354.0
