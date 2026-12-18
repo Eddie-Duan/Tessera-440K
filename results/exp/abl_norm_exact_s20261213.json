@@ -1,0 +1,55 @@
+{
+ "variant": "norm_exact",
+ "steps": 15000,
+ "seed": 20261213,
+ "calib": [
+  80,
+  388,
+  96,
+  61,
+  3
+ ],
+ "method": "TessNet hard=False + runtime monkeypatch (see _ablate_struct.py)",
+ "train": {
+  "val_loss": 3.8918,
+  "val_acc": 0.2071,
+  "val_acc_t1": 0.2071,
+  "steps": 15000,
+  "best_step": null,
+  "lscale": 32137.2
+ },
+ "train_seconds": 1206.1,
+ "eval_hard": {
+  "eval_old_100k": {
+   "acc_pct": 17.115,
+   "bpb": 2.68304,
+   "ce_cal": 4.33327,
+   "sigma": 38415.1,
+   "seconds": 0.66
+  },
+  "eval_new_1m": {
+   "acc_pct": 19.741,
+   "bpb": 2.5786,
+   "ce_cal": 4.16783,
+   "sigma": 38360.8,
+   "seconds": 2.56
+  }
+ },
+ "eval_soft": {
+  "eval_old_100k": {
+   "acc_pct": 17.285,
+   "bpb": 2.67597,
+   "ce_cal": 4.32185,
+   "sigma": 38940.5,
+   "seconds": 0.22
+  },
+  "eval_new_1m": {
+   "acc_pct": 20.069,
+   "bpb": 2.57117,
+   "ce_cal": 4.15582,
+   "sigma": 38865.3,
+   "seconds": 1.82
+  }
+ },
+ "total_seconds": 1211.7
+}
