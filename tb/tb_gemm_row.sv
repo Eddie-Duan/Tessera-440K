@@ -25,13 +25,13 @@
 //    行基址作为 trow（例如第 2176..2687 行是 MUL=127/SH=0 的 LM 恒等行；找不到则回退 trow=0）；
 //    参考模型与 DUT 用同一 trow、同一份 mem/hex 表独立重算，逐字节相等仍是硬断言。
 //    期望 48/48 全饱和；任何表下仍要求 nsat>0（否则报“测试无效”），不弱化。
-//  另断言拍数（v28，E=klen/8，nq=ceil(nrows/4)）：
-//    一般  : 4E + (nq-1)*max(4E, nt*(E+4)) + nt*(E+4)
-//    nt==1 : 4E*nq + (E+4)
-//  把"每拍 1 个 64-bit 字载入 + 每拍 4 行 × 8-MAC"的吞吐与 quad 间隔钉死（v24 行并行 + v28 64-bit 口）。
-//  算例（随机相位/定向相位同参数）：klen=320 (E=40)、nrows=16 (nq=4)、nt=3
-//    → 4E + (nq-1)*max(4E, nt*(E+4)) + nt*(E+4)
-//    = 160 + 3*max(160, 3*44=132) + 132 = 160 + 3*160 + 132 = 772 拍。
+//  另断言拍数（v29，E=klen/8，nq=ceil(nrows/8)）：
+//    一般  : 8E + (nq-1)*max(8E, nt*(E+4)) + nt*(E+4)
+//    nt==1 : 8E*nq + (E+4)
+//  把"每拍 1 个 64-bit 字载入 + 每拍 8 行 × 8-MAC"的吞吐与 oct 间隔钉死（v29 行并行 8 行 + 64-bit 口）。
+//  算例（随机相位/定向相位同参数）：klen=320 (E=40)、nrows=16 (nq=2)、nt=3
+//    → 8E + (nq-1)*max(8E, nt*(E+4)) + nt*(E+4)
+//    = 320 + 1*max(320, 3*44=132) + 132 = 320 + 320 + 132 = 772 拍（与 v28 同值：nq 减半、每 oct 载入翻倍）。
 // ============================================================================
 `include "tess_pkg.svh"
 
@@ -133,23 +133,23 @@ module tb_gemm_row;
     end
   endtask
 
-  // 期望拍数（v28 64-bit 权重口 + v24 行并行 4 行/拍 + 双缓冲，见 rtl/gemm_row.sv 头注）：
-  //   E = klen/8（= 每行 64-bit 条目数）；nq = ceil(nr/4) 个 quad；
-  //   每 quad 载入 4 行 = 4E 拍（1 拍/条目）、运行 nt*(E+4) 拍；载入器与 runner 并行，
-  //   quad 间隔 = max(4E, nt*(E+4))；
-  //     一般  : 总拍数 = 4E + (nq-1)*max(4E, nt*(E+4)) + nt*(E+4)
-  //     nt==1 : 总拍数 = 4E*nq + (E+4)
-  //   算例：klen=320 (E=40)、nrows=16 (nq=4)、nt=3
-  //     → 160 + 3*max(160, 3*44=132) + 132 = 160 + 3*160 + 132 = 772。
+  // 期望拍数（v29 行并行 8 行/oct + 双缓冲，见 rtl/gemm_row.sv 头注）：
+  //   E = klen/8（= 每行 64-bit 条目数）；nq = ceil(nr/8) 个 oct；
+  //   每 oct 载入 8 行 = 8E 拍（1 拍/条目）、运行 nt*(E+4) 拍；载入器与 runner 并行，
+  //   oct 间隔 = max(8E, nt*(E+4))；
+  //     一般  : 总拍数 = 8E + (nq-1)*max(8E, nt*(E+4)) + nt*(E+4)
+  //     nt==1 : 总拍数 = 8E*nq + (E+4)
+  //   算例：klen=320 (E=40)、nrows=16 (nq=2)、nt=3
+  //     → 320 + 1*max(320, 3*44=132) + 132 = 320 + 320 + 132 = 772。
   function automatic int exp_cycles(input int nr, input int ntt, input int kl);
     int e, nq, gap;
     e = kl / 8;
-    nq = (nr + 3) / 4;
+    nq = (nr + 7) / 8;
     if (ntt == 1)
-      exp_cycles = 4 * e * nq + (e + 4);
+      exp_cycles = 8 * e * nq + (e + 4);
     else begin
-      gap = (4 * e > ntt * (e + 4)) ? (4 * e) : (ntt * (e + 4));
-      exp_cycles = 4 * e + (nq - 1) * gap + ntt * (e + 4);
+      gap = (8 * e > ntt * (e + 4)) ? (8 * e) : (ntt * (e + 4));
+      exp_cycles = 8 * e + (nq - 1) * gap + ntt * (e + 4);
     end
   endfunction
 
@@ -226,11 +226,11 @@ module tb_gemm_row;
     while (!done && cyc < 200000) begin @(posedge clk); #1; cyc = cyc + 1; end
     if (cyc >= 200000) begin $display("[FAIL] timeout(%s)", tag); $fatal; end
     repeat (4) @(posedge clk);   // 等最后一次字节写落地
-    // 拍数断言：v28 每拍 1 个 64-bit 条目（load E 拍/行 = 4E 拍/quad）
+    // 拍数断言：v29 每拍 1 个 64-bit 条目（load E 拍/行 = 8E 拍/oct）
     ecyc = exp_cycles(nrows, nt, klen);
     if (cyc != ecyc) begin
       errs++;
-      $display("[FAIL] %s cycles=%0d exp=%0d（v28：quad 间隔 max(4E, nt*(E+4))，E=klen/8；算例 320/16/3 → 772）",
+      $display("[FAIL] %s cycles=%0d exp=%0d（v29：oct 间隔 max(8E, nt*(E+4))，E=klen/8；算例 320/16/3 → 772）",
                tag, cyc, ecyc);
     end
   endtask

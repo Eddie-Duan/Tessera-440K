@@ -1,0 +1,11 @@
+greedy_FirstNL: OK 48/48  n=48
+greedy_ROMEO: OK 48/48  n=48
+greedy_zzzzzzzz: OK 48/48  n=48
+greedy_ItWas: OK 48/48  n=48
+greedy_tessera: OK 48/48  n=48
+greedy: 5/5 -> ALL 48/48
+sample T1 deterministic: True first8: [65, 15, 0, 39, 93, 83, 222, 121]
+sample T2 first8: [109, 62, 174, 104, 207, 73, 167, 105]
+T1 == tb RUN1: True | T2 == tb RUN3: True
+T1 differs greedy: True | T2 differs greedy: True
+all tokens 0..511: True

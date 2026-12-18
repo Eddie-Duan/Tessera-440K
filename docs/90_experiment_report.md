@@ -681,6 +681,7 @@ v16 判平（old 略正、new 略负）；且 F448_30k 不及 F448_8k（new128 �
 | 89 | 定点税归因：口径/清单 + 后验标定（12/18 08:00–11:10） | 读 `train.py` soft 口径、`quantize.calibrate`、`_ablate_struct.py`、docs/90 §19–§21；`_recal_long_v27.py`；`_stats_v27b.py`；`_calib_closure.py` | 后验重标定**崩**（4.1189/20.04% → 4.8418/7.30%）；饱和归因：norm 输出 37%、down_L0 79%、attn d31 clamp 87–91%；表闭合实测 rowmax 远超标定（down_L0 标定 p50 160–877 vs 长序列 2648）；L3F128 ≈ control（2.49927/2.33611）；L3F160 −0.0078/−0.0131 | 完成（训练期改 → 行 90） | `results/exp/recal_long.log`、`_calib_closure.py`、`_stats_v27b.py`、`docs/90` §27 |
 | 90 | 定点税归因：训练期标定/STE 消融（12/18 10:44–12:10） | `_ablate_struct.py` 新变体（calib_closure/calib_long_closure/calib_long/sat_ste）；`_eval_abl.py` 补 CI（eval_bpe_i8 口径） | 对照 norm_exact 15k（12/16 ckpt）：hard 2.72183/16.593、2.62566/18.963；**calib_long（128-token 标定，不闭合）2.67497/17.106、2.54738/21.003 → −0.047/−0.078 bpb（CI 不重叠）**，15k 版 new 已优于 v27-30k（2.570）；calib_closure 2.82491/2.71538（+0.10，❌）；calib_long_closure 2.70751/2.60218（−0.014/−0.024，弱）；sat_ste 1900 步崩（train 4.29、val 6.82/0.70%、SH_ADD→3，❌） | ✅ **长标定为当前最大正收益（零 RTL）**；起 30k v29 候选（12:09–，`_run_v29.py`） | `results/exp/abl_*.json`、`eval_abl_*.json`、`docs/90` §27 |
 | 91 | 定点税归因：标定/种子复现/形状（12/18 12:12–14:05） | `_run_calib_nat.py`、`_run_v29.py`、`_run_seeds.py`、`_eval_seeds.py`、`_probe_capacity.py` sweep2（L3F128/L3F160/L4F64/L4F96/L4F104）、`_eval_ck.py` | calib_nat 2.74362/2.63166（+0.022/+0.006，❌）；v29-30k 2.70505/2.59059（不如 v27，不部署）；**种子复现（calib_long−norm_exact 配对）：old [−0.047,+0.005,−0.026] 均值 −0.0224（t=−1.46）、new [−0.078,−0.002,−0.033] 均值 −0.0375（t=−1.70）→ 3 种子 t 不显著；种子噪声 ±0.02–0.05 bpb → calib_long 收益不稳健**；形状：L3F160 −0.008/−0.013、L4F96 −0.009/−0.023、L4F104 −0.014/−0.030（均单种子、落在噪声量级） | ⚠ **本轮无稳健正收益**；维持 v27/v28；**唯一稳健 = norm_exact（v27 已用）**；教训：单种子 <0.05 bpb 差异不可作定论 | `results/exp/abl_*_s2026*`、`eval_seed_*`、`docs/90` §27 |
+| 92 | v29：8 行并行 GEMM（12/18 19:27–20:12） | `rtl/gemm_row.sv`（quad→oct，8 行/次）；`tb/tb_gemm_row.sv`、`tb/tb_gemm_simple.sv` 拍数公式；`results/exp/_mk_v29_scripts.py`、`_program_v29.tcl`、`_v29_board_all.tcl`、`_v29_verify_board.py`、`run_e1e2_v29.ps1`、`_merge_hw_measure_v29.py`；`results/exp/cycles_summary_v29.txt`、`hw_v29_all.log`、`hw_measure_v29.{csv,log}` | 仿真 10/10 ALL PASS（tb_gemm_row 144/144 772、tb_gemm_simple 16/16 28、tb_model 643,427→523,789）；prefill(12) 234,292→161,396（−31.1%）、prefill/token 19,524→13,450、decode 58,449 不变；构建 WNS +2.852/WHS +0.080、LUT 20,931、FF 6,983、BRAM 116.5、DSP 74；上板 5/5 贪心 48/48、T1/T2 与 tb 一致；E1/E2 TTFT 1.12–9.25 ms（NP≥6 −27~−31%）、TPOT 1.198–1.301 不变；bit SHA `C052ACF8…161F1B` |
 
 | — | **未执行/未做** | ① S0-30k 对照（大概率复现 v16）；★ 精确 RMSNorm 已做（v27，§21/§22）；② byte-on-corpus_v2 对照（BPE 归因）；③ 更强 seq128 teacher / 更大模型；④ FFN>320（int8 下 ROM 393,216 B = 6×16,384×32 已满，需重排/外挂）；⑤ `docs/50` E0–E7：E1/E2 已测（§14.1）、v22 流水化（§14）、E6 双缓冲（v23，§15）、E5 行并行（v24，§16）、LM Head 流水（v25，§17）、softmax 流水（v26，§18）、**C 64-bit 权重口已构建（v28，§23；上板待板卡重连）**；E7 合并、attn 行并行、B（attn 流水）未做；⑥ 板级 v28 上板验收（等板卡重连）；⑦ 板级采样温度复核（v21 沿用 v18 shift 11/12，tb/板已一致）；**⑧ 精度方向容量/结构探针已做（§20）**；**v27 精度部署已完成（§21/§22）** | — | 留给下一轮，按需授权 | `docs/50_technique.md`、`docs/65` §3.6 |
 
@@ -1726,3 +1727,40 @@ TTFT(ms)：NP1 **2.114**、NP2 2.235、NP3 2.358、NP6 2.748、NP8 3.358、NP11 
 - 生产仍是 **v27 权重 / v28 bit**（v29、calib_long 均不部署）。
 - 若继续（按信息量排序）：① 更大规模种子（≥6）验证 calib_long 的均值 −0.022/−0.037 是否真实（~2.5 h；若真实则部署只需换 ckpt + 标定序列 pin）；② L3F176/L4F104 深窄形 RTL（~3–4 h，需先多 seed 证明形状收益）；③ 4-token prefill 提速（不改精度）。
 - **教训**：单种子 15k 消融的种子噪声 ±0.02–0.05 bpb ≈ 本轮多数"正收益"的量级 → 以后任何 <0.05 bpb 的消融结论必须多种子复现后才能写"✅"。
+
+## 28. v29：8 行并行 GEMM（12/18 19:27–20:12；结构改动，权重/语义/golden 不变）
+
+### 28.1 授权与三实验分工
+- 19:27 用户（m12545）：「繼續，這幾個都可以，你來設計實驗。但是在這之前，你先來告訴我這個板子可以做文生圖的小模型么？」→ 先答 T2I 可行性（结论见对话）；随后并行推进三项：**A 种子复现第二轮**（`_run_seeds2.py`：s20261213/14/15 各跑 calib_long+norm_exact 15k，19:36 起两两并发 ~12 it/s，每对 ~21 min，三对 ~20:40，随后 `_eval_seeds2.py`）；**B 形状多种子**（control/L4F104/L3F176 新种子复跑 fp32 代理，待 GPU 空）；**C 8 行并行 GEMM（v29，本条，先做）**。
+- 命名注意：§27.4f 的 ckpt `trained_bpe_i8_v29.npz` 是 30k 长标定精度候选（未部署），与本节硬件 v29 **巧合重名、无关**。
+
+### 28.2 方案：quad→oct（8 行/次）；4-token prefill 否决
+- 现状（v28）：prefill(12) 234,292 拍，GEMM 150,614（64.3%）；gemm_row 每次 4 行（quad），1 个 64-bit 激活字/拍 → 32 MAC/拍。
+- **4-token prefill**（并行 4 个 prompt token）：需 4 路激活读口/乘法器（amem 读口 4×）→ 激活存储 +~45 RAMB36 → 161.5/140 装不下 → 否决。
+- **行并行 8 行（v29）**：同一 token 的 8 个输出行共享 1 次激活读（每次 1 个 64-bit 字 = 8 int8）；**权重读仍 64-bit/拍**（v28 权重口不动）→ 每 oct 载入 8 行 × E 拍；只增 LUTRAM 行缓冲（8×128×64b）与 8 路乘积/累加树（DSP +8）；**BRAM 不变 116.5**。
+- 改动（`rtl/gemm_row.sv`，v29）：quad→oct：`wb0..wb7 [0:127]`（slot=row[2:0]、par=row[3]）；`acc[0:7]`、`prd[0:7][0:7]`、`da[0:7][0:3]`、`db[0:7][0:1]`、`dot[0:7]`；`mul_b/shn_b[0:15]`；`rb_idx={n[3],t[5:0]-2}`；`S_RUN` 等 `({3'b0,n}+10'd8) > rdy_cnt`；乘/加循环 8 行；`S_WR` 整字 8 字节（`wrdata={qb7..qb0}`、`wrsel=q_wsel`）、`done_rows += q_rem[3:0]`、`n<=n+7'd8`；loader `case(ld_r[2:0])` 写 8 组 wb；双缓冲 16 行；反压 `ld_rp1 > done_rows+16`。
+- 拍数公式（`tb/tb_gemm_row.sv`）：`nq=ceil(nrows/8)`、`E=klen/8`；`nt==1: 8E·nq+(E+4)`；一般 `8E+(nq−1)·max(8E, nt·(E+4))+nt·(E+4)`（例：klen=320/16 行/nt=3 → 772，与 v28 同值）。
+
+### 28.3 仿真（`results/exp/v29_sim.log`，19:40–19:45）
+- `scripts\sim.ps1` 全量 **10/10 ALL PASS**：tb_axil 118/118；tb_gemm_row 144/144 **cycles=772**；tb_gemm_simple 16/16 **cycles=28**（v28 32）；tb_kv 2048/2048；tb_lcd_text 16/16；tb_model E2E 8 步 × 512 logits PASS（总拍 **523,789**，v28 643,427 → −18.6%）；tb_norm 84/84 387；tb_sample PASS（T1/T2 前 8 与 v28 相同）；tb_softmax 16/16 200；tb_uart 5/5。
+
+### 28.4 周期拆解（`results/exp/cycles_summary_v29.txt`）
+- prefill(12) **161,396**（v28 234,292 → **−72,896，−31.1%**）；prefill/token **19,524→13,450**（ratio 0.33→0.23）；decode **58,449 拍/token 不变**（总 409,140/7）。
+- GEMM prefill：WQ 15,490→**7,938**；WK/WV 3,970→**2,178**；WO 15,490→**7,938**；GATE/UP 38,790→**19,974**；DOWN 34,114→**17,538**（GEMM 合计 150,614→**75,718**，−49.7%）。
+- 新占比：attn 41,008（25.4%）、GATE/UP 19,974（12.4%×2）、DOWN 17,538（10.9%）、swiglu 20,162（12.5%）、LM 8,756（5.4%）、WQ/WO 7,938（4.9%×2）、norm 6,326（3.9%）。
+
+### 28.5 构建（`results/bd_vivado_v29.log`，19:46:50–20:05:53，19.1 min，exit 0）
+- synth_1 19:57:16；impl_1 19:57:55→20:05:22；bitstream/xsa 20:05:53。
+- 实现后 **WNS +2.852 ns / WHS +0.080 ns**（TNS/THS 0，0 违例）；Slice LUT **20,931**（39.34%）、FF **6,983**（6.56%）、BRAM **116.5/140**（83.21%）、DSP **74**（33.64%）。对比 v28：WNS +3.039/+0.048、LUT 16,630、FF 6,210、DSP 66（LUT +4,301、FF +773、DSP +8；BRAM 不变）。
+- 产物：`results/bit_v29/tessera_ps_v29.bit`（4,045,674 B，SHA256 `C052ACF8A8A8AED1FEAE64E24A61E1EFEC2896BBD58EF993CA757FBF86161F1B`）、`results/bit_v29/tessera_ps_v29.xsa`（1,373,863 B）；`prj/tessera_ps/tessera_ps_v29.{bit,xsa}`。
+
+### 28.6 上板（12/18 20:07–20:12，COM11 + JTAG）
+- `_program_v29.tcl`：`HALTED EARLY / PS7 INIT OK / BIT OK / ELF OK / RUN`（安静固件 `TESS_TOK_LOG=0`）。
+- `_v29_board_all.tcl` → `results/hw_v29_all.log` → `_v29_verify_board.py`（`results/exp/hw_v29_verify.log`）：**5/5 贪心 48/48**（tessera/FirstNL/ROMEO/ItWas/zzzzzzzz）、T1 两次逐位一致、T1==tb RUN1、T2==tb RUN3、T1/T2≠greedy、token 0..511 → **全部通过**。
+- 板上 `[5] cycles`：ItWas（NP=12）3,064,531（v28 3,137,427，**−72,896**，与仿真 prefill 差一致）；zzzzzzzz（NP=8）2,981,003（3,029,067，−48,064）；tessera（NP=5）2,929,305（2,949,585，−20,280）；FirstNL/ROMEO 2,943,711（2,975,919，−32,208）→ 与仿真 Δprefill 吻合。
+- E1/E2（`run_e1e2_v29.ps1 -Port COM11`，20 次全部确定；`results/hw_measure_v29.{csv,log}` → `hw_measure.csv` +21 行）：TTFT **1.12/1.12/1.239/1.361/1.748/2.181/3.228/2.961/5.776/9.254 ms**（NP 1/2/3/4/6/8/12/11/21/32）；v28 对应 1.12/1.12/1.239/1.361/2.392/3.143/4.686/4.295/8.351/13.194 → **NP≥6 降 27–31%**（P5 −0.644 ms、P6 −0.962、P7 −1.458、P8 −1.334、P9 −2.575、P10 −3.940），NP≤4 不变（固定开销/首 token 延迟下限 ~1.1–1.36 ms）。TPOT **1.198–1.301 ms 不变**；e2e(ItWas,48 tok) 62.750→**61.292 ms**（764.9→**783.1 tok/s**）；e2e(NP32) 74.380→**70.439 ms**（645.3→**681.4 tok/s**）；e2e(NP1) 57.467 ms 不变（835.2 tok/s）。
+
+### 28.7 结论
+- **v29 = 8 行并行 GEMM**：仿真 10/10、构建（WNS +2.852/+0.080、0 违例、LUT 20,931/BRAM 116.5/DSP 74）、上板（5/5 贪心 48/48 + T1/T2 与 tb 一致）全部通过；prefill(12) **−31.1%**、TTFT(12) **4.69→3.23 ms**、TPOT 不变；decode 仍 58,449 拍/token（权重流 49,216 的 84%）。
+- 权重/语义/golden 与 v28 完全相同（同一 `trained_bpe_i8_v27.npz`）→ 生产 bit 切到 **v29**（`results/bit_v29/tessera_ps_v29.bit`）；回退只需换 bit 到 v28。
+- 剩余 prefill 大头：attn 41,008（25.4%）、GATE/UP/DOWN 55k（34%）、swiglu 20k（12.5%）。

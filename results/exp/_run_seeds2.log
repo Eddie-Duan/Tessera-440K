@@ -1,0 +1,5 @@
+[data] data\corpus_en.txt 21,501,242 B  EOS(0x02)=44,513 ���ĵ�  �� ASCII=0  alphabet=88
+=== seed 20261213 ===
+abl_norm_exact_s20261213 EXIT 0
+abl_calib_long_s20261213 EXIT 0
+=== seed 20261214 ===

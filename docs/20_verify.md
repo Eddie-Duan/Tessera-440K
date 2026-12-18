@@ -351,3 +351,11 @@ GEMM 输出上，救不了起点精度；emb 占参数量的 16.6%，留 int8 �
 - 构建（`results/bd_vivado_v28.log`，12:43:35–13:02，7.4 min，exit 0）：post-synth WNS **+6.117 ns**；impl **WNS +3.039 / WHS +0.048**（TNS/THS 0、0 失败端点）；LUT **16630**（15772 + 858）、FF **6210**、BRAM **116.5/140**（116+1）、DSP **66**。报告 `results/exp/int8_v28_synth/`。
 - 产物：`results/bit_v28/tessera_ps_v28.bit`（4,045,674 B，SHA256 `EF75A5F36D36B794E5CB7BE3B04CBC5556D3DDC237C05F81211BC617C536A3FA`）、`tessera_ps_v28.xsa`（1272666 B，`F940B6442948E317428E5BF5CDD4CD9AB8BD5BFD95ABFD2235933479D351E173`）；副本 `prj/tessera_ps/`。
 - **上板：未做**（12:45–12:57 本机无 COM/CH340/FTDI、`xsdb no targets`）。重连后：`_program_v28.tcl` → `_v28_board_all.tcl` → `_v28_verify_board.py` → `_program_v28.tcl` → `run_e1e2_v28.ps1 -Port COM11`；预期 TTFT(12) ≈ 2.9 ms、TPOT ≈ 1.18 ms、e2e(ItWas) ≈ 58 ms（~850 tok/s）。
+
+## 18. v29（8 行并行 GEMM）仿真 + 构建 + 周期 + 上板（12/18 19:27–20:12）
+- 改动：`rtl/gemm_row.sv` quad→oct（8 行/次；`wb0..wb7`、`acc[0:7]`、`prd[0:7][0:7]`、`mul_b/shn_b[0:15]`、`rb_idx={n[3],t[5:0]-2}`、S_WR 整字 8 字节）；`tb/tb_gemm_row.sv`+`tb_gemm_simple.sv` 拍数公式/期望（nq=ceil(nr/8)；nt==1: 8E·nq+(E+4)；一般 8E+(nq−1)·max(8E,nt·(E+4))+nt·(E+4)）；权重/语义/golden 不变。
+- 仿真（`results/exp/v29_sim.log`，**10/10 ALL PASS**）：tb_axil 118/118；tb_gemm_row 144/144 **772**；tb_gemm_simple 16/16 **28**；tb_kv 2048/2048；tb_lcd_text 16/16；tb_model E2E 8 步总拍 **523,789**（v28 643,427）；tb_norm 84/84 387；tb_sample PASS；tb_softmax 16/16 200；tb_uart 5/5。
+- 周期（`results/exp/cycles_summary_v29.txt`）：prefill(12) **161,396**（v28 234,292，−31.1%）；decode **58,449 拍/token**（不变）；prefill/token 19,524→13,450（ratio 0.33→0.23）；GEMM 合计 150,614→75,718。
+- 构建（`results/bd_vivado_v29.log`，19:46:50–20:05:53，19.1 min，exit 0）：impl **WNS +2.852 / WHS +0.080**（0 违例）；LUT **20,931**（39.34%）、FF **6,983**、BRAM **116.5/140**、DSP **74**。
+- 产物：`results/bit_v29/tessera_ps_v29.bit`（4,045,674 B，SHA256 `C052ACF8A8A8AED1FEAE64E24A61E1EFEC2896BBD58EF993CA757FBF86161F1B`）、`tessera_ps_v29.xsa`。
+- 上板（12/18 20:08–20:10，COM11+JTAG）：`_program_v29.tcl` → `_v29_board_all.tcl` → `_v29_verify_board.py`（`results/exp/hw_v29_verify.log`）：**5/5 贪心 48/48**、T1 两次逐位一致、T1/T2=tb RUN1/RUN3；`results/hw_v29_all.log`；E1/E2：`run_e1e2_v29.ps1 -Port COM11` → `results/hw_measure_v29.{csv,log}`（并入 `hw_measure.csv`）：TTFT 1.12/1.12/1.239/1.361/1.748/2.181/3.228/2.961/5.776/9.254 ms、TPOT 1.198–1.301 不变。

@@ -334,3 +334,12 @@ CONFIG.PCW_UART0_BAUD_RATE {115200}
 - JTAG 复核：`xsdb.bat results\_v28_board_all.tcl` → `python results\_v28_verify_board.py`（期望 5/5 贪心 48/48 + 采样 T1/T2 = tb RUN1/RUN3；golden 与 v27 相同）。
 - 串口 E1/E2（COM11）：先 `_program_v28.tcl`（board_all 结尾 ARM 停）再 `pwsh -File results\exp\run_e1e2_v28.ps1 -Port COM11` → `results/hw_measure_v28.{csv,log}` → `python results\exp\_merge_hw_measure_v28.py` 并入 `hw_measure.csv`。
 - 结果（12/17 22:08–22:10）：**上板通过**——5/5 贪心 48/48（`results/hw_v28_all.log`）、T1 两次逐位一致、T1/T2 前 8 = tb RUN1/RUN3；E1/E2：TTFT 1.12–13.19 ms（NP 1→32）、TPOT 1.198–1.301 ms、e2e 57.5 ms（835 tok/s, NP1）→ 74.4 ms（645 tok/s, NP32）；`_program_v28.tcl` 两次 BIT/ELF/RUN OK。权重/语义/golden 与 v27 相同 → 回退只换 bit（`results/bit_v27/tessera_ps_v27.bit`）。
+
+## 19. v29（8 行并行 GEMM）构建与上板（12/18 19:27–20:12）
+- 前置：改 `rtl/gemm_row.sv` + 2 个 tb 公式（`docs/20` §18）；`pwsh -File scripts\sim.ps1` 10/10 ALL PASS（`results/exp/v29_sim.log`）。
+- 出 bit：`vivado -mode batch -source scripts\bd.tcl -log results\bd_vivado_v29.log -journal results\bd_vivado_v29.jou -tclargs bitstream`（19:46:50–20:05:53，19.1 min，exit 0）。
+- 归档：`results/bit_v29/tessera_ps_v29.bit`（`C052ACF8A8A8AED1FEAE64E24A61E1EFEC2896BBD58EF993CA757FBF86161F1B`）、`tessera_ps_v29.xsa`；`prj/tessera_ps/tessera_ps_v29.{bit,xsa}`。
+- 烧录：`xsdb.bat results\_program_v29.tcl`（bit `results/bit_v29/tessera_ps_v29.bit` + 安静固件 ELF `prj/vitis_gui/tess_app/Debug/tess_app.elf`）。
+- JTAG 复核：`xsdb.bat results\_v29_board_all.tcl` → `python results\_v29_verify_board.py`（5/5 贪心 48/48 + T1/T2 = tb RUN1/RUN3；`results/hw_v29_all.log`、`results/exp/hw_v29_verify.log`）。
+- 串口 E1/E2（COM11）：board_all 结尾 ARM 停 → 重跑 `_program_v29.tcl` 再 `pwsh -File results\exp\run_e1e2_v29.ps1 -Port COM11` → `results/hw_measure_v29.{csv,log}` → `python results\exp\_merge_hw_measure_v29.py`。
+- 结果（20:08–20:10）：**上板通过**；5/5 贪心 48/48；TTFT 1.12–9.25 ms（NP≥6 较 v28 −27~−31%）、TPOT 1.198–1.301 不变；e2e(ItWas,48) 61.29 ms（783 tok/s）。

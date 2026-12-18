@@ -8,10 +8,10 @@
 //      wbase=0（64-bit 字偏移）。行 n 的基址 = n*(klen/8) = 2n 字 → 覆盖 0..15 字，
 //      全在 pair0：lo32=wm0[0..15]、hi32=wm1[0..15]。
 //    * per-channel 表：MUL=127、SH=1 → 期望每个输出 = (16*127+128)>>8 = 8
-//    * 拍数公式（v28，E=klen/8=2，nq=ceil(nrows/4)=2，nt=2）：
-//        一般式 4E + (nq-1)*max(4E, nt*(E+4)) + nt*(E+4)
-//        = 8 + 1*max(8, 2*6=12) + 12 = 8 + 12 + 12 = 32 拍
-//      （nt==1 时为 4E*nq + (E+4)；本 tb nt=2 走一般式）
+//    * 拍数公式（v29，E=klen/8=2，nq=ceil(nrows/8)=1，nt=2）：
+//        一般式 8E + (nq-1)*max(8E, nt*(E+4)) + nt*(E+4)
+//        = 16 + 0*max(16, 2*6=12) + 12 = 16 + 0 + 12 = 28 拍
+//      （nt==1 时为 8E*nq + (E+4)；本 tb nt=2 走一般式）
 // ============================================================================
 module tb_gemm_simple;
   logic clk = 0, rst_n = 0, start = 0, busy, done;
@@ -102,25 +102,25 @@ module tb_gemm_simple;
           if (errs < 6) $display("[FAIL] m=%0d n=%0d got=%0d exp=%0d", m, n, got, exp);
         end
       end
-    // 拍数断言（v28 64-bit 权重口 + v24 行并行 4 行/拍 + 双缓冲）：E=klen/8；nq=ceil(nrows/4)；
-    // 每 quad 载入 4 行 = 4E 拍（1 拍/条目）、运行 nt*(E+4) 拍，二者并行；
-    //   一般  : 总拍数 = 4E + (nq-1)*max(4E, nt*(E+4)) + nt*(E+4)
-    //   nt==1 : 总拍数 = 4E*nq + (E+4)
-    // 本 tb：E=2、nq=2、nt=2 → 8 + 1*max(8, 12) + 12 = 32 拍。
+    // 拍数断言（v29 行并行 8 行/oct + 双缓冲）：E=klen/8；nq=ceil(nrows/8)；
+    // 每 oct 载入 8 行 = 8E 拍（1 拍/条目）、运行 nt*(E+4) 拍，二者并行；
+    //   一般  : 总拍数 = 8E + (nq-1)*max(8E, nt*(E+4)) + nt*(E+4)
+    //   nt==1 : 总拍数 = 8E*nq + (E+4)
+    // 本 tb：E=2、nq=1、nt=2 → 16 + 0 + 12 = 28 拍。
     begin
       int e2, nq2, gap2;
       e2 = klen / 8;
-      nq2 = (nrows + 3) / 4;
+      nq2 = (nrows + 7) / 8;
       if (nt == 1)
-        ecyc = 4*e2*nq2 + (e2 + 4);
+        ecyc = 8*e2*nq2 + (e2 + 4);
       else begin
-        gap2 = (4*e2 > nt*(e2 + 4)) ? (4*e2) : (nt*(e2 + 4));
-        ecyc = 4*e2 + (nq2 - 1)*gap2 + nt*(e2 + 4);
+        gap2 = (8*e2 > nt*(e2 + 4)) ? (8*e2) : (nt*(e2 + 4));
+        ecyc = 8*e2 + (nq2 - 1)*gap2 + nt*(e2 + 4);
       end
     end
     if (cyc != ecyc) begin
       errs++;
-      $display("[FAIL] cycles=%0d exp=%0d（v28：quad 间隔 max(4E, nt*(E+4))，E=klen/8；本 tb 16/8/2 → 32）", cyc, ecyc);
+      $display("[FAIL] cycles=%0d exp=%0d（v29：oct 间隔 max(8E, nt*(E+4))，E=klen/8；本 tb 16/8/2 → 28）", cyc, ecyc);
     end
     if (errs == 0) $display("[PASS] %0d/%0d cycles=%0d", checks, checks, cyc);
     else           $display("[FAIL] %0d/%0d", checks-errs, checks);

@@ -1,0 +1,50 @@
+attempting to launch hw_server
+
+****** Xilinx hw_server v2020.2
+  **** Build date : Nov 18 2020 at 10:01:48
+    ** Copyright 1986-2020 Xilinx, Inc. All Rights Reserved.
+
+INFO: hw_server application started
+INFO: Use Ctrl-C to exit hw_server application
+
+
+
+****** Xilinx hw_server v2020.2
+
+  **** Build date : Nov 18 2020 at 10:01:48
+
+    ** Copyright 1986-2020 Xilinx, Inc. All Rights Reserved.
+
+
+
+INFO: hw_server application started
+
+INFO: Use Ctrl-C to exit hw_server application
+
+
+
+
+INFO: To connect to this hw_server instance use url: TCP:127.0.0.1:3121
+
+
+
+TOKENS greedy_tessera ctrl=1 n=48 : 4 0 4 39 93 162 165 66 163 340 94 83 65 65 71 94 149 63 180 79 164 121 73 486 79 120 118 1 79 104 338 107 79 120 118 98 125 128 210 482 114 277 466 108 269 296 2 104
+CYCLES greedy_tessera ctrl=1 = 2929305 (lo=45721 hi=44)
+TOKENS greedy_FirstNL ctrl=1 n=48 : 107 121 73 109 163 108 79 343 106 66 208 69 222 106 116 117 80 109 80 103 79 120 118 98 125 128 210 198 73 483 165 66 163 340 94 149 63 180 79 164 121 73 109 163 108 79 343 106
+CYCLES greedy_FirstNL ctrl=1 = 2943711 (lo=60127 hi=44)
+TOKENS greedy_ROMEO ctrl=1 n=48 : 2 38 90 79 134 237 226 79 104 338 107 79 104 338 121 73 138 183 94 149 63 180 79 164 121 73 138 183 94 106 116 117 80 109 80 103 79 120 118 98 125 128 210 482 114 63 171 2
+CYCLES greedy_ROMEO ctrl=1 = 2943711 (lo=60127 hi=44)
+TOKENS greedy_ItWas ctrl=1 n=48 : 98 121 73 109 163 108 79 343 106 66 96 108 95 1 121 73 138 183 94 106 117 75 100 96 98 121 73 486 79 96 82 108 95 1 121 73 138 183 94 149 63 180 79 164 121 73 109 163
+CYCLES greedy_ItWas ctrl=1 = 3064531 (lo=49875 hi=46)
+TOKENS greedy_zzzzzzzz ctrl=1 n=48 : 61 98 121 73 109 163 108 79 343 106 66 96 108 95 1 121 73 138 183 94 106 117 75 100 96 94 139 226 79 120 118 1 79 104 338 121 73 138 183 94 106 116 117 80 109 80 103 79
+CYCLES greedy_zzzzzzzz ctrl=1 = 2981003 (lo=31883 hi=45)
+RETRY sample1_zzzzzzzz att=1 n=45
+RETRY sample1_zzzzzzzz att=2 n=47
+TOKENS sample1_zzzzzzzz ctrl=5 n=48 : 65 15 0 39 93 83 222 121 66 109 2 64 202 94 190 73 486 63 135 65 113 2 39 93 73 483 165 64 202 98 121 68 187 80 103 79 104 338 95 266 68 178 94 149 33 68 78 129
+CYCLES sample1_zzzzzzzz ctrl=5 = 3041861 (lo=27205 hi=46)
+RETRY sample1_zzzzzzzz_again att=1 n=34
+TOKENS sample1_zzzzzzzz_again ctrl=5 n=48 : 65 15 0 39 93 83 222 121 66 109 2 64 202 94 190 73 486 63 135 65 113 2 39 93 73 483 165 64 202 98 121 68 187 80 103 79 104 338 95 266 68 178 94 149 33 68 78 129
+CYCLES sample1_zzzzzzzz_again ctrl=5 = 3041861 (lo=27205 hi=46)
+TOKENS sample2_zzzzzzzz ctrl=13 n=48 : 109 62 174 104 207 73 167 105 85 209 234 73 449 65 339 76 444 1 79 63 156 78 108 107 36 105 111 72 138 133 114 67 245 109 2 64 114 72 74 352 122 210 251 158 1 121 74 230
+CYCLES sample2_zzzzzzzz ctrl=13 = 3043431 (lo=28775 hi=46)
+TOKENS_DONE

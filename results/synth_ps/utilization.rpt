@@ -1,7 +1,7 @@
 Copyright 1986-2020 Xilinx, Inc. All Rights Reserved.
 --------------------------------------------------------------------------------------------------------------------------
 | Tool Version : Vivado v.2020.2 (win64) Build 3064766 Wed Nov 18 09:12:45 MST 2020
-| Date         : Thu Dec 17 12:54:37 2026
+| Date         : Fri Dec 18 19:57:37 2026
 | Host         : EddieDuanLegionY7000P running 64-bit major release  (build 9200)
 | Command      : report_utilization -file C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K/results/synth_ps/utilization.rpt
 | Design       : system_wrapper
@@ -30,16 +30,16 @@ Table of Contents
 +----------------------------+-------+-------+-----------+-------+
 |          Site Type         |  Used | Fixed | Available | Util% |
 +----------------------------+-------+-------+-----------+-------+
-| Slice LUTs*                | 17106 |     0 |     53200 | 32.15 |
-|   LUT as Logic             | 16244 |     0 |     53200 | 30.53 |
-|   LUT as Memory            |   862 |     0 |     17400 |  4.95 |
-|     LUT as Distributed RAM |   800 |     0 |           |       |
+| Slice LUTs*                | 21513 |     0 |     53200 | 40.44 |
+|   LUT as Logic             | 19963 |     0 |     53200 | 37.52 |
+|   LUT as Memory            |  1550 |     0 |     17400 |  8.91 |
+|     LUT as Distributed RAM |  1488 |     0 |           |       |
 |     LUT as Shift Register  |    62 |     0 |           |       |
-| Slice Registers            |  6210 |     0 |    106400 |  5.84 |
-|   Register as Flip Flop    |  6210 |     0 |    106400 |  5.84 |
+| Slice Registers            |  6983 |     0 |    106400 |  6.56 |
+|   Register as Flip Flop    |  6983 |     0 |    106400 |  6.56 |
 |   Register as Latch        |     0 |     0 |    106400 |  0.00 |
-| F7 Muxes                   |   504 |     0 |     26600 |  1.89 |
-| F8 Muxes                   |   190 |     0 |     13300 |  1.43 |
+| F7 Muxes                   |   284 |     0 |     26600 |  1.07 |
+| F8 Muxes                   |    94 |     0 |     13300 |  0.71 |
 +----------------------------+-------+-------+-----------+-------+
 * Warning! The Final LUT count, after physical optimizations and full implementation, is typically lower. Run opt_design after synthesis, if not already completed, for a more realistic count.
 
@@ -58,8 +58,8 @@ Table of Contents
 | 0     |          Yes |           - |            - |
 | 0     |          Yes |           - |          Set |
 | 0     |          Yes |           - |        Reset |
-| 134   |          Yes |         Set |            - |
-| 6076  |          Yes |       Reset |            - |
+| 190   |          Yes |         Set |            - |
+| 6793  |          Yes |       Reset |            - |
 +-------+--------------+-------------+--------------+
 
 
@@ -84,8 +84,8 @@ Table of Contents
 +----------------+------+-------+-----------+-------+
 |    Site Type   | Used | Fixed | Available | Util% |
 +----------------+------+-------+-----------+-------+
-| DSPs           |   66 |     0 |       220 | 30.00 |
-|   DSP48E1 only |   66 |       |           |       |
+| DSPs           |   74 |     0 |       220 | 33.64 |
+|   DSP48E1 only |   74 |       |           |       |
 +----------------+------+-------+-----------+-------+
 
 
@@ -153,21 +153,21 @@ Table of Contents
 +----------+------+----------------------+
 | Ref Name | Used |  Functional Category |
 +----------+------+----------------------+
-| LUT6     | 6719 |                  LUT |
-| FDRE     | 6076 |         Flop & Latch |
-| LUT2     | 4575 |                  LUT |
-| LUT4     | 3724 |                  LUT |
-| LUT3     | 2574 |                  LUT |
-| CARRY4   | 2116 |           CarryLogic |
-| LUT5     | 1816 |                  LUT |
-| RAMD64E  |  776 |   Distributed Memory |
-| MUXF7    |  504 |                MuxFx |
-| LUT1     |  276 |                  LUT |
-| MUXF8    |  190 |                MuxFx |
-| FDSE     |  134 |         Flop & Latch |
+| LUT6     | 8608 |                  LUT |
+| FDRE     | 6793 |         Flop & Latch |
+| LUT2     | 5199 |                  LUT |
+| LUT4     | 4678 |                  LUT |
+| LUT3     | 3181 |                  LUT |
+| CARRY4   | 2710 |           CarryLogic |
+| LUT5     | 2191 |                  LUT |
+| RAMD64E  | 1464 |   Distributed Memory |
+| LUT1     |  334 |                  LUT |
+| MUXF7    |  284 |                MuxFx |
+| FDSE     |  190 |         Flop & Latch |
 | BIBUF    |  130 |                   IO |
 | RAMB36E1 |  116 |         Block Memory |
-| DSP48E1  |   66 |     Block Arithmetic |
+| MUXF8    |   94 |                MuxFx |
+| DSP48E1  |   74 |     Block Arithmetic |
 | SRLC32E  |   45 |   Distributed Memory |
 | RAMD32   |   36 |   Distributed Memory |
 | OBUF     |   30 |                   IO |
