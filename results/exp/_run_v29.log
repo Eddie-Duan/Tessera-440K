@@ -1,2 +1,3 @@
 [data] data\corpus_en.txt 21,501,242 B  EOS(0x02)=44,513 个文档  非 ASCII=0  alphabet=88
 n_calib_tokens 128 ckpt C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\tools\tessera\bpe\trained_bpe_i8_v29.npz
+EXIT 0

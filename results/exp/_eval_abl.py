@@ -1,7 +1,8 @@
 """补 eval_bpe_i8 的 CI 口径（12/18）：对 abl_* ckpt 跑 eval_bpe_i8（bpe 128 头行为主）。
 用法: python results/exp/_eval_abl.py norm_exact [calib_closure ...]
 - norm_exact / calib_closure / sat_ste：5-token 标定 [80,388,96,61,3]
-- calib_long / calib_long_closure：128-token 标定（= new 分流第 100000..100128 个 token）
+- calib_long / calib_long_closure：128-token 标定（= 字节流切片 TD.load_tokens()[100000:100128]）
+- calib_nat：自然 128-token 窗口（BPE train_tokens[100000:100128]）
 """
 import subprocess
 import sys
@@ -16,6 +17,8 @@ sys.path.insert(0, str(BPE))
 import train_distill as TD  # noqa: E402
 
 LONG = ",".join(str(x) for x in TD.load_tokens()[100000:100128].tolist())
+_NAT = __import__("numpy").load(BPE / "train_tokens.npy")[100000:100128].astype(int).tolist()
+NAT = ",".join(str(x) for x in _NAT)
 DEFAULT = "80,388,96,61,3"
 
 tags = sys.argv[1:]
@@ -25,6 +28,8 @@ for tag in tags:
     ck = BPE / f"abl_{tag}.npz"
     out = REPO / "results" / "exp" / f"eval_abl_{tag}.json"
     calib = LONG if tag in ("calib_long", "calib_long_closure") else DEFAULT
+    if tag == "calib_nat":
+        calib = NAT
     cmd = [
         sys.executable, str(BPE / "eval_bpe_i8.py"),
         "--bpe-ckpt", str(ck),

@@ -1,0 +1,21 @@
+[i8] W_QMAX=127 hard=True calib_tokens_bpe=[420, 216, 433, 81, 63, 93, 165, 36, 180, 14, 34, 153, 101, 283, 100, 311, 67, 65, 450, 221, 85, 113, 46, 78, 106, 388, 272, 49, 153, 236, 44, 65, 83, 223, 62, 1, 162, 230, 76, 199, 64, 110, 374, 268, 44, 65, 83, 2, 55, 105, 273, 43, 444, 167, 61, 120, 63, 311, 49, 75, 396, 259, 103, 100, 179, 61, 130, 100, 91, 1, 105, 117, 75, 116, 250, 113, 55, 102, 2, 417, 112, 436, 100, 197, 468, 122, 79, 156, 412, 164, 264, 112, 125, 100, 179, 326, 75, 1, 64, 153, 101, 283, 100, 206, 83, 90, 63, 204, 114, 397, 222, 165, 66, 419, 506, 106, 116, 99, 114, 65, 14, 64, 153, 101, 283, 100, 140, 117] calib_tokens_byte_native=[116, 101, 115, 115, 101, 114, 97, 33] quantize.CALIB_PROMPT_at_import=[80, 388, 96, 61, 3]
+[i8][warn] BPE pinned calib != quantize.CALIB_PROMPT at import; BPE model uses --calib-tokens
+[i8] loaded+recalibrated nets in 2.2s
+[i8] eval=old bytes=100000 | bpe_tokens=42919 avg_bytes_per_token=2.3300
+[i8][byte] eval=old seq=128 acc=40.995% CE=2.6099 bpb=3.7652 sigma=35374.9 (4.44s)
+[i8][byte] eval=old seq=64  acc=42.150% CE=2.5862 bpb=3.7312 sigma=35507.8 (4.24s)
+[i8][bpe ] eval=old seq=128 acc=15.522% CE=4.4311 bpb=2.7436 sigma=38664.2 avgB=2.3300 (1.56s)
+[i8][bpe ] eval=old seq=64  acc=15.368% CE=4.4468 bpb=2.7533 sigma=38829.5 avgB=2.3300 (1.83s)
+[i8][bpe ] eval=old seq=56  acc=15.332% CE=4.4483 bpb=2.7543 sigma=38754.9 avgB=2.3300 (1.98s)
+[i8][bpe ] eval=old seq=28  acc=14.852% CE=4.4787 bpb=2.7731 sigma=38661.1 avgB=2.3300 (2.15s)
+[i8] eval=new bytes=1000133 | bpe_tokens=428894 avg_bytes_per_token=2.3319
+[i8][byte] eval=new seq=128 acc=41.279% CE=2.5787 bpb=3.7203 sigma=35293.4 (32.63s)
+[i8][byte] eval=new seq=64  acc=42.274% CE=2.5470 bpb=3.6745 sigma=35235.1 (43.58s)
+[i8][bpe ] eval=new seq=128 acc=18.567% CE=4.2536 bpb=2.6317 sigma=38428.8 avgB=2.3318 (14.52s)
+[i8][bpe ] eval=new seq=64  acc=18.335% CE=4.2645 bpb=2.6384 sigma=38349.5 avgB=2.3319 (18.45s)
+[i8][bpe ] eval=new seq=56  acc=18.251% CE=4.2704 bpb=2.6421 sigma=38350.0 avgB=2.3319 (19.39s)
+[i8][bpe ] eval=new seq=28  acc=17.583% CE=4.3018 bpb=2.6615 sigma=38035.9 avgB=2.3319 (21.61s)
+[i8] wrote C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\exp\eval_abl_calib_nat.json
+[i8-summary] {"old": {"byte_int8_128": {"acc_pct": 40.995, "ce_cal": 2.60987, "bpb_cal": 3.76525}, "bpe_int8_128": {"acc_pct": 15.522, "ce_cal": 4.4311, "bpb_cal": 2.74362, "avg_bytes_per_token": 2.330037}, "delta_bpb_128": -1.02163, "delta_bpb_64_vs_128": -1.01193}, "new": {"byte_int8_128": {"acc_pct": 41.279, "ce_cal": 2.5787, "bpb_cal": 3.72028}, "bpe_int8_128": {"acc_pct": 18.567, "ce_cal": 4.25359, "bpb_cal": 2.63166, "avg_bytes_per_token": 2.331847}, "delta_bpb_128": -1.08862, "delta_bpb_64_vs_128": -1.08192}}
+
+[stderr]
