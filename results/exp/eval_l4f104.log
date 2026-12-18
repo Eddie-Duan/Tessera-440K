@@ -1,0 +1,14 @@
+[i8] W_QMAX=127 hard=True calib_tokens_bpe=[80, 388, 96, 61, 3] calib_tokens_byte_native=[116, 101, 115, 115, 101, 114, 97, 33] quantize.CALIB_PROMPT_at_import=[80, 388, 96, 61, 3]
+[i8] loaded+recalibrated nets in 0.2s
+[i8] eval=old bytes=100000 | bpe_tokens=42919 avg_bytes_per_token=2.3300
+[i8][bpe ] eval=old seq=128 acc=18.078% CE=4.2792 bpb=2.6496 sigma=38106.7 avgB=2.3300 (4.66s)
+[i8][bpe ] eval=old seq=64  acc=18.015% CE=4.2828 bpb=2.6518 sigma=38273.4 avgB=2.3300 (3.43s)
+[i8][bpe ] eval=old seq=56  acc=17.929% CE=4.2815 bpb=2.6510 sigma=38227.6 avgB=2.3300 (3.24s)
+[i8][bpe ] eval=old seq=28  acc=17.647% CE=4.3014 bpb=2.6633 sigma=38393.8 avgB=2.3300 (3.7s)
+[i8] eval=new bytes=1000133 | bpe_tokens=428894 avg_bytes_per_token=2.3319
+[i8][bpe ] eval=new seq=128 acc=21.403% CE=4.0760 bpb=2.5218 sigma=37951.1 avgB=2.3318 (37.11s)
+[i8][bpe ] eval=new seq=64  acc=21.346% CE=4.0715 bpb=2.5190 sigma=37865.2 avgB=2.3319 (31.55s)
+[i8][bpe ] eval=new seq=56  acc=21.328% CE=4.0727 bpb=2.5197 sigma=37844.8 avgB=2.3319 (35.14s)
+[i8][bpe ] eval=new seq=28  acc=20.932% CE=4.0859 bpb=2.5279 sigma=37693.0 avgB=2.3319 (35.27s)
+[i8] wrote C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\exp\eval_l4f104.json
+[i8-summary] {}

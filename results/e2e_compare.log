@@ -1,7 +1,7 @@
 Tessera-440K · RTL vs Python golden 对拍
 
 prompt = 'It was the best of times, it was'  tokens=[39, 93, 162, 121, 62, 409, 149, 287, 355, 170, 83, 135]
-golden 步数 = 8（argmax = [98, 121, 73, 109, 163, 108, 79, 343]）
+golden 步数 = 8（argmax = [98, 121, 73, 486, 79, 120, 237, 106]）
 
 [对拍 1] prefill 末位 logits：512/512 相等
          argmax：golden=98  rtl=98  一致
@@ -10,13 +10,13 @@ golden 步数 = 8（argmax = [98, 121, 73, 109, 163, 108, 79, 343]）
   step 0: 512/512 相等, argmax golden=98 rtl=98 OK
   step 1: 512/512 相等, argmax golden=121 rtl=121 OK
   step 2: 512/512 相等, argmax golden=73 rtl=73 OK
-  step 3: 512/512 相等, argmax golden=109 rtl=109 OK
-  step 4: 512/512 相等, argmax golden=163 rtl=163 OK
-  step 5: 512/512 相等, argmax golden=108 rtl=108 OK
-  step 6: 512/512 相等, argmax golden=79 rtl=79 OK
-  step 7: 512/512 相等, argmax golden=343 rtl=343 OK
-  RTL 输出 token 序列 = [98, 121, 73, 109, 163, 108, 79, 343]
-  golden argmax 序列  = [98, 121, 73, 109, 163, 108, 79, 343]
+  step 3: 512/512 相等, argmax golden=486 rtl=486 OK
+  step 4: 512/512 相等, argmax golden=79 rtl=79 OK
+  step 5: 512/512 相等, argmax golden=120 rtl=120 OK
+  step 6: 512/512 相等, argmax golden=237 rtl=237 OK
+  step 7: 512/512 相等, argmax golden=106 rtl=106 OK
+  RTL 输出 token 序列 = [98, 121, 73, 486, 79, 120, 237, 106]
+  golden argmax 序列  = [98, 121, 73, 486, 79, 120, 237, 106]
 
 结论：[PASS] 512/512 logits 完全相等
 

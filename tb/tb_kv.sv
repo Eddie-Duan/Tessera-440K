@@ -2,9 +2,11 @@
 // kv_cache 自检：
 //   ① DEPTH 字全量写入（wrsel=FF）→ 1 拍延迟读回，逐字比对
 //   ② 随机字节使能再写一遍 → 读回，按"使能的字节才更新"逐字节比对
+// P1 L4F104：KV 槽数 = NLAYER*TMAX*4 字（每层 TMAX*4=512 字；L2F320 → 1024，L4F104 → 2048），
+//   由 tess_pkg 的 NLAYER 推导；kv_cache 地址仍 11-bit（2048 字 = 0..2047 刚好用满）。
 `include "tess_pkg.svh"
 module tb_kv;
-  localparam int DEPTH = (2*TMAX*KVHEAD*HDIM)/8;
+  localparam int DEPTH = (NLAYER*TMAX*KVHEAD*HDIM)/8;
   logic clk = 0, rst_n = 0;
   always #10 clk = ~clk;
 
@@ -23,8 +25,8 @@ module tb_kv;
 
   integer seed = 32'h1234_5678;
   integer i, b, errs, checks;
-  logic [63:0] exp_k [0:1023];
-  logic [63:0] exp_v [0:1023];
+  logic [63:0] exp_k [0:DEPTH-1];
+  logic [63:0] exp_v [0:DEPTH-1];
   logic [63:0] dk, dv;
   logic [7:0]  sel;
   logic [10:0] a;
@@ -93,4 +95,3 @@ module tb_kv;
     $finish;
   end
 endmodule
-

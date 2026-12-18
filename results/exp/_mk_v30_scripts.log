@@ -1,0 +1,11 @@
+[v30-golden] zzzzzzzz: prompt=[86, 86, 86, 86, 86, 86, 86, 86] first8=[90, 107, 79, 120, 237, 66, 109, 2]
+[v30-golden] First:
+
+: prompt=[36, 152, 155, 27, 1, 1] first8=[39, 117, 61, 345, 121, 73, 486, 79]
+[v30-golden] ROMEO:: prompt=[48, 45, 43, 35, 45, 27] first8=[2, 39, 93, 162, 165, 66, 61, 220]
+[v30-golden] tessera!: prompt=[80, 388, 96, 61, 3] first8=[0, 31, 2, 66, 61, 220, 98, 39]
+[v30-golden] It was the best of times, it was: prompt=[39, 93, 162, 121, 62, 409, 149, 287, 355, 170, 83, 135] first8=[98, 121, 73, 486, 79, 120, 237, 106]
+[v30] _v30_tb_runs.json: {'source': 'results/xsim_tb_sample.log (v30 sim, L4F104)', 'greedy_first8': [90, 107, 79, 120, 237, 66, 109, 2], 't1_first8': [90, 68, 187, 92, 121, 68, 178, 94], 't2_first8': [113, 2, 200, 66, 359, 180, 108, 143]}
+[v30] scripts written: _program_v30.tcl, _v30_board_all.tcl, run_e1e2_v30.ps1
+[v30] _v30_verify_board.py written
+[v30] _merge_hw_measure_v30.py written

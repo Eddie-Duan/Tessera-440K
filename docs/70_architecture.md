@@ -1,6 +1,6 @@
 # Tessera-440K 模型架构详解
 
-> ver2026-12-16（v21：BPE 512 词表 + 9-bit token；int8 权重；FFN=320；v20 及以前的字节级描述见 §2 历史注记与 git 历史）
+> ver2026-12-18（v30：L4F104 深窄形，见 §21；v21：BPE 512 词表 + 9-bit token；int8 权重；v20 及以前的字节级描述见 §2 历史注记与 git 历史）
 > 所有数值取自 `rtl/tess_pkg.svh`、`mem/params.json` 与当前部署权重（`trained.npz`，= `trained_bpe_i8.npz`，BPE-int8）的实测标定结果。v21 的架构变化见 §18。
 
 ---
@@ -545,3 +545,13 @@ int8→int4 的收益与代价（v20 构建、cycles、板级复核）见 `docs/
 ## 20. 一句话总结
 
 **Tessera-440K 是一个"把 GPT 结构的每个环节都压到 int8 权重 + int8 激活、把权重固化进 6×16,384×32 位 BRAM ROM（v28 起 64-bit 权重口）、用 8 路并行点积在一个 50 MHz 的小 FPGA 上跑完整 prefill+decode"的稠密 Transformer。** v21 起 token 为 9-bit BPE id（512 词表），文本进出由 PL 的 `tok_detok` 与 LCD/UART 状态机完成，PS 只负责写 prompt / 读 token。它的价值不在模型质量（44 万参数的模型仍偏小），而在**每个数值语义都被逐位验证过**：RTL 与 Python 参考的 512 个 logits 逐步相等，权重 int8 逐张量余弦 0.9997–0.99999（v21 BPE-int8 0.9997–0.9998），8 步 argmax 完全一致。
+
+## 21. v30：L4F104 深窄形架构（12/18）
+
+- **形状**：d_model 128、**层数 4**、8 头 × 16 维、KVH=2（GQA）、**FFN=104**、V=512、TMAX=128；参数 **390,144 B**（weights 389,120 + γ 1,024；emb 65,536 + 4×80,896）。
+- **层循环**：`sched` 用 `layer`（2-bit，0..3）外循环：norm1 → Q → attn → 残差 → norm2 → FFN → 残差；`Q_R2` 在 `layer<LAST_LAYER` 回 `Q_CP1`，末层进 `Q_LN`（用末层 γ：`BG_LAST2`）；KV 按层 `kkb_l=KKB+layer*KVL15`、`kvb_l=KVB+layer*KVL15`（`KVL15=512` 字）；trow 表按层（每层 656 行）；γ 行 `2*l`（g1）/`2*l+1`（g2）；gram 128×64、gaddr 7-bit。
+- **权重布局**：`A_L{l}_*`：L0 起始 65,536，层步长 80,896 B；层内相对字偏移 wq 0 / wk 2,048 / wv 2,560 / wo 3,072 / gate 5,120 / up 6,784 / down 8,448（每层 10,112 字）。
+- **amem**：X 0..511、Q 512..1,023、KVK 1,024..3,071（4 层×512）、KVV 3,072..5,119、P 5,120..7,167、H 7,168..7,583（NPM×FFN/8）、G 7,584..7,999；AW=8,000。
+- **表**：mul/sh 3,136 行（4×656 + LM 512）；SH 键 36 个。
+- **回归/存储**：`TESS_L2F320` 宏可回 L2F320 回归（`-d TESS_L2F320`，清 `xsim.dir\work`）；`scripts/sim.ps1` 默认 L4F104。
+- **性能**：prefill(12) 210,664 拍、decode ~63,685 拍/词（v29：161,396 / 58,449）；精度 old 2.64957 / new 2.52177 bpb（v27：2.67926 / 2.56951）→ 生产 v30（§0 表、docs/90 §29）。

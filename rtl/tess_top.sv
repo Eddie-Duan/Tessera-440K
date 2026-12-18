@@ -6,8 +6,10 @@
 //    * wmem   ：权重 ROM（v28 64-bit 权重口），6 个 32-bit 数组（wm0..wm5，各 16,384 字），
 //               同址读 + 2 位组选择 mux 拼 64-bit 字/拍；64-bit 字 k 的 8 字节 = {b[8k+7]..b[8k]}，
 //               pair=k[15:14]、off=k[13:0]（emb/L0..L1/LM 全 int8，无 padding）
-//    * gram   ：分布式 γ ROM，64 × 64-bit（γ 行 r=0..3：L0_G1/L0_G2/L1_G1/L1_G2，地址 r*16+q）
-//    * amem   ：激活 BRAM，7,680 × 64 位字（同步读 1 拍 + 字节写）
+//    * gram   ：分布式 γ ROM，128 × 64-bit（每层 2 行：r=2l → L{l}_G1，r=2l+1 → L{l}_G2，地址 r*16+q；
+//               L4F104 用 8 行 = 128 字 = 1,024 B；L2F320 用 4 行 = 64 字）
+//    * amem   ：激活 BRAM，8,000 × 64 位字（L4F104；L2F320 为 7,680）：1024 + 2*NLAYER*TMAX*4
+//               + TMAX*16 + 2*NPM*(FFN/8)（同步读 1 拍 + 字节写）
 //    * cos/sin：RoPE Q15 表，256 × 64 位字（word[pos*2+w] 装 4 个 int16）
 //    * silu   ：SILU_LUT，32 × 64 位字（每字 8 个 int8）
 //    * prompt ：prompt ROM，12 个 9 位 token（v21 BPE，mem/hex/prompt.mem）
@@ -78,8 +80,10 @@ module tess_top (
   end
 
   // ------------------------------------------------------------ 存储
-  // amem 字数 = H 区起点 5120 + 2 × NPM × (FFN/8)；FFN=320 → 7,680
-  localparam int AW = 5120 + 64 * (FFN / 8);
+  // amem 字数 = 1024 (X+Q) + 2*NLAYER*TMAX*4 (KVK+KVV) + TMAX*16 (P) + 2*NPM*(FFN/8) (H+G)
+  // L4F104: 1024 + 4096 + 2048 + 832 = 8,000；L2F320: 1024 + 2048 + 2048 + 2560 = 7,680。
+  // 必须与 sched.sv 的 AMAX 推导一致（XB=0,QB=512,KKB=1024,KVB=1024+NLAYER*TMAX*4,...）。
+  localparam int AW = 1024 + 2 * NLAYER * TMAX * 4 + TMAX * 16 + 64 * (FFN / 8);
 
   // 6 个 32-bit ROM 数组（v28）：64-bit 字 k = 0..49151；pair = k[15:14]、off = k[13:0]
   (* rom_style = "block" *) logic [31:0] wm0 [0:16383];
@@ -88,8 +92,8 @@ module tess_top (
   (* rom_style = "block" *) logic [31:0] wm3 [0:16383];
   (* rom_style = "block" *) logic [31:0] wm4 [0:16383];
   (* rom_style = "block" *) logic [31:0] wm5 [0:16383];
-  // γ ROM：分布式，64 × 64-bit（4 行 × 16 个 64-bit 字；每 8 个 int8 γ）
-  (* rom_style = "distributed" *) logic [63:0] gram [0:63];
+  // γ ROM：分布式，GRAM_W(=128) × 64-bit（2*NLAYER 行 × 16 个 64-bit 字；每 8 个 int8 γ）
+  (* rom_style = "distributed" *) logic [63:0] gram [0:GRAM_W-1];
     // 位切片：每字节一个 bank（避免 8 写端口复制存储器）
   logic [7:0] am_b0[0:AW-1], am_b1[0:AW-1], am_b2[0:AW-1], am_b3[0:AW-1];
   logic [7:0] am_b4[0:AW-1], am_b5[0:AW-1], am_b6[0:AW-1], am_b7[0:AW-1];
@@ -121,7 +125,7 @@ module tess_top (
   logic [8:0]  token_out;
   logic [15:0] waddr;
   logic [63:0] wdata, wdata_r;
-  logic [5:0]  gaddr;
+  logic [6:0]  gaddr;
   logic [63:0] gdata, gq;
   logic [14:0] araddr, wraddr;
   logic [63:0] ardata, ardata_r, wrdata;
@@ -152,7 +156,7 @@ module tess_top (
   assign wdata_r = (wsel_r == 2'd0) ? {wq1, wq0} :
                    (wsel_r == 2'd1) ? {wq3, wq2} : {wq5, wq4};
   assign wdata = wdata_r;
-  // γ ROM：6-bit 地址、1 拍读，给 sched
+  // γ ROM：7-bit 地址（GRAM_W=128 字）、1 拍读，给 sched
   always_ff @(posedge sys_clk) gq <= gram[gaddr];
   assign gdata = gq;
 
@@ -386,4 +390,3 @@ module tess_top (
     .rx_data(rx_data), .rx_done(rx_done), .rx_busy(rx_busy)
   );
 endmodule
-

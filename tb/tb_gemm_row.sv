@@ -25,6 +25,14 @@
 //    行基址作为 trow（例如第 2176..2687 行是 MUL=127/SH=0 的 LM 恒等行；找不到则回退 trow=0）；
 //    参考模型与 DUT 用同一 trow、同一份 mem/hex 表独立重算，逐字节相等仍是硬断言。
 //    期望 48/48 全饱和；任何表下仍要求 nsat>0（否则报“测试无效”），不弱化。
+//  P1 L4F104 适配：per-channel 表行数 TROWS = 512 + NLAYER*(448 + 2*FFN)（L4F104 → 3,136；
+//  L2F320 → 2,688），从 tess_pkg 推导；表由 mem/hex/mul.mem、sh.mem 灌入（BIST 导出后行数
+//  与 TROWS 一致；表文件比 TROWS 短时尾部留默认恒等值，定向相位只会在真实行里选 trow）。
+//  末尾追加两个"FFN 形状相位"（nt=3，随机对拍 + 拍数断言）：
+//    * ffn_gateup：klen=FFN、nrows=min(FFN,128)。L4F104：klen=104（E=13）、nrows=104（nq=13）；
+//      L2F320：klen=320（E=40）、nrows=128（nq=16；原设计 gate/up 按 128 行分块，nrows=320 的
+//      单次调用超出 gemm_row 的 nq 位宽，不是合法形状）。
+//    * ffn_down：klen=FFN、nrows=128。L4F104：down = 128×104（nq=16）；L2F320：klen=320、nrows=128。
 //  另断言拍数（v29，E=klen/8，nq=ceil(nrows/8)）：
 //    一般  : 8E + (nq-1)*max(8E, nt*(E+4)) + nt*(E+4)
 //    nt==1 : 8E*nq + (E+4)
@@ -37,6 +45,8 @@
 
 module tb_gemm_row;
   localparam int WW = 16384;              // 每个 32-bit 权重数组的字数（6 个数组 = 98,304 字 = 393,216 B）
+  // per-channel 表行数：emb 512 + NLAYER 层 × (448 + 2*FFN)。L4F104 → 3,136；L2F320 → 2,688。
+  localparam int TROWS = 512 + NLAYER*(448 + 2*FFN);
 
   logic clk = 0, rst_n = 0, start = 0, busy, done;
   logic [6:0]  nt      = 3;
@@ -102,7 +112,7 @@ module tb_gemm_row;
 
   // 注：原版用 NOTAB(1)+未初始化 tmul/tsh，DUT 与参考都读 X、!== 恒真（空转 PASS）。
   // 现在读真实表（NOTAB=0），参考用同一份表；另加负向/正向溢出定向相位。
-  gemm_row #(.KMAXW(64), .TROWS(2688), .NOTAB(0)) dut (
+  gemm_row #(.KMAXW(64), .TROWS(TROWS), .NOTAB(0)) dut (
     .clk(clk), .rst_n(rst_n), .start(start),
     .nt(nt), .nrows(nrows), .klen(klen),
     .wbase(wbase), .trow(trow), .abase(abase), .ybase(ybase), .ystride(ystride), .sh(sh),
@@ -115,7 +125,7 @@ module tb_gemm_row;
   always #5 clk = ~clk;
 
   // per-channel 表：tb 自己灌（MUL/SH），参考模型用同一份数值
-  logic [7:0] tmul [0:2687], tsh [0:2687];
+  logic [7:0] tmul [0:TROWS-1], tsh [0:TROWS-1];
 
   integer m, n, k, i, q, errs, checks, cyc, seed;
   logic signed [31:0] sacc;
@@ -157,7 +167,7 @@ module tb_gemm_row;
   // 表重训后 LM 恒等行（MUL=127/SH=0）若仍在尾部，这里会选到它们；找不到则回退 0。
   function automatic int pick_dir_trow();
     int b, j, ok;
-    for (b = 0; b + 16 <= 2688; b++) begin
+    for (b = 0; b + 16 <= TROWS; b++) begin
       ok = 1;
       for (j = 0; j < 16; j++) if (tsh[b + j] > 8'd10) ok = 0;
       if (ok) return b;
@@ -238,6 +248,8 @@ module tb_gemm_row;
   initial begin
     int trow_dir;
     errs = 0; checks = 0; seed = 32'h1234_5678;
+    // 默认恒等行（MUL=127, SH=0）：表文件比 TROWS 短时（例如 L4F104 RTL 跑旧 L2F320 hex 表）尾部不会留 X
+    for (int ti = 0; ti < TROWS; ti++) begin tmul[ti] = 8'd127; tsh[ti] = 8'd0; end
     $readmemh("mem/hex/mul.mem", tmul);
     $readmemh("mem/hex/sh.mem", tsh);
     trow_dir = pick_dir_trow();
@@ -280,6 +292,37 @@ module tb_gemm_row;
       check_all(2, "pos", pignore, nsat);
       $display("[INFO] 正向溢出定向相位(trow=%0d): %0d/%0d 输出 = 0x7F(+127)", trow, nsat, nt*nrows);
       if (nsat == 0) begin errs++; $display("[FAIL] 正向溢出相位没有触发饱和（测试无效）"); end
+    end
+
+    // ============ 相位 3：FFN 形状 —— gate/up 块（klen=FFN；nrows=min(FFN,128)） ============
+    // L4F104：klen=104（E=13）、nrows=104（nq=13，正好 13 个满 oct）；L2F320：klen=320（E=40）、
+    // nrows=128（nq=16；原设计 gate/up 按 128 行分块，nrows=320 的单次调用超出 gemm_row 的 nq 位宽，
+    // 不是合法形状，故取 128）。ystride=ceil(nrows/8)（L4 13、L2 16）字/token，避免 3 个 token 行覆盖。
+    klen = FFN[9:0];
+    nrows = (FFN < 128) ? FFN[8:0] : 9'd128;
+    ystride = (nrows + 7) / 8;
+    trow = 12'd0;
+    fill_random();
+    run_dut(3, "ffn_gateup");
+    begin
+      int nn, np;
+      check_all(3, "ffn_gateup", nn, np);
+      $display("[INFO] FFN gate/up 形状相位 klen=%0d nrows=%0d: checks=%0d errs=%0d cycles=%0d (exp=%0d)",
+               klen, nrows, checks, errs, cyc, exp_cycles(nrows, nt, klen));
+    end
+
+    // ============ 相位 4：FFN 形状 —— down 矩阵（klen=FFN, nrows=128） ============
+    // L4F104：down = 128×104（klen=104, nrows=128 → nq=16）；L2F320：klen=320, nrows=128。
+    nrows = 9'd128;
+    ystride = (nrows + 7) / 8;
+    trow = 12'd0;
+    fill_random();
+    run_dut(4, "ffn_down");
+    begin
+      int nn, np;
+      check_all(4, "ffn_down", nn, np);
+      $display("[INFO] FFN down 形状相位 klen=%0d nrows=%0d: checks=%0d errs=%0d cycles=%0d (exp=%0d)",
+               klen, nrows, checks, errs, cyc, exp_cycles(nrows, nt, klen));
     end
 
     if (errs == 0) $display("[PASS] %0d/%0d cycles=%0d", checks, checks, cyc);

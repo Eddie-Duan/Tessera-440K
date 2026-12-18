@@ -42,7 +42,9 @@
 `include "tess_pkg.svh"
 module gemm_row #(
   parameter int KMAXW = 64,           // 单行缓冲条目数上限（每条目 8 个 int8；每 slot 2*KMAXW 条目 = 双缓冲）
-  parameter int TROWS = 1408 + 4*FFN, // per-channel 表行数（MUL/SH 各 TROWS 字节；FFN=320 → 2,688）
+  // per-channel 表行数（MUL/SH 各 TROWS 字节）= emb 512 + NLAYER 层 × (q/k/v/o/rope 448 + gate/up 2*FFN)。
+  // L4F104：512 + 4*(448+208) = 3,136；L2F320：512 + 2*(448+640) = 2,688。公式随 tess_pkg 的 NLAYER/FFN 自动变。
+  parameter int TROWS = 512 + NLAYER*(448 + 2*FFN),
   parameter int NOTAB = 0             // 1 = 不读 mem/hex/*.mem（单元 tb 自己灌表）
 )(
   input  logic         clk,

@@ -359,3 +359,13 @@ GEMM 输出上，救不了起点精度；emb 占参数量的 16.6%，留 int8 �
 - 构建（`results/bd_vivado_v29.log`，19:46:50–20:05:53，19.1 min，exit 0）：impl **WNS +2.852 / WHS +0.080**（0 违例）；LUT **20,931**（39.34%）、FF **6,983**、BRAM **116.5/140**、DSP **74**。
 - 产物：`results/bit_v29/tessera_ps_v29.bit`（4,045,674 B，SHA256 `C052ACF8A8A8AED1FEAE64E24A61E1EFEC2896BBD58EF993CA757FBF86161F1B`）、`tessera_ps_v29.xsa`。
 - 上板（12/18 20:08–20:10，COM11+JTAG）：`_program_v29.tcl` → `_v29_board_all.tcl` → `_v29_verify_board.py`（`results/exp/hw_v29_verify.log`）：**5/5 贪心 48/48**、T1 两次逐位一致、T1/T2=tb RUN1/RUN3；`results/hw_v29_all.log`；E1/E2：`run_e1e2_v29.ps1 -Port COM11` → `results/hw_measure_v29.{csv,log}`（并入 `hw_measure.csv`）：TTFT 1.12/1.12/1.239/1.361/1.748/2.181/3.228/2.961/5.776/9.254 ms、TPOT 1.198–1.301 不变。
+
+## 19. v30（L4F104 深窄形）仿真 + 构建 + 周期 + 上板（12/18 22:16–23:48）
+
+- 形状/改法：L=4、FFN=104（390,144 B；`w.mem` 389,120 + 4,096 零；表 3,136 行；gram 128 行；KV 4 层、amem 8,000 字）；`tess_pkg`/`sched`/`gemm_row`/`tess_top` 泛化（layer 2-bit、KV 按层 +512 字/层、γ 8 行、trow 4 层、gaddr 7-bit、TROWS=3,136）；工具链 `TESS_LAYERS/TESS_FFN`；权重/golden 换 L4F104（`docs/90` §29；`docs/66` §17、`docs/70` §21）。
+- 仿真（`results/exp/v30_sim.log`，**10/10 ALL PASS**）：tb_axil 114/114（CYCLES=168,547）；tb_gemm_row 840/840 **1715**；tb_gemm_simple 16/16 **28**；tb_kv **4096/4096**；tb_lcd_text 16/16；tb_model E2E 8 步总拍 **656,455**（v29 523,789，+25.3%）；tb_norm 84/84 387；tb_sample PASS；tb_softmax 16/16 200；tb_uart 5/5；L2F320 回归（`-d TESS_L2F320`）全绿。
+- 拍数：prefill(12) **210,664**（v29 161,396，+30.5%）；decode **~63,685 拍/词**（v29 58,449，+9.0%；每步 62,684→64,700）。
+- 构建（`results/bd_vivado_v30.log`，23:28–23:44:56，~17 min，exit 0）：post-synth WNS +6.339；impl **WNS +2.464 / WHS +0.024**（0 违例）；LUT **21,038**、FF **7,006**、BRAM **116.5/140**、DSP **74**。
+- 产物：`results/bit_v30/tessera_ps_v30.bit`（4,045,674 B，SHA256 `ADC2D2608E4A07CF646994093407F68E022B8D73EDEF0C39A4CFF19D8453CA2B`）、`tessera_ps_v30.xsa`（1,399,741 B）；副本 `prj/tessera_ps/`。
+- 上板（23:46–23:48，COM11+JTAG）：`_program_v30.tcl` → `_v30_board_all.tcl` → `_v30_verify_board.py`（`results/exp/hw_v30_verify.log`）：**5/5 贪心 48/48**、T1 两次逐位一致、T1/T2=tb RUN1/RUN3；`results/hw_v30_all.log`；E1/E2：`run_e1e2_v30.ps1 -Port COM11` → `results/hw_measure_v30.{csv,log}`（并入 `hw_measure.csv`，总 149 行）：TTFT 1.175/1.175/1.359/1.549/2.158/2.787/4.213/3.847/7.805/12.924 ms、TPOT 1.333–1.539 ms、e2e(ItWas,48) 70.321 ms（682.5 tok/s）。
+- 精度（`eval_bpe_i8` CI）：old **2.64957** [2.6307,2.6676] / 18.078%、new **2.52177** [2.5162,2.5273] / 21.403% → 对 v27 **−0.02969 / −0.04774 bpb**、+0.98 / +1.26 pt（CI 不重叠）→ **v30 为生产**。

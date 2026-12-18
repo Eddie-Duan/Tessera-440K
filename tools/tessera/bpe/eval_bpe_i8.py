@@ -175,7 +175,7 @@ def main():
     bpe_ckpt, byte_ckpt = Path(a.bpe_ckpt), Path(a.byte_ckpt)
     if not bpe_ckpt.exists():
         raise SystemExit(f"BPE int8 ckpt missing: {bpe_ckpt}")
-    if not byte_ckpt.exists():
+    if byte_seqs and not byte_ckpt.exists():
         raise SystemExit(f"byte int8 ckpt missing: {byte_ckpt}")
 
     res = {
@@ -196,7 +196,8 @@ def main():
         },
         "ckpts": {
             "bpe": {"path": str(bpe_ckpt), "sha256": _sha256(bpe_ckpt)},
-            "byte": {"path": str(byte_ckpt), "sha256": _sha256(byte_ckpt)},
+            "byte": ({"path": str(byte_ckpt), "sha256": _sha256(byte_ckpt)}
+                     if byte_ckpt.exists() else None),
         },
         "protocol": {
             "windows": "x=tok[i:i+seq], y=tok[i+1:i+seq+1], i=0,seq,...; n_win=(N-1)//seq",
@@ -218,7 +219,7 @@ def main():
     # ---- load nets: byte with its native byte calibration, BPE with pinned BPE ids ----
     t0 = time.perf_counter()
     _calib_state["tokens"] = byte_calib
-    net_byte = TD.load_student(str(byte_ckpt), dev, hard=True)
+    net_byte = TD.load_student(str(byte_ckpt), dev, hard=True) if byte_seqs else None
     _calib_state["tokens"] = calib
     net_bpe = TD.load_student(str(bpe_ckpt), dev, hard=True)
     print(f"[i8] loaded+recalibrated nets in {time.perf_counter() - t0:.1f}s")
@@ -288,7 +289,7 @@ def main():
                   f"byte@bpeσ={r2['bpe_sigma']['bpb_cal']:.4f}")
 
         # ---- sensitivity: byte baseline calibrated with BPE-pin ids (WRONG tokenizer -> collapse) ----
-        if not a.no_sensitivity:
+        if (not a.no_sensitivity) and byte_seqs:
             _calib_state["tokens"] = list(calib)
             try:
                 net_byte_pin = TD.load_student(str(byte_ckpt), dev, hard=True)

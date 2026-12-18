@@ -71,10 +71,13 @@ def _fmt(r):
 
 # ------------------------------------------------------------------- 自检
 def check_params():
-    """1. 参数量（int8 部署 FFN=320：393,728）"""
+    """1. 参数量（L=2,F=320：393,728；P1 L=4,F=104：390,144）"""
     n = sum(r * c for _, _, r, c in R.LAYOUT)
-    ok = (R.F == 320) and (n == R.TOTAL_PARAMS == 393728)
-    return ok, f"参数量 = {n:,}（CONTRACT 393,728；FFN={R.F}，int8 部署唯一形状）"
+    ok = ((R.L, R.F) in R.ALLOWED_SHAPES) and (n == R.TOTAL_PARAMS)
+    ok = ok and (n == R.WEIGHT_PARAMS + R.GAMMA_PARAMS) and (R.TOTAL_PARAMS in (393728, 390144))
+    return ok, (f"参数量 = {n:,}（L={R.L}, FFN={R.F}；w.mem 数据 {R.WEIGHT_PARAMS:,} B + "
+                f"γ {R.GAMMA_PARAMS:,} B = {R.WEIGHT_PARAMS + R.GAMMA_PARAMS:,}；"
+                f"ROM 容量 {R.WMEM_BYTES:,} B）")
 
 
 def check_bfp():
@@ -205,11 +208,14 @@ def check_i8_contract(q, params, buf, gbuf):
     wblocks = [e for e in a if not R.is_gamma(e[0])]
     gblocks = [e for e in a if R.is_gamma(e[0])]
 
-    # ---- 总字节账：w.mem 393,216 B + gamma 512 B = 393,728 = 参数量
-    req(R.F == 320 and R.WMEM_BYTES == R.A_TOTAL == 393216 and R.GAMMA_BYTES == R.G_TOTAL == 512
-        and R.WMEM_BYTES + R.GAMMA_BYTES == 393728 == R.TOTAL_PARAMS and buf.size == 393216,
-        f"总字节 = 权重 {R.WMEM_BYTES:,} B（w.mem {buf.size:,} 行）+ γ {R.GAMMA_BYTES} B"
-        f"（gamma.mem {gbuf.size} 行）= {R.WMEM_BYTES + R.GAMMA_BYTES:,} = 参数量 {R.TOTAL_PARAMS:,}")
+    # ---- 总字节账：w.mem 恒 393,216 B（容量；L=4 含 4,096 B 零填充）+ gamma 2L×128 B = 参数量
+    pad = R.WMEM_BYTES - R.WEIGHT_PARAMS
+    req(R.WMEM_BYTES == R.A_TOTAL == 393216 and R.GAMMA_BYTES == R.G_TOTAL == R.GAMMA_PARAMS
+        and R.WEIGHT_PARAMS + R.GAMMA_PARAMS == R.TOTAL_PARAMS and buf.size == R.WMEM_BYTES
+        and gbuf.size == R.GAMMA_BYTES and pad >= 0 and pad % 4 == 0,
+        f"总字节 = w.mem {buf.size:,} B（数据 {R.WEIGHT_PARAMS:,} B + 零填充 {pad:,} B）"
+        f" + γ {R.GAMMA_BYTES} B（gamma.mem {gbuf.size} 行）= 数据 {R.WEIGHT_PARAMS + R.GAMMA_BYTES:,} B"
+        f" = 参数量 {R.TOTAL_PARAMS:,}")
     req(R.AN_TOTAL == 98304 and R.AN_TOTAL * 4 == R.A_TOTAL
         and R.WMEM_WORDS == R.AN_TOTAL,
         f"AN_TOTAL = {R.AN_TOTAL:,} = A_TOTAL/4 = {R.A_TOTAL:,}/4（每字 4 个 int8）")
@@ -220,7 +226,7 @@ def check_i8_contract(q, params, buf, gbuf):
         f"数组 {R.N_ARRAYS}×{R.ARRAY_DEPTH:,} 字 = {R.N_ARRAYS * R.ARRAY_DEPTH:,} 字 = AN_TOTAL"
         "（字下标 k → pair=k>>14∈{0,1,2}、addr=k&0x3fff∈[0,16384)；v28+ 同址拼 64-bit）")
 
-    # ---- 布局：权重紧排 [0,393,216)，γ 紧排 [0,512)；每块 4 字节对齐
+    # ---- 布局：权重紧排 [0,WEIGHT_PARAMS)，γ 紧排 [0,GAMMA_BYTES)；每块 4 字节对齐
     wend = gend = 0
     cont = al4 = True
     for name, off, bo, rows, cols in a:
@@ -232,12 +238,12 @@ def check_i8_contract(q, params, buf, gbuf):
             cont = cont and (bo == wend)
             wend = bo + size
             al4 = al4 and (bo % 4 == 0) and (size % 4 == 0)
-    req(cont and wend == R.A_TOTAL and gend == R.G_TOTAL,
+    req(cont and wend == R.WEIGHT_PARAMS and gend == R.G_TOTAL,
         f"布局紧排连续无重叠：w.mem 0..{wend:,}、gamma.mem 0..{gend}；"
-        f"权重块 {len(wblocks)} + γ 块 {len(gblocks)}")
+        f"权重块 {len(wblocks)} + γ 块 {len(gblocks)}；w.mem 尾部零填充 {pad:,} B 到 {R.A_TOTAL:,} B")
     req(al4, "每个权重块 byte_off 与 size 均为 4 的倍数（天然 32-bit 字对齐）")
 
-    # ---- 数组边界：每块 32-bit 字区间 [an_word, an_word+words) ⊂ [0, 98304)
+    # ---- 数组边界：每块 32-bit 字区间 [an_word, an_word+words) ⊂ [0, AN_TOTAL)（容量 98,304 字）
     bad = []
     for name, off, bo, rows, cols in wblocks:
         words = (rows * cols + 3) // 4
@@ -248,7 +254,7 @@ def check_i8_contract(q, params, buf, gbuf):
             bad.append(f"{name} 数组号越界")
         if words * 4 != rows * cols:
             bad.append(f"{name} 字数非整")
-    req(not bad, f"数组边界：全部权重字区间 ⊂ [0, {R.AN_TOTAL:,})，无块越界/跨到第 4 数组"
+    req(not bad, f"数组边界：全部权重字区间 ⊂ [0, {R.AN_TOTAL:,})，无块越界/跨到第 7 数组"
         + ("" if not bad else "；" + "; ".join(bad[:3])))
 
     # ---- A/AN 单位一致：AN_* = byte_off//4；params.svh 与 params.json 逐块对齐
@@ -288,7 +294,7 @@ def check_i8_contract(q, params, buf, gbuf):
         req(all(int(params["sh"][k]) == int(q["sh"][k]) for k in R.SH_KEYS),
             "params.json 的 sh 与标定 SH 一致")
 
-    # ---- per-tensor 文件（19 个）与 w.mem/gamma.mem 字节自洽
+    # ---- per-tensor 文件（len(LAYOUT)=19/37 个）与 w.mem/gamma.mem 字节自洽
     bad4 = []
     for name, off, bo, rows, cols in a:
         f = ROOT / "mem" / (name.replace(".", "_") + ".mem")
@@ -306,13 +312,16 @@ def check_i8_contract(q, params, buf, gbuf):
     req(not bad4, f"per-tensor 文件 {len(a)} 个与 w.mem/gamma.mem 字节逐位自洽（有符号 -127..127）"
         + ("" if not bad4 else "；" + "; ".join(bad4[:3])))
 
-    # ---- mem/ 真源：w.mem / gamma.mem 行数与取值
+    # ---- mem/ 真源：w.mem / gamma.mem 行数与取值（w.mem 数据之后全为 0 填充）
     wf = _read_dec(ROOT / "mem" / "w.mem")
     gf = _read_dec(ROOT / "mem" / "gamma.mem")
-    req(wf.size == 393216 and wf.min() >= 0 and wf.max() <= 255
-        and np.array_equal(wf, buf.astype(np.int64)) and gf.size == 512
+    pad_zero = (pad == 0) or bool((wf[R.WEIGHT_PARAMS:] == 0).all())
+    req(wf.size == R.WMEM_BYTES and wf.min() >= 0 and wf.max() <= 255
+        and np.array_equal(wf[:R.WEIGHT_PARAMS], buf[:R.WEIGHT_PARAMS].astype(np.int64))
+        and np.array_equal(wf, buf.astype(np.int64)) and pad_zero and gf.size == R.GAMMA_BYTES
         and gf.min() >= 0 and gf.max() <= 255 and np.array_equal(gf, gbuf.astype(np.int64)),
-        f"mem/w.mem {wf.size:,} 行（0..255）、mem/gamma.mem {gf.size} 行，与 pack() 字节流一致")
+        f"mem/w.mem {wf.size:,} 行（0..255；数据 {R.WEIGHT_PARAMS:,} B + 尾部零填充 {pad:,} B）、"
+        f"mem/gamma.mem {gf.size} 行，与 pack() 字节流一致")
 
     # ---- hexmem 打包自洽：w0..w5（6 数组 × 16,384 行 × 8 hex 小端；同址拼 64-bit 字）+ gram
     bad5 = []
@@ -343,7 +352,7 @@ def check_i8_contract(q, params, buf, gbuf):
         bad5.append("缺 gram.mem")
     else:
         glines = [ln for ln in gpath.read_text(encoding="ascii").splitlines() if ln.strip()]
-        if len(glines) != 64 or any(not re.fullmatch(r"[0-9a-f]{16}", ln) for ln in glines):
+        if len(glines) != R.GAMMA_WORDS or any(not re.fullmatch(r"[0-9a-f]{16}", ln) for ln in glines):
             bad5.append(f"gram.mem: {len(glines)} 行/格式错")
         else:
             gw = np.array([int(ln, 16) for ln in glines], dtype=np.uint64)
@@ -355,7 +364,7 @@ def check_i8_contract(q, params, buf, gbuf):
     # 旧 hex/w.mem 不应再存在
     if (hexdir / "w.mem").exists():
         bad5.append("旧的 mem/hex/w.mem 仍存在（int8 不再使用）")
-    req(not bad5, "hexmem 自洽：w0..w5 各 16,384 行×8 hex（32-bit 小端；同址拼 64-bit 字）、gram 64 行×16 hex"
+    req(not bad5, f"hexmem 自洽：w0..w5 各 16,384 行×8 hex（32-bit 小端；同址拼 64-bit 字）、gram {R.GAMMA_WORDS} 行×16 hex"
         "（64-bit 小端），还原字节流 == w.mem/gamma.mem；旧 hex/w.mem 已删"
         + ("" if not bad5 else "；" + "; ".join(bad5[:3])))
     return ok, "；".join(msgs)
@@ -515,19 +524,22 @@ def check_torch(q):
 def diag_resolution(q):
     """附：量化有效位诊断（fp32 余弦的解释性数据）"""
     rows = {}
+    last = R.L - 1
     for tag, v in (("formula", 0), ("chosen", q["sh"]["SH_ADD_L0"])):
         sh = dict(q["sh"])
-        sh["SH_ADD_L0"] = sh["SH_ADD_L1"] = v
+        for l in range(R.L):
+            sh[f"SH_ADD_L{l}"] = v
         m = _mk(q, sh=sh)
         dbg = {}
         li = m.prefill(PROMPT, dbg=dbg)
         lf = R.TesseraFP32(m).prefill(PROMPT)
+        d = dbg[f"L{last}"]
         rows[tag] = {
             "sh_add": v,
             "cos": _cos(li[-1], lf[-1]),
-            "xn1": float(np.sqrt((dbg["L1"]["xn1"] ** 2).mean())),
-            "x": float(np.sqrt((dbg["L1"]["x_out"] ** 2).mean())),
-            "sat": float((np.abs(dbg["L1"]["x_out"]) >= 127).mean()) * 100.0,
+            "xn1": float(np.sqrt((d["xn1"] ** 2).mean())),
+            "x": float(np.sqrt((d["x_out"] ** 2).mean())),
+            "sat": float((np.abs(d["x_out"]) >= 127).mean()) * 100.0,
         }
     return rows
 
@@ -570,8 +582,9 @@ def main():
     lines = [
         "Tessera-440K · Python 整数参考模型自检（v21：int8 权重 + BPE 9-bit 协议）",
         f"生成时间 {time.strftime('%Y-%m-%d %H:%M:%S')}",
-        f"CONTRACT: V=512 D=128 L=2 H=8 HD=16 KVH=2 F={R.F} TMAX=128；参数量 {R.TOTAL_PARAMS:,}；"
-        f"int8 权重平铺 w.mem {R.WMEM_BYTES:,} B + gamma.mem {R.GAMMA_BYTES} B",
+        f"CONTRACT: V=512 D=128 L={R.L} H=8 HD=16 KVH=2 F={R.F} TMAX=128；参数量 {R.TOTAL_PARAMS:,}；"
+        f"int8 权重平铺 w.mem {R.WMEM_BYTES:,} B（数据 {R.WEIGHT_PARAMS:,} B + 零填充 {R.WMEM_BYTES - R.WEIGHT_PARAMS:,} B）"
+        f" + gamma.mem {R.GAMMA_BYTES} B",
         "",
         f"SH 标定（{q['iters']} 趟前向，标定 prompt={BPE.CALIB_TEXT!r} → BPE "
         f"{quantize.CALIB_PROMPT}，{len(quantize.CALIB_PROMPT)} token；与 bpe 训练 recal 同尺）：",
@@ -588,30 +601,33 @@ def main():
         f"{c['sh_add']} 位，理由是下面备注 2 的量化有效位问题；"
         "把 quantize.RMS_TARGET 置 None 可退回纯公式标定。",
         "备注 2（SH_ADD=0 时的量化有效位，这是 fp32 余弦的诊断数据）：",
-        f"  SH_ADD={f['sh_add']}（公式值）：残差 rms {f['x']:.1f}、L1 norm 输出 rms "
+        f"  SH_ADD={f['sh_add']}（公式值）：残差 rms {f['x']:.1f}、L{R.L-1} norm 输出 rms "
         f"{f['xn1']:.2f}、残差饱和 {f['sat']:.1f}%、末位余弦 {f['cos']:.4f}",
-        f"  SH_ADD={c['sh_add']}（本次采用）：残差 rms {c['x']:.1f}、L1 norm 输出 rms "
+        f"  SH_ADD={c['sh_add']}（本次采用）：残差 rms {c['x']:.1f}、L{R.L-1} norm 输出 rms "
         f"{c['xn1']:.2f}、残差饱和 {c['sat']:.1f}%、末位余弦 {c['cos']:.4f}",
         "  原因：Pow2-RMSNorm 的 k=max(0,bitlen(ss)-7) 等效于除以 r²，输出幅度 ≈ γ/r；"
         "残差 r 越大，后一层 norm 输出越少 bit，1 LSB 的相对误差就越大。",
         "备注 3（int8 契约与布局，docs/66 §2）：",
-        "  * 全部权重（emb + 线性层 + γ）int8；w.mem = emb + linears 紧排 393,216 B"
-        "（每元素 1 字节、行主序无 padding），γ 4×128=512 B 单独放 gamma.mem；"
-        "393,216 + 512 = 393,728 = 参数量。",
+        f"  * 全部权重（emb + 线性层 + γ）int8；w.mem = emb + linears 紧排 {R.WEIGHT_PARAMS:,} B"
+        f"（每元素 1 字节、行主序无 padding），γ {2*R.L}×128={R.GAMMA_BYTES} B 单独放 gamma.mem；"
+        f"{R.WEIGHT_PARAMS:,} + {R.GAMMA_BYTES} = {R.WEIGHT_PARAMS + R.GAMMA_BYTES:,} = 参数量"
+        + (f"；w.mem 尾部补零 {R.WMEM_BYTES - R.WEIGHT_PARAMS:,} B 到 ROM 容量 {R.WMEM_BYTES:,} B。"
+           if R.WMEM_BYTES > R.WEIGHT_PARAMS else "。"),
         "  * 64-bit 权重口（v28+）：w0..w5 六个 16,384×32 数组，同址读 w_{2p}/w_{2p+1} 拼 64-bit 字"
         "（低 32 = w_{2p}、高 32 = w_{2p+1}），共 49,152 个 64-bit 字 = 393,216 B；"
         "64-bit 字下标 k → pair=k>>14（0/1/2）、off=k&0x3fff；A_*=字节偏移、AN_*=A_*/4。",
-        "  * gram ROM：γ 4 行 × 128 B → 64 个 64-bit 字（每行 16 字，小端）；"
-        "gram[r*16+q]，r=0..3 → L0.g1,L0.g2,L1.g1,L1.g2。",
+        f"  * gram ROM：γ {2*R.L} 行 × 128 B → {R.GAMMA_WORDS} 个 64-bit 字（每行 16 字，小端）；"
+        f"gram[r*16+q]，r=0..{2*R.L-1} → "
+        + ",".join(f"L{l}.g{k}" for l in range(R.L) for k in (1, 2)) + "。",
         "  * 权重量化：per-tensor 对称 int8，scale=max|w|/127、q=clamp(round(w/scale),-127,127)"
         "（float32 口径，与 Torch q_ste 逐位一致）；γ = round+clamp(-127,127) 不缩放。",
-        "  * 标定：SH 8 趟前向（+2 趟 SH_ADD），per-channel 表 2,688 行不变；"
+        f"  * 标定：SH 8 趟前向（+2 趟 SH_ADD），per-channel 表 {R.TABLE_TOTAL:,} 行不变；"
         "SH_* 是 int8 权重下的重标定值（见上）。",
         "  * 旧的 int4 权重布局（L1.wq 0x36000 重叠等）已废弃；int4 产物备份在 "
         "results/mem_v16_backup/、results/mem_v18_backup/。",
         "  * per-tensor 文件 mem/<tensor>.mem 仍保留（有符号十进制、未打包，tb 可用）；"
         "ROM 真源为 mem/w.mem、mem/gamma.mem、mem/hex/w0..w2.mem、mem/hex/gram.mem。",
-        "  * 末层 Norm 无独立 γ，复用 L1.g2；GQA 映射 q 头 h → kv 头 h//4；"
+        f"  * 末层 Norm 无独立 γ，复用 L{R.L-1}.g2；GQA 映射 q 头 h → kv 头 h//4；"
         "RoPE 头内相邻维成对 (2i,2i+1)，索引 pos*8+i；",
         "  * EXP_LUT[d]=round(128*exp(-d/4))、SILU_LUT[g+128]=sat8(round(silu(g)))；"
         "softmax 的 p 上限天然是 64（2^30/2^24），AV 增益已由 SH_AV 吸收。",
@@ -625,8 +641,10 @@ def main():
         "  AV 仍用全局 SH（AV 上逐行表实测更差）。",
         "",
         "备注 5（int8 数据自检补充）：",
-        f"  * 总字节 393,216 + 512 = 393,728；数组边界 6×16,384 字；AN = A/4；"
-        f"per-tensor 19 张与 hexmem 打包还原逐位自洽（见 [int8 数据契约]）。",
+        f"  * 总字节 w.mem {R.WMEM_BYTES:,} B（数据 {R.WEIGHT_PARAMS:,} + 零填充 "
+        f"{R.WMEM_BYTES - R.WEIGHT_PARAMS:,}）+ γ {R.GAMMA_BYTES} = 数据 "
+        f"{R.WEIGHT_PARAMS + R.GAMMA_BYTES:,}；数组边界 6×16,384 字；AN = A/4；"
+        f"per-tensor {len(R.LAYOUT)} 张与 hexmem 打包还原逐位自洽（见 [int8 数据契约]）。",
         f"  * golden：prompt {len(PROMPT)} token（BPE 9-bit）、{len(golden['steps'])} 步 "
         f"argmax = {[s['argmax'] for s in golden['steps']]}；"
         f"board golden（48 token）：First:\\n\\n tokens[0]={bp['First:\\n\\n']['tokens'][0]}、"
@@ -648,8 +666,8 @@ def main():
         "  * golden_board_prompts.json：三 prompt 为 BPE 编码（zzzzzzzz=[86]*8、"
         "First:\\n\\n=[36,152,155,27,1,1]、ROMEO:=[48,45,43,35,45,27]），text=detok 解码。",
         "",
-        f"输出：mem/w.mem {buf.size:,} 行、mem/gamma.mem 512 行、mem/hex/w0..w5 各 16,384 行 + "
-        f"gram 64 行、mem/hex/prompt.mem 12 行 + detok.mem 512 行、mem/params.json、"
+        f"输出：mem/w.mem {buf.size:,} 行、mem/gamma.mem {gbuf.size} 行、mem/hex/w0..w5 各 16,384 行 + "
+        f"gram {R.GAMMA_WORDS} 行、mem/hex/prompt.mem 12 行 + detok.mem 512 行、mem/params.json、"
         f"rtl/params.svh、results/vectors/golden.json、golden_board_prompts.json",
         f"耗时：quantize {t1 - t0:.2f}s，export {t2 - t1:.2f}s，"
         f"vectors+hexmem+board {t3 - t2:.2f}s，自检 {t4 - t3:.2f}s，合计 {t4 - t0:.2f}s",

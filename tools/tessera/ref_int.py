@@ -24,7 +24,7 @@ import numpy as np
 import norm_exact as NX          # 精确 RMSNorm 整数配方（v27，见 docs/90 §21）
 
 # ---------------------------------------------------------------- 模型常量
-V, D, L, H, HD = 512, 128, 2, 8, 16
+V, D, H, HD = 512, 128, 8, 16
 KVH, TMAX = 2, 128
 QPG = H // KVH            # 每个 KV 头服务的 q 头数（GQA 分组 = 4）
 GAMMA_INIT = 127          # γ 初值（Q7：127 ≈ 1.0）
@@ -47,17 +47,29 @@ EXP_STEP = 4.0            # EXP_LUT[d] = round(128*exp(-d/4))，8 位可存（�
 #   * mem/gamma.mem = γ 4×128 = 512 B（单独 ROM；RTL 放 gram ROM，不进 wmem）。
 # A_* = 字节偏移（w.mem 行号，= 元素流下标，1 元素 1 字节）；AN_* = 32-bit 字偏移
 # （= byte_off // 4，每行 128/320 B 都是 4 的倍数，天然对齐；RTL 的 wbase 用这个）。
-# FFN 可参数化：gate/up 行数、down 列数 = FFN，各块紧密顺排。
-# int8 只支持 FFN=320（FFN=384/448 需要 ≥4 个 32-bit 数组 → 128+ 块，BRAM 装不下，docs/66 §0）。
-def _build_layout(ffn: int):
-    shapes = [
-        ("emb",     512, 128),
-        ("L0.wq",   128, 128), ("L0.wk",  32, 128), ("L0.wv",  32, 128), ("L0.wo", 128, 128),
-        ("L0.gate",  ffn, 128), ("L0.up",   ffn, 128), ("L0.down", 128,  ffn),
-        ("L1.wq",   128, 128), ("L1.wk",  32, 128), ("L1.wv",  32, 128), ("L1.wo", 128, 128),
-        ("L1.gate",  ffn, 128), ("L1.up",   ffn, 128), ("L1.down", 128,  ffn),
-        ("L0.g1",     1, 128), ("L0.g2",   1, 128), ("L1.g1",    1, 128), ("L1.g2",   1, 128),
-    ]
+# 形状可参数化（P1：L=2,FFN=320（393,728 参数）↔ L=4,FFN=104（390,144 参数））。
+# 默认 = 生产形状 L=4,FFN=104（v30）；L2F320 回归用 TESS_LAYERS=2 TESS_FFN=320
+# （并 TESS_WEIGHTS 指向 v27 ckpt）。TESS_LAYERS / TESS_FFN 在 import 时生效；
+# 进程内切换用 configure_shape(layers, ffn)。
+# 两种形状的权重 ROM 容量相同：w.mem 恒为 393,216 B（L=4 时尾部零填充 4,096 B）。
+ALLOWED_SHAPES = ((2, 320), (4, 104))
+WMEM_CAPACITY_BYTES = 393216     # Zynq-7020 权重 ROM 容量（w.mem 行数 = A_TOTAL = 393,216）
+WROM_DEPTH = 16384               # 每个 32-bit 数组的深度（6 数组同址拼 64-bit）
+N_ARRAYS = 6
+
+
+def _build_layout(layers: int, ffn: int):
+    """LAYOUT 顺序：emb；每层 L{l}.wq/wk/wv/wo/gate/up/down；最后 γ L{l}.g1, L{l}.g2（逐层）。
+
+    γ 全部排在权重之后（LAYOUT 末尾），因此前面权重张量的 elem_off == byte_off。
+    """
+    shapes = [("emb", 512, 128)]
+    for l in range(layers):
+        shapes += [(f"L{l}.wq", 128, 128), (f"L{l}.wk", 32, 128), (f"L{l}.wv", 32, 128),
+                   (f"L{l}.wo", 128, 128), (f"L{l}.gate", ffn, 128), (f"L{l}.up", ffn, 128),
+                   (f"L{l}.down", 128, ffn)]
+    for l in range(layers):
+        shapes += [(f"L{l}.g1", 1, 128), (f"L{l}.g2", 1, 128)]
     out, off = [], 0
     for name, rows, cols in shapes:
         out.append((name, off, rows, cols))
@@ -65,19 +77,97 @@ def _build_layout(ffn: int):
     return out
 
 
-FFN = int(os.environ.get("TESS_FFN", "320"))
-F = FFN
-if F != 320:
-    raise ValueError(
-        f"int8 部署只支持 FFN=320（收到 TESS_FFN={F}）；"
-        "FFN=384/448 是 int4 实验形状，int8 需 ≥4 个 32-bit 数组（docs/66 §0）")
-LAYOUT = _build_layout(F)
-TOTAL_PARAMS = sum(r * c for _, _, r, c in LAYOUT)      # FFN=320: 393,728
+def _mat_sh(layers: int):
+    """[(tensor, SH key)]：每层 wq/wk/wv/wo/gate/up/down 七个矩阵（顺序固定）。"""
+    out = []
+    for l in range(layers):
+        for t in ("wq", "wk", "wv", "wo", "gate", "up", "down"):
+            out.append((f"L{l}.{t}", f"SH_{t.upper()}_L{l}"))
+    return out
+
+
+def _sh_alias(layers: int):
+    """CONTRACT 2.9 的短名 → 规范名（SH_G/SH_U/SH_DN 是 gate/up/down 的别名）。"""
+    out = {}
+    for l in range(layers):
+        out[f"SH_G_L{l}"] = f"SH_GATE_L{l}"
+        out[f"SH_U_L{l}"] = f"SH_UP_L{l}"
+        out[f"SH_DN_L{l}"] = f"SH_DOWN_L{l}"
+    return out
+
+
+def _shape_state(layers: int, ffn: int) -> dict:
+    """给定形状 → 全部派生常量（不改全局；供 import 初始化与 configure_shape 共用）。"""
+    lay = _build_layout(layers, ffn)
+    total = sum(r * c for _, _, r, c in lay)
+    wp = sum(r * c for nl, _o, r, c in lay if not is_gamma(nl))
+    gp = total - wp
+    assert wp <= WMEM_CAPACITY_BYTES, (layers, ffn, wp)
+    assert wp % 4 == 0 and gp % 8 == 0, (layers, ffn, wp, gp)
+    mat_sh = _mat_sh(layers)
+    trows = [(nm, r) for nm, _o, r, _c in lay if not is_gamma(nm) and nm != "emb"] + [("lm", 512)]
+    return dict(
+        LAYERS=layers, L=layers, FFN=ffn, F=ffn, LAYOUT=lay,
+        TOTAL_PARAMS=total,
+        I8_TENSORS=tuple(nm for nm, _o, _r, _c in lay),
+        EMB_PARAMS=512 * 128,
+        WEIGHT_PARAMS=wp, GAMMA_PARAMS=gp,
+        WMEM_BYTES=WMEM_CAPACITY_BYTES, WROM_BYTES=WMEM_CAPACITY_BYTES,
+        WMEM_WORDS=WMEM_CAPACITY_BYTES // 4, WROM_WORDS=WMEM_CAPACITY_BYTES // 4,
+        W_PAD_BYTES=WMEM_CAPACITY_BYTES - wp,
+        LAYER_STRIDE_BYTES=(wp - 512 * 128) // layers,
+        LAYER_STRIDE_WORDS=((wp - 512 * 128) // layers) // 8,   # 64-bit 权重口字（L4: 10,112）
+        LAYER_STRIDE_32=((wp - 512 * 128) // layers) // 4,      # 32-bit 字（L4: 20,224）
+        GAMMA_BYTES=gp, GAMMA_WORDS=gp // 8,
+        WROM_DEPTH=WROM_DEPTH,
+        A_TOTAL=WMEM_CAPACITY_BYTES, AN_TOTAL=WMEM_CAPACITY_BYTES // 4,
+        G_TOTAL=gp, GN_TOTAL=gp // 8,
+        N_ARRAYS=N_ARRAYS, ARRAY_DEPTH=WROM_DEPTH,
+        TABLE_TOTAL=sum(r for _n, r in trows),
+        MAT_SH=mat_sh,
+        SH_KEYS=[k for _, k in mat_sh] + [f"SH_AV_L{l}" for l in range(layers)]
+                + [f"SH_ADD_L{l}" for l in range(layers)],
+        SH_ALIAS=_sh_alias(layers),
+    )
+
+
+def _resolve_shape(layers, ffn):
+    """None → 环境变量 TESS_LAYERS(默认 4) / TESS_FFN(默认 104)；只接受 ALLOWED_SHAPES。"""
+    if layers is None:
+        layers = int(os.environ.get("TESS_LAYERS", "4"))
+    if ffn is None:
+        ffn = int(os.environ.get("TESS_FFN", "104"))
+    layers, ffn = int(layers), int(ffn)
+    if (layers, ffn) not in ALLOWED_SHAPES:
+        raise ValueError(
+            f"只支持形状 {ALLOWED_SHAPES}（收到 TESS_LAYERS={layers}, TESS_FFN={ffn}）；"
+            "L=2,FFN=320 是 393,728 参数基线，L=4,FFN=104 是 390,144 参数 P1 形状")
+    return layers, ffn
+
+
+def configure_shape(layers=None, ffn=None) -> tuple[int, int]:
+    """进程内切换形状：configure_shape(2, 320) / configure_shape(4, 104)。
+
+    layers/ffn 为 None 时读环境变量 TESS_LAYERS / TESS_FFN（默认 4 / 104 = 生产 v30）。
+    只允许 ALLOWED_SHAPES；其它组合抛 ValueError。返回 (layers, ffn)。
+    注意：已构造的 Tessera/TessNet 实例不会自动改形状，切换后需重新构造。
+    """
+    st = _shape_state(*_resolve_shape(layers, ffn))
+    globals().update(st)
+    return st["LAYERS"], st["FFN"]
+
+
+def configure_ffn(ffn: int) -> None:
+    """兼容旧接口：固定两层，只切 FFN（(2,320) 合法；其它 FFN 抛 ValueError）。"""
+    configure_shape(2, ffn)
 
 
 def is_gamma(name: str) -> bool:
     """γ（Pow2-RMSNorm 的 scale）也是 int8（初值 127），单独放 mem/gamma.mem"""
     return name.endswith(("g1", "g2"))
+
+
+globals().update(_shape_state(*_resolve_shape(None, None)))
 
 
 # int8 权重口径（docs/66 §2）：per-tensor denom=127, qmin=-127；emb/γ 同规则。
@@ -107,42 +197,14 @@ def an_layout():
 # 兼容旧名（外部脚本可能还引用 packed_layout；语义已换成 an_layout）
 packed_layout = an_layout
 
-# mem/w.mem 行数（字节数）= 393,728 − 512(γ) = 393,216（= A_TOTAL）
-WMEM_BYTES = WEIGHT_PARAMS                               # 393,216
-WROM_BYTES = WMEM_BYTES                                  # 别名（tess_pkg 的 WROM_BYTES）
-# 32-bit 字个数（= AN_TOTAL）；6 个 16,384 深的数组恰好铺满 98,304 字
-WMEM_WORDS = WMEM_BYTES // 4                             # 98,304
-WROM_WORDS = WMEM_WORDS
-# mem/gamma.mem 行数（字节数）= 512；gram ROM = 64 个 64-bit 字（4 行 × 16 字）
-GAMMA_BYTES = GAMMA_PARAMS                               # 512
-GAMMA_WORDS = GAMMA_BYTES // 8                           # 64
-WROM_DEPTH = 16384                                       # 每个 32-bit 数组的深度（v28+ 6 数组同址拼 64-bit）
-# docs/66 §2 的对外名字（= params.svh 的 A_TOTAL/AN_TOTAL/G_TOTAL/GN_TOTAL）
-A_TOTAL = WMEM_BYTES                                     # 393,216 字节
-AN_TOTAL = WMEM_WORDS                                    # 98,304 个 32-bit 字
-G_TOTAL = GAMMA_BYTES                                    # 512 字节
-GN_TOTAL = GAMMA_WORDS                                   # 64 个 64-bit 字
-N_ARRAYS = 6                                             # 6 个 32-bit 平铺 ROM 数组（v28+ 64-bit 权重口）
-ARRAY_DEPTH = WROM_DEPTH                                 # 每数组 16,384 字
+# 说明（形状相关常量由 _shape_state 设置，见上）：
+#   * WEIGHT_PARAMS = emb + 全部线性层（= w.mem 的数据字节数）；L=2: 393,216；L=4: 389,120。
+#   * WMEM_BYTES = ROM 容量 393,216（w.mem 行数 = A_TOTAL）；L=4 时 w.mem 尾部补零
+#     W_PAD_BYTES = 4,096 B，6 个 16,384×32-bit 数组的寻址范围不变（AN_TOTAL = 98,304）。
+#   * GAMMA_BYTES = 全部 γ（L=2: 512；L=4: 1,024）；GAMMA_WORDS = GAMMA_BYTES // 8（gram ROM 行数）。
+#   * A_*/AN_* 仍是字节 / 32-bit 字偏移；γ 的 byte_off = elem_off − WEIGHT_PARAMS。
+#   * N_ARRAYS × ARRAY_DEPTH == AN_TOTAL（6 × 16,384 = 98,304，容量不随形状变）。
 assert N_ARRAYS * ARRAY_DEPTH == AN_TOTAL
-
-
-def configure_ffn(ffn: int) -> None:
-    """进程内切换 FFN；int8 部署只支持 FFN=320（docs/66 §0），其它值直接报错。"""
-    global FFN, F, LAYOUT, TOTAL_PARAMS, I8_TENSORS, WEIGHT_PARAMS, GAMMA_PARAMS
-    global WMEM_BYTES, WROM_BYTES, WMEM_WORDS, WROM_WORDS, GAMMA_BYTES, GAMMA_WORDS
-    if int(ffn) != 320:
-        raise ValueError(f"int8 部署只支持 FFN=320（收到 {ffn}）；docs/66 §0")
-    FFN = F = 320
-    LAYOUT = _build_layout(320)
-    TOTAL_PARAMS = sum(r * c for _, _, r, c in LAYOUT)
-    I8_TENSORS = tuple(nm for nm, _o, _r, _c in LAYOUT)
-    WEIGHT_PARAMS = sum(r * c for nl, _o, r, c in LAYOUT if not is_gamma(nl))
-    GAMMA_PARAMS = TOTAL_PARAMS - WEIGHT_PARAMS
-    WMEM_BYTES = WROM_BYTES = WEIGHT_PARAMS
-    WMEM_WORDS = WROM_WORDS = WMEM_BYTES // 4
-    GAMMA_BYTES = GAMMA_PARAMS
-    GAMMA_WORDS = GAMMA_BYTES // 8
 
 
 def table_rows():
@@ -158,23 +220,8 @@ def table_rows():
     return out
 
 
-TABLE_TOTAL = sum(r for _n, r in table_rows())           # 2,688
-
-# 矩阵 → SH 键；与 CONTRACT 第 2 节一致（SwiGLU 的 SH_G/SH_U 就是 gate/up 矩阵的 SH）
-MAT_SH = [
-    ("L0.wq", "SH_WQ_L0"), ("L0.wk", "SH_WK_L0"), ("L0.wv", "SH_WV_L0"),
-    ("L0.wo", "SH_WO_L0"), ("L0.gate", "SH_GATE_L0"), ("L0.up", "SH_UP_L0"),
-    ("L0.down", "SH_DOWN_L0"),
-    ("L1.wq", "SH_WQ_L1"), ("L1.wk", "SH_WK_L1"), ("L1.wv", "SH_WV_L1"),
-    ("L1.wo", "SH_WO_L1"), ("L1.gate", "SH_GATE_L1"), ("L1.up", "SH_UP_L1"),
-    ("L1.down", "SH_DOWN_L1"),
-]
-SH_KEYS = [k for _, k in MAT_SH] + ["SH_AV_L0", "SH_AV_L1", "SH_ADD_L0", "SH_ADD_L1"]
-# CONTRACT 2.9 用的是 SH_G / SH_U / SH_DN 名字，params.svh 里写成别名
-SH_ALIAS = {
-    "SH_G_L0": "SH_GATE_L0", "SH_U_L0": "SH_UP_L0", "SH_DN_L0": "SH_DOWN_L0",
-    "SH_G_L1": "SH_GATE_L1", "SH_U_L1": "SH_UP_L1", "SH_DN_L1": "SH_DOWN_L1",
-}
+# 矩阵 → SH 键 / SH_KEYS / SH_ALIAS / TABLE_TOTAL 均由 _shape_state 按层数生成：
+#   SH_KEYS = [每层 7 个 SH_*_L{l}] + [SH_AV_L0..] + [SH_ADD_L0..]（顺序固定）。
 
 
 # ------------------------------------------------------------------ 整数原语

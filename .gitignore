@@ -87,3 +87,13 @@ results/exp/trained_*.npz
 results/exp/_diag_ref_dbg.npz
 results/exp/_v26_*
 results/exp/int8_v27_synth/_*
+
+# 12/18 v30: 形状参数化备份/中间产物（本地保留，不入库）
+results/exp/_p1_tools_bak/
+results/exp/_p1_tools_bak_tools/
+results/exp/_p1_rtl_sim_l2/
+results/exp/_p1_rtl_sim_l4/
+results/exp/_p1_tools_l4_artifacts/
+results/exp/_p1_tools_l4_dummy.npz
+results/exp/_p1_tools_l4_train_smoke.npz
+results/exp/_preview_l4f104_10k.npz

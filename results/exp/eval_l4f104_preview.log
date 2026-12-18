@@ -1,0 +1,14 @@
+[i8] W_QMAX=127 hard=True calib_tokens_bpe=[80, 388, 96, 61, 3] calib_tokens_byte_native=[116, 101, 115, 115, 101, 114, 97, 33] quantize.CALIB_PROMPT_at_import=[80, 388, 96, 61, 3]
+[i8] loaded+recalibrated nets in 0.2s
+[i8] eval=old bytes=100000 | bpe_tokens=42919 avg_bytes_per_token=2.3300
+[i8][bpe ] eval=old seq=128 acc=15.835% CE=4.4092 bpb=2.7301 sigma=39362.4 avgB=2.3300 (4.81s)
+[i8][bpe ] eval=old seq=64  acc=15.793% CE=4.4158 bpb=2.7342 sigma=39424.4 avgB=2.3300 (3.82s)
+[i8][bpe ] eval=old seq=56  acc=15.710% CE=4.4171 bpb=2.7349 sigma=39406.8 avgB=2.3300 (3.63s)
+[i8][bpe ] eval=old seq=28  acc=15.456% CE=4.4329 bpb=2.7448 sigma=39422.6 avgB=2.3300 (3.44s)
+[i8] eval=new bytes=1000133 | bpe_tokens=428894 avg_bytes_per_token=2.3319
+[i8][bpe ] eval=new seq=128 acc=19.138% CE=4.2324 bpb=2.6185 sigma=39362.6 avgB=2.3318 (40.09s)
+[i8][bpe ] eval=new seq=64  acc=19.033% CE=4.2342 bpb=2.6196 sigma=39224.4 avgB=2.3319 (33.82s)
+[i8][bpe ] eval=new seq=56  acc=18.963% CE=4.2357 bpb=2.6206 sigma=39185.9 avgB=2.3319 (31.17s)
+[i8][bpe ] eval=new seq=28  acc=18.606% CE=4.2495 bpb=2.6291 sigma=39031.9 avgB=2.3319 (34.59s)
+[i8] wrote results\exp\eval_l4f104_preview.json
+[i8-summary] {}

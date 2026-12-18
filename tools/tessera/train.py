@@ -587,8 +587,9 @@ def train(args):
          "device": str(dev), "tf32": bool(dev.type == "cuda"
                                           and torch.backends.cuda.matmul.allow_tf32),
          "eos": EOS, "documents": n_doc, "score_sh": R.SCORE_SH,
-         "sat_L0": round(sats[0], 4) if len(sats) > 0 else None,
-         "sat_L1": round(sats[1], 4) if len(sats) > 1 else None,
+         "layers": int(R.L), "ffn": int(R.F),
+         **{f"sat_L{l}": round(sats[l], 4) if len(sats) > l else None
+            for l in range(R.L)},
          "best_step": best_step, "best_vl": round(best_vl, 4),
          "gen_romeo": list(gen_tok),
          "steps": steps, "seconds": round(t1 - t0, 1), "seq": args.seq,

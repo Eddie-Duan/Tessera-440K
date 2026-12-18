@@ -20,21 +20,30 @@
 //    ⑨ gemm X·gate → H，X·up → G
 //    ⑩ 逐字节 H = sat8(rs(SILU_LUT[H+128]·G, 7))
 //    ⑪ gemm H·down → 暂存；残差 X += rs(·,SH_ADD)
-//    ⑫ 两层后：末位 token 再做一次 norm(γ=L1.g2，CONTRACT §1 的"末层 Norm")，
+//    ⑫ 全部 NLAYER 层后：末位 token 再做一次 norm(γ=L{NLAYER-1}.g2，CONTRACT §1 的"末层 Norm")，
 //       然后 LM Head：logits[n]=X_last·emb[n] → argmax（并列取最小下标）
 //
-//  内存映射（amem，64 位字，共 7,680 字 = 5120 + 64×FFN/8（FFN=320）；X/Q/H/G 按 NP_MAX=32 分配，KV/P 按 TMAX=128）：
-//    X    0..511      (32 token × 16 字)     Q   512..1023    (32 token × 16 字)
-//    KVK  1024..2047  (2 层 × 128 × 4 字)    KVV 2048..3071  (2 层 × 128 × 4 字)
-//    P    3072..5119  (128 位置 × 16 字)     H   5120..6399  (32 token × FFN/8 字)
-//    G    6400..7679  (32 token × FFN/8 字)
-//  每 token 的 X/Q 占 16 字（128 字节），H/G 占 FFN/8 字（FFN=320 → 40 字 = 320 字节），KV 占 4 字。
+//  层循环（P1）：layer 为 2-bit 计数 0..NLAYER-1；Q_R2 时若 layer != NLAYER-1 则
+//  layer+1 并回到 Q_CP1（下一层的 norm1 输入 = 残差 X），否则进入末层 Norm/LM Head。
+//  每层权重基址/γ 行/移位量/per-channel 表行/KV 区基址都按 layer 选通：
+//    L4F104（NLAYER=4, FFN=104）：层基址 8192 + 10112*l；层内 wq/wk/wv/wo/gate/up/down =
+//      +0/+2048/+2560/+3072/+5120/+6784/+8448（64-bit 字）；γ g1=layer*32，g2=layer*32+16；
+//      KV 层步长 TMAX*4=512 字。
+//
+//  内存映射（amem，64 位字；L4F104 共 8,000 字，L2F320 为 7,680 字；X/Q/H/G 按 NP_MAX=32 分配，KV/P 按 TMAX=128）：
+//    X    0..511        (32 token × 16 字)      Q   512..1023        (32 token × 16 字)
+//    KVK  1024 起 NLAYER*TMAX*4 字              KVV 紧随其后          (每层 TMAX*4=512 字 = 128 位置 × 4 字)
+//    P    其后 TMAX*16 = 2048 字               H   其后 NPM*(FFN/8) 字   G   最后 NPM*(FFN/8) 字
+//    L4F104：KVK 1024..3071, KVV 3072..5119, P 5120..7167, H 7168..7583, G 7584..7999
+//    L2F320：KVK 1024..2047, KVV 2048..3071, P 3072..5119, H 5120..6399, G 6400..7679
+//  每 token 的 X/Q 占 16 字（128 字节），H/G 占 FFN/8 字（FFN=104 → 13 字 = 104 字节），KV 每层每位置 4 字。
 //  只有 KV 与 P 按"绝对位置"寻址；X/Q/H/G 是当前 token 块的暂存区，按块内
-//  下标 0..7 寻址（prefill 时块内下标 = pos0..pos0+nt-1 且 pos0=0，decode 时
-//  块里只有 1 个 token）——否则 pos0≥8 会顶穿到 KV/P 区。
+//  下标寻址（prefill 时块内下标 = pos0..pos0+nt-1 且 pos0=0，decode 时
+//  块里只有 1 个 token）。
 //
 //  地址口宽度：gemm_row/norm_rms/softmax_row/rope 的 amem 地址口是 14 位
-//  （≤16383 字）。本布局最大地址 8191，仍在范围内。
+//  （≤16383 字）。本布局最大地址 7999（L4F104）/ 7679（L2F320），仍在范围内。
+//  g_trow 为 12 位（T_TOTAL：L4F104 3136，L2F320 2688）；gram 读地址 gaddr 为 7 位（GRAM_W=128）。
 //
 //  RoPE LUT 适配：既有 rope.sv 的 caddr = pos*16 + j，而 mem/rope_cos.mem 是
 //  1024 个 int16 = 256 字（word[pos*2+w] 装 4 个 int16）。这里做一次地址映射
@@ -60,8 +69,8 @@ module sched (
   // ---- wmem（int8 权重 ROM；v28 64-bit 权重口：64-bit 字地址 0..49,151，每字 8 个 int8）----
   output logic [15:0] waddr,
   input  logic [63:0] wdata,
-  // ---- γ ROM（64×64-bit 分布式 ROM，地址 = 行 r*16 + q，r=0..3 依次 L0_G1/L0_G2/L1_G1/L1_G2）----
-  output logic [5:0]  gaddr,
+  // ---- γ ROM（GRAM_W×64-bit 分布式 ROM；地址 = 行 r*16 + q；每层 2 行：r=2l → L{l}_G1，r=2l+1 → L{l}_G2）----
+  output logic [6:0]  gaddr,
   input  logic [63:0] gdata,
   // ---- amem（激活，64 位字，4,992 字）----
   output logic [14:0] araddr,
@@ -93,34 +102,55 @@ module sched (
   // ============================================================ 常量
   // amem 分区（字，64 位）。X/Q/H/G 按 NP_MAX 个 token 分配（prefill 上限），
   // KV/P 按 TMAX；X/Q/H/G 与 KV/P 分区互不覆盖，NP_MAX=32。
+  // 推导（L4F104 → 8,000 字；L2F320 → 7,680 字）：
+  //   XB=0, QB=512, KKB=1024, KVB=1024+NLAYER*TMAX*4, PB=KVB+NLAYER*TMAX*4,
+  //   HB=PB+TMAX*16, GB=HB+NPM*(FFN/8), AMAX=GB+NPM*(FFN/8)
   localparam int NPM = 32;                  // 一次 prefill 的 token 上限
-  // FFN 维度相关的通用分块（FFN 由 tess_pkg 给出；当前 320）
-  localparam int FW    = FFN / 8;           // 每 token 的 H/G 区字数（448→56，384→48，320→40）
+  // FFN 维度相关的通用分块（FFN 由 tess_pkg 给出；L4F104=104，L2F320=320）
+  localparam int FW    = FFN / 8;           // 每 token 的 H/G 区字数（320→40，104→13）
   localparam int NCH   = (FFN + 127) / 128; // FFN 分块数（gemm_row 行计数 n 只有 7 位，单次 ≤128 行）
-  localparam int NCHM1 = NCH - 1;           // 末块编号
-  localparam int RLAST = FFN - 128 * NCHM1; // 末块行数（448→64，384→128，320→64）
+  localparam int NCHM1 = NCH - 1;           // 末块编号（L4F104: 0）
+  localparam int RLAST = FFN - 128 * NCHM1; // 末块行数（320→64，104→104）
   localparam logic [14:0] XB   = 15'd0;                              // X
   localparam logic [14:0] QB   = 15'd0 + NPM * 16;                   // Q
   localparam logic [14:0] KKB  = QB  + NPM * 16;                     // KVK
-  localparam logic [14:0] KVB  = KKB + 2 * TMAX * 4;                 // KVV
-  localparam logic [14:0] PB   = KVB + 2 * TMAX * 4;                 // P
+  localparam logic [14:0] KVB  = KKB + NLAYER * TMAX * 4;            // KVV（每层 TMAX*4 字）
+  localparam logic [14:0] PB   = KVB + NLAYER * TMAX * 4;            // P
   localparam logic [14:0] HB   = PB  + TMAX * 16;                    // H
   localparam logic [14:0] GB   = HB  + NPM * FW;                     // G（每 token FFN/8 字）
   localparam logic [14:0] AMAX = GB  + NPM * FW;                     // 区内总字数
+  localparam logic [14:0] KVL15 = TMAX * 4;                          // KV 每层字数（512）
+  localparam logic [1:0]  LAST_LAYER = NLAYER - 1;                   // 末层编号（L4: 3；L2: 1）
 
   // 权重基址一律用 A_*/8（params.svh 的 A_* 单位是 int8 字节；v28 64-bit 权重口每字 8 个 int8）。
-  // 行基址/列偏移全部按"64-bit 字"计：行 = klen/8 字（128 权重→16 字，320 权重→40 字）。
+  // 行基址/列偏移全部按"64-bit 字"计：行 = klen/8 字（128 权重→16 字，104 权重→13 字）。
+  // 层 l 的基址 = A_L0_WQ/8 + l*(A_L1_WQ-A_L0_WQ)/8；层内偏移 = (A_L0_<T>-A_L0_WQ)/8。
+  // 不硬编码 4 层参数名：对任意 NLAYER（params.svh 有 L0/L1，层内布局顺序固定）都成立。
+  // L4F104：L0W=8192，LSW=10112，O_WK=2048，O_WV=2560，O_WO=3072，O_GT=5120，O_UP=6784，O_DN=8448。
   localparam logic [15:0] AEW  = A_EMB / 8;
-  localparam logic [15:0] BWQ0 = A_L0_WQ / 8, BWK0 = A_L0_WK / 8, BWV0 = A_L0_WV / 8;
-  localparam logic [15:0] BWO0 = A_L0_WO / 8, BGA0 = A_L0_GATE / 8;
-  localparam logic [15:0] BUP0 = A_L0_UP / 8, BDN0 = A_L0_DOWN / 8;
-  localparam logic [15:0] BWQ1 = A_L1_WQ / 8, BWK1 = A_L1_WK / 8, BWV1 = A_L1_WV / 8;
-  localparam logic [15:0] BWO1 = A_L1_WO / 8, BGA1 = A_L1_GATE / 8;
-  localparam logic [15:0] BUP1 = A_L1_UP / 8, BDN1 = A_L1_DOWN / 8;
-  // γ 走独立 gram ROM：行 r=0..3 依次 L0_G1/L0_G2/L1_G1/L1_G2，每行 16 个 64-bit 字，
-  // 所以行基址（gram 字地址）= r*16 = 0/16/32/48。（norm_rms 的 gam_base + j 直接是 gram 地址。）
-  localparam logic [15:0] BG10 = 16'd0,  BG20 = 16'd16;   // γ 行 0 / 行 1
-  localparam logic [15:0] BG11 = 16'd32, BG21 = 16'd48;   // γ 行 2 / 行 3
+  localparam logic [15:0] L0W  = A_L0_WQ / 8;                     // 层 0 基址（=L0W）
+  localparam logic [15:0] LSW  = (A_L1_WQ - A_L0_WQ) / 8;          // 层步长（每层参数字节/8）
+  localparam logic [15:0] O_WQ = 16'd0;
+  localparam logic [15:0] O_WK = (A_L0_WK   - A_L0_WQ) / 8;
+  localparam logic [15:0] O_WV = (A_L0_WV   - A_L0_WQ) / 8;
+  localparam logic [15:0] O_WO = (A_L0_WO   - A_L0_WQ) / 8;
+  localparam logic [15:0] O_GT = (A_L0_GATE - A_L0_WQ) / 8;
+  localparam logic [15:0] O_UP = (A_L0_UP   - A_L0_WQ) / 8;
+  localparam logic [15:0] O_DN = (A_L0_DOWN - A_L0_WQ) / 8;
+  // γ 走独立 gram ROM：每层 2 行，行 r=2*l → L{l}_G1，r=2*l+1 → L{l}_G2，每行 16 个 64-bit 字；
+  // 行基址（gram 字地址）= r*16 = layer*32 / layer*32+16（L4F104：0/16/32/48/64/80/96/112）。
+  // （norm_rms 的 gam_base + j 直接是 gram 地址。）
+  localparam logic [6:0] BG_LAST2 = (2 * (NLAYER - 1) + 1) * 16;   // 末层 g2 行基址（L4:112；L2:48）
+  // per-channel 表行基址 g_trow：T_L{l}_<T>，同样由 T_L0_*/T_L1_WQ 推出层步长与层内偏移。
+  // L4F104：TSTEP=656，wq +0, wk +128, wv +160, wo +192, gate +320, up +424, down +528。
+  localparam logic [11:0] T0W   = T_L0_WQ;
+  localparam logic [11:0] TSTEP = T_L1_WQ - T_L0_WQ;
+  localparam logic [11:0] O_TWK = T_L0_WK   - T_L0_WQ;
+  localparam logic [11:0] O_TWV = T_L0_WV   - T_L0_WQ;
+  localparam logic [11:0] O_TWO = T_L0_WO   - T_L0_WQ;
+  localparam logic [11:0] O_TGT = T_L0_GATE - T_L0_WQ;
+  localparam logic [11:0] O_TUP = T_L0_UP   - T_L0_WQ;
+  localparam logic [11:0] O_TDN = T_L0_DOWN - T_L0_WQ;
 
   // ---- scratch 分配（norm 不能就地覆盖 X：残差要用"norm 前"的残差流）----
   //   norm1 输出 → G 区（相对 token 0 起，nt*16 字，≤2048）
@@ -162,7 +192,7 @@ module sched (
   logic [4:0]  seq;
   logic [7:0]  pos0;
   logic [6:0]  nt;
-  logic        layer;
+  logic [1:0]  layer;                 // 当前层 0..NLAYER-1
   logic [7:0]  gen_cnt;
   logic [8:0]  tok_cur, best_n;
   logic [3:0]  sel;
@@ -268,9 +298,9 @@ module sched (
   wire [14:0] ko   = {7'd0, pos0} << 2;              // pos0*4 ：KV 的绝对位置偏移
   wire [14:0] xb15 = XB;
   wire [14:0] qb15 = QB;
-  // KV 缓存按层分块：每层 512 字（TMAX=128 时 128*4），layer1 基址 +512
-  wire [14:0] kkb_l = KKB + (layer ? 15'd512 : 15'd0);
-  wire [14:0] kvb_l = KVB + (layer ? 15'd512 : 15'd0);
+  // KV 缓存按层分块：每层 TMAX*4 字（TMAX=128 → 512 字），层 l 基址 = 区基址 + l*512
+  wire [14:0] kkb_l = KKB + ({13'd0, layer} * KVL15);
+  wire [14:0] kvb_l = KVB + ({13'd0, layer} * KVL15);
   wire [14:0] kb15 = kkb_l + ko;
   wire [14:0] vb15 = kvb_l + ko;
   wire [14:0] pb15 = PB + po;
@@ -284,35 +314,70 @@ module sched (
   wire [14:0] krow_k = kkb_l + (a_j * 15'd4) + (a_head[2] ? 15'd2 : 15'd0);
   wire [14:0] krow_v = kvb_l + (a_j * 15'd4) + (a_head[2] ? 15'd2 : 15'd0);
 
-  // 权重基址（单位：32-bit 字）/ 移位量
-  wire [15:0] wb_wq   = layer ? BWQ1 : BWQ0;
-  wire [15:0] wb_wk   = layer ? BWK1 : BWK0;
-  wire [15:0] wb_wv   = layer ? BWV1 : BWV0;
-  wire [15:0] wb_wo   = layer ? BWO1 : BWO0;
-  wire [15:0] wb_gate = layer ? BGA1 : BGA0;
-  wire [15:0] wb_up   = layer ? BUP1 : BUP0;
-  wire [15:0] wb_dn   = layer ? BDN1 : BDN0;
-  wire [15:0] wb_g1   = layer ? BG11 : BG10;
-  // .g2 norm 的 γ 基址。注意：Q_N2 曾经误用 wb_g1（见 docs/20_verify.md 的 bug 记录），
+  // 权重基址（单位：64-bit 字）：layer_wb = L0W + layer*LSW（2-bit layer × 常量 → 4 选 1 小 mux），
+  // 层内各矩阵 = layer_wb + O_*。全部由 params.svh 的 A_* 常量推出，无硬编码层数。
+  wire [15:0] layer_wb = L0W + ({14'd0, layer} * LSW);
+  wire [15:0] wb_wq   = layer_wb + O_WQ;
+  wire [15:0] wb_wk   = layer_wb + O_WK;
+  wire [15:0] wb_wv   = layer_wb + O_WV;
+  wire [15:0] wb_wo   = layer_wb + O_WO;
+  wire [15:0] wb_gate = layer_wb + O_GT;
+  wire [15:0] wb_up   = layer_wb + O_UP;
+  wire [15:0] wb_dn   = layer_wb + O_DN;
+  // γ 基址（gram 字地址，7 位）：g1 = layer*32，g2 = layer*32+16。
+  // 注意：Q_N2 曾经误用 wb_g1（见 docs/20_verify.md 的 bug 记录），
   // v3 权重四个 γ 全是 127 所以不可见，换权重后马上暴露 1 LSB 差。
-  wire [15:0] wb_g2   = layer ? BG21 : BG20;
+  wire [6:0]  wb_g1   = {layer, 5'd0};
+  wire [6:0]  wb_g2   = {layer, 5'd0} + 7'd16;
+  // per-channel 表行基址（12 位）：t_lbase = T_L0_WQ + layer*TSTEP，层内各张量 + O_T*。
+  wire [11:0] t_lbase = T0W + ({10'd0, layer} * TSTEP);
+  wire [11:0] trow_wq = t_lbase;
+  wire [11:0] trow_wk = t_lbase + O_TWK;
+  wire [11:0] trow_wv = t_lbase + O_TWV;
+  wire [11:0] trow_wo = t_lbase + O_TWO;
+  // gate/up 在 FFN>128 时按块（128 行）追加 gch*128；FFN=104（NCH=1）时 gch 恒 0。
+  wire [11:0] trow_gate = t_lbase + O_TGT + (gch * 12'd128);
+  wire [11:0] trow_up   = t_lbase + O_TUP + (gch * 12'd128);
+  wire [11:0] trow_dn   = t_lbase + O_TDN;
   // FFN 分块（每块最多 128 行；K=128 → 每行 128/4 = 32 个字，128 行 = 4096 个字）
-  // 末块行数 RLAST 取自 tess_pkg.FFN：320→64（128+128+64）
+  // 末块行数 RLAST 取自 tess_pkg.FFN：320→64（128+128+64）；104→104（单块，NCH=1）
   wire [8:0]  g_nrows_ch = (gch == NCHM1[1:0]) ? RLAST[8:0] : 9'd128;
   // v28：chunk 步长按 64-bit 字 = 128 行 × 16 字/行 = 2048
   wire [15:0] wb_gate_ch = wb_gate + {3'b0, gch, 11'd0};
   wire [15:0] wb_up_ch   = wb_up   + {3'b0, gch, 11'd0};
   wire [14:0] hb_ch      = hb15 + (gch * 15'd16);
   wire [14:0] gb_ch      = gb15 + (gch * 15'd16);
-  wire [4:0]  sh_wq   = layer ? SH_WQ_L1   : SH_WQ_L0;
-  wire [4:0]  sh_wk   = layer ? SH_WK_L1   : SH_WK_L0;
-  wire [4:0]  sh_wv   = layer ? SH_WV_L1   : SH_WV_L0;
-  wire [4:0]  sh_wo   = layer ? SH_WO_L1   : SH_WO_L0;
-  wire [4:0]  sh_gate = layer ? SH_GATE_L1 : SH_GATE_L0;
-  wire [4:0]  sh_up   = layer ? SH_UP_L1   : SH_UP_L0;
-  wire [4:0]  sh_dn   = layer ? SH_DOWN_L1 : SH_DOWN_L0;
-  wire [4:0]  sh_av   = layer ? SH_AV_L1   : SH_AV_L0;
-  wire [4:0]  sh_add  = layer ? SH_ADD_L1  : SH_ADD_L0;
+  // 每层移位量（params.svh 的 SH_*_L{l}）。按层选通：L0 为默认值，L1 必选；
+  // L2/L3 只在其参数键存在时（tess_pkg 的 `TESS_HAS_L2 / `TESS_HAS_L3）才引用。
+  // 每条都是常量 4 选 1（layer 2-bit）→ 1~2 级 LUT，组合路径不深。
+  logic [4:0] sh_wq, sh_wk, sh_wv, sh_wo, sh_gate, sh_up, sh_dn, sh_av, sh_add;
+  always_comb begin
+    sh_wq   = SH_WQ_L0;   sh_wk   = SH_WK_L0;   sh_wv  = SH_WV_L0;
+    sh_wo   = SH_WO_L0;   sh_gate = SH_GATE_L0; sh_up  = SH_UP_L0;
+    sh_dn   = SH_DOWN_L0; sh_av   = SH_AV_L0;   sh_add = SH_ADD_L0;
+    case (layer)
+      2'd1: begin
+        sh_wq = SH_WQ_L1;   sh_wk = SH_WK_L1;   sh_wv = SH_WV_L1;
+        sh_wo = SH_WO_L1;   sh_gate = SH_GATE_L1; sh_up = SH_UP_L1;
+        sh_dn = SH_DOWN_L1; sh_av = SH_AV_L1;   sh_add = SH_ADD_L1;
+      end
+`ifdef TESS_HAS_L2
+      2'd2: begin
+        sh_wq = SH_WQ_L2;   sh_wk = SH_WK_L2;   sh_wv = SH_WV_L2;
+        sh_wo = SH_WO_L2;   sh_gate = SH_GATE_L2; sh_up = SH_UP_L2;
+        sh_dn = SH_DOWN_L2; sh_av = SH_AV_L2;   sh_add = SH_ADD_L2;
+      end
+`endif
+`ifdef TESS_HAS_L3
+      2'd3: begin
+        sh_wq = SH_WQ_L3;   sh_wk = SH_WK_L3;   sh_wv = SH_WV_L3;
+        sh_wo = SH_WO_L3;   sh_gate = SH_GATE_L3; sh_up = SH_UP_L3;
+        sh_dn = SH_DOWN_L3; sh_av = SH_AV_L3;   sh_add = SH_ADD_L3;
+      end
+`endif
+      default: ;
+    endcase
+  end
 
   // 组合运算
   // ---- 注意力分数点积：两级流水（流水化前 16 次 MAC + 重量化 + 比较全在一拍，
@@ -500,7 +565,8 @@ module sched (
     endcase
   end
   // γ 读地址：norm_rms 登记的 gam_base + j（行 r*16+q）；gram 1 拍同步读。
-  assign gaddr = norm_gaddr[5:0];
+  // GRAM_W=128 字 → 7 位地址（L4F104 最高 112+15=127；L2F320 最高 48+15=63）。
+  assign gaddr = norm_gaddr[6:0];
 
   // ============================================================ 主状态机
   always_ff @(posedge clk) begin
@@ -508,7 +574,7 @@ module sched (
       st <= S_IDLE; busy <= 1'b0; done <= 1'b0;
       token_valid <= 1'b0; token_out <= 9'd0;
       perf_cycle <= 32'd0; perf_wbytes <= 32'd0; perf_macs <= 32'd0;
-      pos0 <= 8'd0; nt <= 7'd0; layer <= 1'b0; gen_cnt <= 8'd0;
+      pos0 <= 8'd0; nt <= 7'd0; layer <= 2'd0; gen_cnt <= 8'd0;
       tok_cur <= 9'd0; best_n <= 9'd0; seq <= Q_EMB; sel <= 4'd0;
       c_araddr <= '0; c_wraddr <= '0; c_wrdata <= '0; c_wrsel <= '0;
       c_wr_en <= 1'b0; c_waddr <= '0;
@@ -540,7 +606,7 @@ module sched (
           if (start) begin
             busy <= 1'b1;
             perf_cycle <= 32'd0; perf_wbytes <= 32'd0; perf_macs <= 32'd0;
-            pos0 <= 8'd0; nt <= n_prompt; layer <= 1'b0; gen_cnt <= 8'd0;
+            pos0 <= 8'd0; nt <= n_prompt; layer <= 2'd0; gen_cnt <= 8'd0;
             tok_cur <= 9'd0; best_n <= 9'd0; seq <= Q_EMB; sel <= 4'd0;
             lfsr <= 32'hA5C3_5A3C;
             st <= S_DISP;
@@ -580,7 +646,7 @@ module sched (
           case (seq)
             Q_WQ: begin
               g_nrows <= 9'd128; g_klen <= 10'd128; g_wbase <= wb_wq;
-              g_trow <= layer ? T_L1_WQ : T_L0_WQ;
+              g_trow <= trow_wq;
               g_abase <= GB[13:0] + NGO;      // 读 norm1 的输出（G 区暂存）
               g_ybase <= qb15[13:0];
               g_ystride <= 6'd16; g_sh <= sh_wq;
@@ -589,7 +655,7 @@ module sched (
             end
             Q_WK: begin
               g_nrows <= 9'd32; g_klen <= 10'd128; g_wbase <= wb_wk;
-              g_trow <= layer ? T_L1_WK : T_L0_WK;
+              g_trow <= trow_wk;
               g_abase <= GB[13:0] + NGO;
               g_ybase <= kb15[13:0];
               g_ystride <= 6'd4; g_sh <= sh_wk;
@@ -598,7 +664,7 @@ module sched (
             end
             Q_WV: begin
               g_nrows <= 9'd32; g_klen <= 10'd128; g_wbase <= wb_wv;
-              g_trow <= layer ? T_L1_WV : T_L0_WV;
+              g_trow <= trow_wv;
               g_abase <= GB[13:0] + NGO;
               g_ybase <= vb15[13:0];
               g_ystride <= 6'd4; g_sh <= sh_wv;
@@ -607,7 +673,7 @@ module sched (
             end
             Q_WO: begin
               g_nrows <= 9'd128; g_klen <= 10'd128; g_wbase <= wb_wo;
-              g_trow <= layer ? T_L1_WO : T_L0_WO;
+              g_trow <= trow_wo;
               g_abase <= qb15[13:0]; g_ybase <= HB[13:0];   // 暂存（相对 token 0）
               g_ystride <= 6'd16; g_sh <= sh_wo;
               perf_macs <= perf_macs + nt * 128 * 128;
@@ -615,7 +681,7 @@ module sched (
             end
             Q_GATE: begin
               g_nrows <= g_nrows_ch; g_klen <= 10'd128; g_wbase <= wb_gate_ch;
-              g_trow <= (layer ? T_L1_GATE : T_L0_GATE) + (gch * 12'd128);
+              g_trow <= trow_gate;
               g_abase <= QB[13:0] + NQO;      // 读 norm2 的输出（Q 区暂存）
               g_ybase <= hb_ch[13:0];
               g_ystride <= FW[5:0]; g_sh <= sh_gate;
@@ -624,7 +690,7 @@ module sched (
             end
             Q_UP: begin
               g_nrows <= g_nrows_ch; g_klen <= 10'd128; g_wbase <= wb_up_ch;
-              g_trow <= (layer ? T_L1_UP : T_L0_UP) + (gch * 12'd128);
+              g_trow <= trow_up;
               g_abase <= QB[13:0] + NQO;
               g_ybase <= gb_ch[13:0];
               g_ystride <= FW[5:0]; g_sh <= sh_up;
@@ -633,7 +699,7 @@ module sched (
             end
             Q_DOWN: begin
               g_nrows <= 9'd128; g_klen <= FFN[9:0]; g_wbase <= wb_dn;
-              g_trow <= layer ? T_L1_DOWN : T_L0_DOWN;
+              g_trow <= trow_dn;
               g_abase <= hb15[13:0]; g_ybase <= QB[13:0] + NQO;  // 暂存（相对）
               g_ystride <= 6'd16; g_sh <= sh_dn;
               perf_macs <= perf_macs + nt * 128 * FFN;
@@ -650,7 +716,7 @@ module sched (
           n_nt <= nt;
           if (seq == Q_LN) begin
             n_base <= QB[13:0] + NQO;          // 末层 norm 只算末位 token → Q 暂存
-            n_gam  <= BG21;
+            n_gam  <= {9'd0, BG_LAST2};       // 末层（layer=NLAYER-1）的 g2 行基址
             n_nt   <= 7'd1;
           end else if (seq == Q_N1) begin
             n_base <= GB[13:0] + NGO;          // norm1 → G 区暂存（不覆盖 X）
@@ -706,8 +772,9 @@ module sched (
             Q_UP:   seq <= Q_SILU;
             Q_SILU: seq <= Q_DOWN;
             Q_DOWN: seq <= Q_R2;
-            Q_R2:   if (!layer) begin layer <= 1'b1; seq <= Q_CP1; end
-                    else seq <= Q_CPL;
+            Q_R2:   if (layer != LAST_LAYER) begin
+                      layer <= layer + 2'd1; seq <= Q_CP1;   // 下一层：norm1 吃残差 X
+                    end else seq <= Q_CPL;                    // 末层：末位 token 的末层 Norm
             Q_CPL:  seq <= Q_LN;
             Q_LN:   seq <= Q_LM;
             default: seq <= Q_EMB;
@@ -1065,7 +1132,7 @@ module sched (
           else begin
             pos0    <= pos0 + {1'b0, nt};
             nt      <= 7'd1;
-            layer   <= 1'b0;
+            layer   <= 2'd0;
             tok_cur <= best_n;
             gen_cnt <= gen_cnt + 8'd1;
             seq     <= Q_EMB;

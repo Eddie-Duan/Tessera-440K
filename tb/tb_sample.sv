@@ -17,6 +17,10 @@
 //    4) 采样 T=2 与贪心不同、token 不全相同、token 在 0..511
 //
 //  运行：xsim snap_sample -R
+//  P1 L4F104：gram 深度 GRAM_W、gaddr[6:0] 已同步。贪心 golden 常量
+//  （GOLD_G0..G7 / GOLD_READY）在 L4F104 真实权重导出前是占位值（GOLD_READY=0：只打印不判 FAIL）；
+//  lead 导出后把 golden_board_prompts.json['zzzzzzzz'] 前 8 token 填入 G0..G7 并置 GOLD_READY=1。
+//  L2F320 回归（-d TESS_L2F320）用旧 golden [61,98,121,73,109,163,108,79] 且照常判 FAIL。
 // ============================================================================
 `include "tess_pkg.svh"
 
@@ -26,7 +30,9 @@ module tb_sample;
   always #10 clk = ~clk;                 // 50 MHz
 
   localparam int WW = 16384;             // 每个 32-bit 权重数组的字数（6 个数组 = 98,304 字）
-  localparam int AW = 18432;             // amem 字数（64-bit）
+  // amem 字数（64-bit）：与 sched.AMAX / tess_top.AW 同一公式；L4F104 8,000，L2F320 7,680。
+  // （原为 18,432 的"大数组"模型，对两种形状都是超集；改为精确值以便与顶层一致。）
+  localparam int AW = 1024 + 2*NLAYER*TMAX*4 + TMAX*16 + 64*(FFN/8);
 
   // ---------------------------------------------------------------- 存储模型
   logic [31:0] wm0 [0:WW-1];
@@ -35,7 +41,7 @@ module tb_sample;
   logic [31:0] wm3 [0:WW-1];
   logic [31:0] wm4 [0:WW-1];
   logic [31:0] wm5 [0:WW-1];
-  logic [63:0] gram [0:63];
+  logic [63:0] gram [0:GRAM_W-1];
   logic [63:0] amem [0:AW-1];
   logic [63:0] cos_rom [0:255];
   logic [63:0] sin_rom [0:255];
@@ -66,7 +72,7 @@ module tb_sample;
   logic        sample_en = 0, sample_t2 = 0;
   logic [15:0] waddr;
   logic [63:0] wdata, wdata_r;
-  logic [5:0]  gaddr;
+  logic [6:0]  gaddr;
   logic [63:0] gdata, gdata_r;
   logic [14:0] araddr, wraddr;
   logic [63:0] ardata, ardata_r, wrdata;
@@ -152,6 +158,16 @@ module tb_sample;
   integer s1     [0:7];
   integer s1b    [0:7];
   integer s2     [0:7];
+`ifdef TESS_L2F320
+  localparam bit        GOLD_READY = 1'b1;
+  localparam logic [8:0] GOLD_G0 = 9'd61,  GOLD_G1 = 9'd98,  GOLD_G2 = 9'd121, GOLD_G3 = 9'd73;
+  localparam logic [8:0] GOLD_G4 = 9'd109, GOLD_G5 = 9'd163, GOLD_G6 = 9'd108, GOLD_G7 = 9'd79;
+`else
+  // L4F104 真实权重（v30）：golden 来自 results/vectors/golden_v30_board.json['zzzzzzzz'] 前 8 token
+  localparam bit        GOLD_READY = 1'b1;
+  localparam logic [8:0] GOLD_G0 = 9'd90, GOLD_G1 = 9'd107, GOLD_G2 = 9'd79, GOLD_G3 = 9'd120;
+  localparam logic [8:0] GOLD_G4 = 9'd237, GOLD_G5 = 9'd66, GOLD_G6 = 9'd109, GOLD_G7 = 9'd2;
+`endif
   integer fails = 0;
   integer cyc_g = 0, cyc_s = 0;
 
@@ -206,9 +222,14 @@ module tb_sample;
     // 1) 贪心 == golden zzzzzzzz[0..7]
     //    v27 精确 RMSNorm 重导后（临时旧权重）：golden [108,95,207,68,187,93,106,207]；
     //    重训新权重后再同步本常量。
-    chk("greedy tokens == golden zzzzzzzz[0..7]",
-        greedy[0] == 61 && greedy[1] == 98 && greedy[2] == 121 && greedy[3] == 73 &&
-        greedy[4] == 109 && greedy[5] == 163 && greedy[6] == 108 && greedy[7] == 79);
+    if (GOLD_READY) begin
+      chk("greedy tokens == golden zzzzzzzz[0..7]",
+          greedy[0] == GOLD_G0 && greedy[1] == GOLD_G1 && greedy[2] == GOLD_G2 && greedy[3] == GOLD_G3 &&
+          greedy[4] == GOLD_G4 && greedy[5] == GOLD_G5 && greedy[6] == GOLD_G6 && greedy[7] == GOLD_G7);
+    end else begin
+      $display("[INFO] L4F104 golden 未就绪（GOLD_G0..G7 占位/GOLD_READY=0）：greedy = %0d %0d %0d %0d %0d %0d %0d %0d（不判 FAIL）",
+               greedy[0], greedy[1], greedy[2], greedy[3], greedy[4], greedy[5], greedy[6], greedy[7]);
+    end
 
     // 2) T=1 两次完全一致（确定性）
     chk("T=1 deterministic (two runs equal)",

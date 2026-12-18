@@ -6,24 +6,48 @@
 
 localparam int D       = 128;   // d_model
 localparam int VOCAB   = 512;   // 词表
-localparam int NLAYER  = 2;     // 层数
+// P1（L4F104）：NLAYER=4, FFN=104。层数/FFN 是唯一的形状开关；其余推导量（KV 区大小、
+// 权重切分、g_trow 表、amem 基址）在 sched/tess_top/tess_axil 中全部由 NLAYER/FFN 与
+// params.svh 的 A_*/T_* 常量推出。
+// 构建开关：默认 = L4F104（不定义任何宏）。做 L2F320 回归/对照时：
+//   1) 把 rtl/params.svh 换回 results/exp/params_l2f320_backup.svh（L2F320 的 A_*/T_*/SH_*）；
+//   2) xvlog 加 `-d TESS_L2F320`（scripts/sim.ps1 透传 -XvlogArgs / 或手工 xvlog）。
+//      L2F320 分支不给 TESS_HAS_L2/L3 下定义；sched.sv 的 SH 选通只在对应宏存在时才生成
+//      SH_*_L2 / SH_*_L3 选通分支（params.svh 只在 NLAYER>=3 / >=4 时才生成这些键）。
+`ifdef TESS_L2F320
+  // ---- L2F320 回归构建（旧基线：L=2, FFN=320, γ 64 字） ----
+  localparam int NLAYER  = 2;     // 层数
+  localparam int FFN     = 320;   // FFN 中间维
+  localparam int GRAM_W  = 64;    // γ ROM 深度（4 行 × 16 字）
+  localparam int WROM_BYTES = 393216;  // w.mem 字节数（= A_TOTAL；emb+linears，不含 γ）
+  localparam int WBYTES     = 393728;  // 总参数字节数（= WROM_BYTES + γ 512）
+  localparam int WW32       = 98304;   // 32-bit 字数（= WROM_BYTES/4 = AN_TOTAL）
+`else
+  // ---- 默认：P1 L4F104（L=4, FFN=104, γ 128 字；实际参数 390,144 B，ROM 容量不变 393,216 B） ----
+  localparam int NLAYER  = 4;     // 层数
+  `define TESS_HAS_L2
+  `define TESS_HAS_L3
+  localparam int FFN     = 104;   // FFN 中间维
+  localparam int GRAM_W  = 128;   // γ ROM 深度（= 2*NLAYER 行 × 16 字 = 128 × 64-bit = 1,024 B）
+  localparam int WROM_BYTES = 393216;  // w.mem ROM 容量字节数（6 个 32,768 深 32-bit 字数组）；L4F104 实际用 390,144 B
+  localparam int WBYTES     = 394240;  // 总参数容量字节数（= WROM_BYTES 393,216 + γ 容量 1,024）；L4F104 实际 390,144 + 1,024 = 391,168
+  localparam int WW32       = 98304;   // 32-bit 字容量（= WROM_BYTES/4）；L4F104 实际 97,536 字
+`endif
 localparam int NHEAD   = 8;     // q 头
 localparam int HDIM    = 16;    // 头维
 localparam int KVHEAD  = 2;     // kv 头
-localparam int FFN     = 320;   // FFN 中间维（int8 版固定 320；旧 int4 实验的 384/448 见 docs/90 §10）
-localparam int TMAX    = 128;   // 上下文上限（int8 权重 FFN=320 下保持 128）
+localparam int TMAX    = 128;   // 上下文上限（L4F104 下保持 128）
 
-// 权重存储（int8 版本，见 docs/66_int8.md §2/§3）
-//   w.mem 平铺 int8 字节：emb 65,536 B + L0/L1 各 14 个矩阵（FFN=320）→ 393,216 B。
-//   32-bit 字 w32[k] = {b[4k+3], b[4k+2], b[4k+1], b[4k]}，k = 0..98,303；
-//   3 个 32,768 深的 ROM 数组：数组号 = k[16:15]（= k>>15），数组内地址 = k[14:0]。
-//   γ 不走 w.mem，单独 64×64-bit 分布式 ROM（gram）：行 r=0..3 依次 L0_G1/L0_G2/L1_G1/L1_G2，
-//   每行 16 个 64-bit 字（q=0..15），地址 = r*16 + q。
-localparam int WROM_BYTES = 393216;  // w.mem 字节数（= A_TOTAL；emb+linears，不含 γ）
-localparam int WBYTES     = 393728;  // 总参数字节数（= WROM_BYTES + γ 512 = A_TOTAL + G_TOTAL）
-localparam int WW32       = 98304;   // 32-bit 字数（= WROM_BYTES/4 = AN_TOTAL）
+// 权重存储（int8 版本，见 docs/66_int8.md §2/§3；P1 L4F104 见 results/exp/_p1_l4f104_spec.md）
+//   w.mem 平铺 int8 字节：emb 65,536 B + NLAYER 层各 14 个矩阵（FFN=104 时每层 80,896 B）
+//   → L4F104 实际 390,144 B；ROM 容量保持 393,216 B（w0..w5 共 6×32,768 深 32-bit 字）。
+//   32-bit 字 w32[k] = {b[4k+3], b[4k+2], b[4k+1], b[4k]}，容量 k = 0..98,303；
+//   3 个逻辑 ROM 数组：数组号 = k[16:15]（= k>>15），数组内地址 = k[14:0]。
+//   γ 不走 w.mem，单独 128×64-bit 分布式 ROM（gram）：每层 2 行，行 r=2*l 为 L{l}_G1、
+//   r=2*l+1 为 L{l}_G2；每行 16 个 64-bit 字（q=0..15），地址 = r*16 + q。
+//   L4F104：8 行 × 16 = 128 字（1,024 B）；L2F320：4 行 = 64 字（512 B）。
+//   注意 WROM_BYTES/WBYTES/WW32 是 ROM 容量口径，不是实际参数字节数（在顶部 `ifdef 内定义）。
 localparam int WM_DEPTH = 32768;   // 单个权重 ROM 数组深度（3 个数组共 98,304 字）
-localparam int GRAM_W   = 64;      // γ ROM 深度（64 × 64-bit）
 
 // rs(x,s) = round-half-up 算术右移；sat8 饱和到 [-127,127]
 function automatic logic signed [31:0] f_rsh(input logic signed [31:0] x, input int s);

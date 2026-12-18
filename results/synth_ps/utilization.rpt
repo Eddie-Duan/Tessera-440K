@@ -1,7 +1,7 @@
 Copyright 1986-2020 Xilinx, Inc. All Rights Reserved.
 --------------------------------------------------------------------------------------------------------------------------
 | Tool Version : Vivado v.2020.2 (win64) Build 3064766 Wed Nov 18 09:12:45 MST 2020
-| Date         : Fri Dec 18 19:57:37 2026
+| Date         : Fri Dec 18 23:38:52 2026
 | Host         : EddieDuanLegionY7000P running 64-bit major release  (build 9200)
 | Command      : report_utilization -file C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K/results/synth_ps/utilization.rpt
 | Design       : system_wrapper
@@ -30,16 +30,16 @@ Table of Contents
 +----------------------------+-------+-------+-----------+-------+
 |          Site Type         |  Used | Fixed | Available | Util% |
 +----------------------------+-------+-------+-----------+-------+
-| Slice LUTs*                | 21513 |     0 |     53200 | 40.44 |
-|   LUT as Logic             | 19963 |     0 |     53200 | 37.52 |
+| Slice LUTs*                | 21580 |     0 |     53200 | 40.56 |
+|   LUT as Logic             | 20030 |     0 |     53200 | 37.65 |
 |   LUT as Memory            |  1550 |     0 |     17400 |  8.91 |
 |     LUT as Distributed RAM |  1488 |     0 |           |       |
 |     LUT as Shift Register  |    62 |     0 |           |       |
-| Slice Registers            |  6983 |     0 |    106400 |  6.56 |
-|   Register as Flip Flop    |  6983 |     0 |    106400 |  6.56 |
+| Slice Registers            |  7002 |     0 |    106400 |  6.58 |
+|   Register as Flip Flop    |  7002 |     0 |    106400 |  6.58 |
 |   Register as Latch        |     0 |     0 |    106400 |  0.00 |
-| F7 Muxes                   |   284 |     0 |     26600 |  1.07 |
-| F8 Muxes                   |    94 |     0 |     13300 |  0.71 |
+| F7 Muxes                   |   593 |     0 |     26600 |  2.23 |
+| F8 Muxes                   |   138 |     0 |     13300 |  1.04 |
 +----------------------------+-------+-------+-----------+-------+
 * Warning! The Final LUT count, after physical optimizations and full implementation, is typically lower. Run opt_design after synthesis, if not already completed, for a more realistic count.
 
@@ -59,7 +59,7 @@ Table of Contents
 | 0     |          Yes |           - |          Set |
 | 0     |          Yes |           - |        Reset |
 | 190   |          Yes |         Set |            - |
-| 6793  |          Yes |       Reset |            - |
+| 6812  |          Yes |       Reset |            - |
 +-------+--------------+-------------+--------------+
 
 
@@ -153,20 +153,20 @@ Table of Contents
 +----------+------+----------------------+
 | Ref Name | Used |  Functional Category |
 +----------+------+----------------------+
-| LUT6     | 8608 |                  LUT |
-| FDRE     | 6793 |         Flop & Latch |
-| LUT2     | 5199 |                  LUT |
-| LUT4     | 4678 |                  LUT |
-| LUT3     | 3181 |                  LUT |
-| CARRY4   | 2710 |           CarryLogic |
-| LUT5     | 2191 |                  LUT |
+| LUT6     | 8371 |                  LUT |
+| FDRE     | 6812 |         Flop & Latch |
+| LUT2     | 5109 |                  LUT |
+| LUT4     | 4690 |                  LUT |
+| LUT3     | 3194 |                  LUT |
+| CARRY4   | 2709 |           CarryLogic |
+| LUT5     | 2488 |                  LUT |
 | RAMD64E  | 1464 |   Distributed Memory |
-| LUT1     |  334 |                  LUT |
-| MUXF7    |  284 |                MuxFx |
+| MUXF7    |  593 |                MuxFx |
+| LUT1     |  322 |                  LUT |
 | FDSE     |  190 |         Flop & Latch |
+| MUXF8    |  138 |                MuxFx |
 | BIBUF    |  130 |                   IO |
 | RAMB36E1 |  116 |         Block Memory |
-| MUXF8    |   94 |                MuxFx |
 | DSP48E1  |   74 |     Block Arithmetic |
 | SRLC32E  |   45 |   Distributed Memory |
 | RAMD32   |   36 |   Distributed Memory |

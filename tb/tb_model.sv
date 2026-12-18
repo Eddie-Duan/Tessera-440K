@@ -17,8 +17,12 @@
 //      wm0..wm5（mem/hex/w0.mem..w5.mem，8 hex/行）；64-bit 字 k：pair=k[15:14]、off=k[13:0]，
 //      word64[k] = {wm[2*pair+1][off], wm[2*pair][off]}；
 //    * waddr 16-bit = k（waddr[15:14]=pair, waddr[13:0]=off）；wdata 64-bit（1 拍延迟）；
-//    * γ = mem/hex/gram.mem（64 行×16 hex）；gaddr[5:0]（行 r*16+q，r=0..3 依次
-//      L0_G1,L0_G2,L1_G1,L1_G2），gdata 64-bit（1 拍延迟）。
+//    * γ = mem/hex/gram.mem（GRAM_W 行×16 hex；L4F104 128 行 = 8 行×16 字，行 r*16+q，
+//      r=0..7 依次 L0_G1,L0_G2,L1_G1,L1_G2,L2_G1,L2_G2,L3_G1,L3_G2；L2F320 为 64 行/4 行）；
+//      gaddr[6:0]（GRAM_W=128；L2F320 时为 64），gdata 64-bit（1 拍延迟）。
+//  P1 L4F104：本 tb 无硬编码 golden —— logits 写 results/rtl_logits*.txt，由
+//      tools/tessera/compare_e2e.py 与 results/vectors/golden.json 比对（golden 由 lead 的
+//      L4F104 导出工具重新生成；本 tb 只需形状/带宽同步：gram 深度、gaddr 位宽、AW、超时）。
 //  v21 协议：token 9-bit（0=EOS，0..511）；prompt_rom/pdata 均为 9-bit。
 // ============================================================================
 `include "tess_pkg.svh"
@@ -29,7 +33,7 @@ module tb_model;
   always #10 clk = ~clk;                 // 50 MHz
 
   localparam int WW = 16384;             // 每个 32-bit 权重数组的字数（6 个数组 = 98,304 字）
-  localparam int AW = 18432;             // amem 字数（64-bit）
+  localparam int AW = 1024 + 2*NLAYER*TMAX*4 + TMAX*16 + 64*(FFN/8);  // amem 字数（sched AMAX；L4F104 8000，L2F320 7680）
   localparam int MAXSTEP = 72;           // 最多记录 72 步（默认跑 8 步；长上下文验证用）
 
   // ---------------------------------------------------------------- 存储模型
@@ -39,7 +43,7 @@ module tb_model;
   logic [31:0] wm3 [0:WW-1];
   logic [31:0] wm4 [0:WW-1];
   logic [31:0] wm5 [0:WW-1];
-  logic [63:0] gram [0:63];
+  logic [63:0] gram [0:GRAM_W-1];
   logic [63:0] amem [0:AW-1];
   logic [63:0] cos_rom [0:255];
   logic [63:0] sin_rom [0:255];
@@ -68,7 +72,7 @@ module tb_model;
   logic [7:0]  n_gen;
   logic [15:0] waddr;
   logic [63:0] wdata, wdata_r;
-  logic [5:0]  gaddr;
+  logic [6:0]  gaddr;
   logic [63:0] gdata, gdata_r;
   logic [14:0] araddr, wraddr;
   logic [63:0] ardata, ardata_r, wrdata;

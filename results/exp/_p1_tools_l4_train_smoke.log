@@ -1,0 +1,12 @@
+[i8] W_QMAX=127 grid=[-127,127]  q_ste lower bound patched (denom==127 & qmin==-8 -> -127)
+[i8] calib tokens pinned = [80, 388, 96, 61, 3]  (quantize.CALIB_PROMPT at import = [80, 388, 96, 61, 3])
+[dev] cuda:0 NVIDIA GeForce RTX 5070 Laptop GPU (torch 2.11.0+cu130, TF32=off)
+[data] BPE tokens: train+val = 29,226,298 tok (val=435,060 tok, V=512, EOS id=0)
+[calib] phase=float SH_ADD extra=2
+[loss] 学生 logits 逐 token std=31888.9（固定温度口径，CE 起始 ≈ 6.24）
+  [val @ 20] loss 7.0836 acc 0.62%  最好 7.0836  <- best（记住）
+[distill] best val loss 7.0991  acc 0.68%  （T=1 裸 logits acc 0.68%）  20 步 / 3s
+[save] results\exp\_p1_tools_l4_train_smoke.npz
+[i8] student meta -> results\exp\_p1_tools_l4_train_smoke.meta.json
+[i8-summary] best_step=20  val8(best) loss=7.0836 acc=0.62%  full-val loss=7.0991 acc=0.68%  T1=0.68%  steps=20  wall=8.0s  sha256=b0296da600cef1a0ccc1fc97c0798092adeac7b4f97934851e1bef4d39694870
+[i8-summary] [distill] best val loss 7.0991  acc 0.68%  （T=1 裸 logits acc 0.68%）  20 步 / 3s

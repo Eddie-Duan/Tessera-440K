@@ -343,3 +343,11 @@ CONFIG.PCW_UART0_BAUD_RATE {115200}
 - JTAG 复核：`xsdb.bat results\_v29_board_all.tcl` → `python results\_v29_verify_board.py`（5/5 贪心 48/48 + T1/T2 = tb RUN1/RUN3；`results/hw_v29_all.log`、`results/exp/hw_v29_verify.log`）。
 - 串口 E1/E2（COM11）：board_all 结尾 ARM 停 → 重跑 `_program_v29.tcl` 再 `pwsh -File results\exp\run_e1e2_v29.ps1 -Port COM11` → `results/hw_measure_v29.{csv,log}` → `python results\exp\_merge_hw_measure_v29.py`。
 - 结果（20:08–20:10）：**上板通过**；5/5 贪心 48/48；TTFT 1.12–9.25 ms（NP≥6 较 v28 −27~−31%）、TPOT 1.198–1.301 不变；e2e(ItWas,48) 61.29 ms（783 tok/s）。
+
+## 20. v30（L4F104 深窄形）构建与上板（12/18 22:16–23:48）
+- 前置：形状/RTL/tb 泛化（`docs/20` §19）；`TESS_LAYERS=4 TESS_FFN=104 TESS_WEIGHTS=… python tools\tessera\run_all.py` exit 0 / 11/11（`results/exp/deploy_v30_run_all.log`）；`pwsh -File scripts\sim.ps1` 10/10 ALL PASS（`results/exp/v30_sim.log`）。
+- 出 bit：`vivado -mode batch -source scripts\bd.tcl -log results\bd_vivado_v30.log -journal results\bd_vivado_v30.jou -tclargs bitstream`（23:28–23:44:56，~17 min，exit 0）。
+- 归档：`results/bit_v30/tessera_ps_v30.bit`（`ADC2D2608E4A07CF646994093407F68E022B8D73EDEF0C39A4CFF19D8453CA2B`）、`tessera_ps_v30.xsa`（1,399,741 B）；`prj/tessera_ps/tessera_ps_v30.{bit,xsa}` 副本。
+- 烧录：`xsdb.bat results\_program_v30.tcl`（bit `results/bit_v30/tessera_ps_v30.bit` + 安静固件 ELF `prj/vitis_gui/tess_app/Debug/tess_app.elf`）。JTAG 复核：`xsdb.bat results\_v30_board_all.tcl` → `python results\_v30_verify_board.py`。串口 E1/E2（COM11）：board_all 结尾 ARM 停 → 重跑 `_program_v30.tcl` → `pwsh -File results\exp\run_e1e2_v30.ps1 -Port COM11` → `python results\exp\_merge_hw_measure_v30.py`。
+- 结果（23:46–23:48）：**上板通过**；5/5 贪心 48/48、T1/T2=tb RUN1/RUN3；TTFT 1.175–12.924 ms、TPOT 1.333–1.539 ms、e2e(ItWas,48) 70.321 ms（682.5 tok/s）；`hw_measure.csv` +21 行（总 149）。
+- 回退：v29 = `git checkout 4c9b4b5 -- rtl/ tb/ mem/ tools/ results/vectors/` + 重建/烧 `results/bit_v29/tessera_ps_v29.bit`；L2F320 mem 备份见 `results/exp/_p1_tools_bak/`。

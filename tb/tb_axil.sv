@@ -46,6 +46,13 @@
 //    （sha16 725BDEC26BA6329B，best_step=27500）：First:\n\n tokens[0..1]=[39,117]、
 //    ROMEO: tokens[0..1]=[2,39]。注意：BPE 9-bit 下 token 是 0..511 的 BPE id，
 //    v20 的 32（空格）等旧值不再适用；权重/golden 重导后需同步更新。
+//  P1 L4F104：上述 golden 是 L2F320 权重的值。L4F104 真实权重导出前，非 TESS_L2F320 构建用
+//    占位 golden + GOLD_READY=0（token 文本/边界类检查不依赖 golden；token==golden 的检查只打印）；
+//    lead 导出后：把 golden_board_prompts.json 的 First[0..1]/ROMEO[0..1] 填入下方 `else 分支的
+//    GOLD_FIRST0/1、GOLD_ROMEO0/1，并置 GOLD_READY=1。L2F320 回归（-d TESS_L2F320）用旧值照常判。
+//    kvtap 记录格式（0x108 槽 64..79）随 layer 2-bit 改为 {seq[3:0],layer[1:0],st[2:0],addr,data}，
+//    本 tb 的解码/检查已同步（L2F320/L4F104 下 L0 槽都应是 layer=0、K 区 1024..1535；
+//    非 0 层槽是 layer=1、K 区 1536..2047）。
 // ============================================================================
 module tb_axil;
 
@@ -278,10 +285,20 @@ module tb_axil;
   // 与 tb_model 对拍同一份权重；2026-12-16 08:37 冻结版 sha16 725BDEC26BA6329B）。
   // 权重/golden 重导后更新这两个常量对即可。
   //   First:\n\n → tokens[0..1]；ROMEO: → tokens[0..1]
+`ifdef TESS_L2F320
+  localparam bit         GOLD_READY  = 1'b1;
   localparam logic [8:0] GOLD_FIRST0 = 9'd107;
   localparam logic [8:0] GOLD_FIRST1 = 9'd121;
   localparam logic [8:0] GOLD_ROMEO0 = 9'd2;
   localparam logic [8:0] GOLD_ROMEO1 = 9'd38;
+`else
+  // L4F104 真实权重（v30）：golden 来自 results/vectors/golden_v30_board.json（2026-12-18 导出）
+  localparam bit         GOLD_READY  = 1'b1;
+  localparam logic [8:0] GOLD_FIRST0 = 9'd39;
+  localparam logic [8:0] GOLD_FIRST1 = 9'd117;
+  localparam logic [8:0] GOLD_ROMEO0 = 9'd2;
+  localparam logic [8:0] GOLD_ROMEO1 = 9'd39;
+`endif
 
   // First prompt 的首 token = 'F' = 36（协议固定）；emb 槽 16/17 = 该 token 的 emb 行前 8 字节。
   // v28：每 token 128 B = 16 个 64-bit 字（行首 64-bit 字索引 = 36*16 = 576 = 0x240，数值不变；
@@ -524,8 +541,11 @@ module tb_axil;
     chk("CYCLES in sane range (NGEN=2, NP=6: 0.10M..2M; v27=244,071, v28 est ~0.18M)",
         (cyc > 32'd100000) && (cyc < 32'd2000000));
     chk("sched produced 2 tokens (NGEN=2, NP=6)", (tok_count == 2));
-    chk("sched token0 == golden First[0]", (tok_seen0 == GOLD_FIRST0));
-    chk("sched token1 == golden First[1]", (tok_seen1 == GOLD_FIRST1));
+    if (GOLD_READY) begin
+      chk("sched token0 == golden First[0]", (tok_seen0 == GOLD_FIRST0));
+      chk("sched token1 == golden First[1]", (tok_seen1 == GOLD_FIRST1));
+    end else
+      $display("[INFO] golden 未就绪（GOLD_READY=0）：First token = %0d, %0d（不判 FAIL）", tok_seen0, tok_seen1);
 
     // ---- 7b. TOKEN 弹出（9-bit）：FIFO 里 2 个 token，弹完回空
     axr(32'h010, v);
@@ -533,13 +553,15 @@ module tb_axil;
              v[8:0], v[8:0], v[9], tok_seen0);
     chk("TOKEN#0: not empty (bit9=0), bits[31:10]=0", (v[9] == 1'b0) && (v[31:10] == 22'd0));
     chk("TOKEN#0 value == sched.token0", (v[8:0] == tok_seen0));
-    chk("TOKEN#0 == golden First[0]", (v[8:0] == GOLD_FIRST0));
+    if (GOLD_READY) chk("TOKEN#0 == golden First[0]", (v[8:0] == GOLD_FIRST0));
+    else            $display("[INFO] TOKEN#0 = %0d（golden 占位，不判 FAIL）", v[8:0]);
 
     axr(32'h010, v);
     $display("[TB] TOKEN#1 = 0x%03h (id=%0d, empty=%0d)", v[8:0], v[8:0], v[9]);
     chk("TOKEN#1: not empty (bit9=0), bits[31:10]=0", (v[9] == 1'b0) && (v[31:10] == 22'd0));
     chk("TOKEN#1 value == sched.token1", (v[8:0] == tok_seen1));
-    chk("TOKEN#1 == golden First[1]", (v[8:0] == GOLD_FIRST1));
+    if (GOLD_READY) chk("TOKEN#1 == golden First[1]", (v[8:0] == GOLD_FIRST1));
+    else            $display("[INFO] TOKEN#1 = %0d（golden 占位，不判 FAIL）", v[8:0]);
 
     axr(32'h010, v);
     chk("read TOKEN again -> empty (bit9=1)", (v[9] == 1'b1));
@@ -607,21 +629,26 @@ module tb_axil;
       end
     end
 
-    // 第二窗口 0x108：KV 写口 tap 槽 64..79（layer0 64..71，layer1 72..79）
-    // 记录 {1'b0, seq[3:0], layer, st[2:0], waddr[14:0], data[7:0]}
+    // 第二窗口 0x108：KV 写口 tap 槽 64..79（layer0 64..71，第一个非 0 层 72..79）
+    // P1 L4F104：layer 2-bit → 记录 {seq[3:0], layer[1:0], st[2:0], waddr[14:0], data[7:0]}（32 位）
+    //   seq=v[31:28], layer=v[27:26], st=v[25:23], addr=v[22:8], data=v[7:0]
+    // L0 槽：layer=0，K 区首地址 1024..1535；非 0 层槽：layer=1（L4 的 layer2/3 不复用这 8 槽），
+    //   K 区首地址 1536..2047（L2/L4 的 layer1 基址都 = KKB+512 = 1536）。
     for (int k = 0; k < 8; k++) begin
       axw(32'h108, k);
       axr(32'h108, v);
       $display("[TB] DBG kvtap L0[%0d] rec=0x%08h seq=%0d layer=%0d st=%0d addr=%0d data=%02h",
-               k, v, v[30:27], v[26], v[25:23], v[22:8], v[7:0]);
+               k, v, v[31:28], v[27:26], v[25:23], v[22:8], v[7:0]);
       if (k == 0) chk("DBG kvtap L0[0]: layer=0 and addr in K region",
-                      (v[26] === 1'b0) && (v[22:8] >= 15'd1024) && (v[22:8] < 15'd1536));
+                      (v[27:26] === 2'd0) && (v[22:8] >= 15'd1024) && (v[22:8] < 15'd1536));
     end
     for (int k = 0; k < 8; k++) begin
       axw(32'h108, 8 + k);
       axr(32'h108, v);
       $display("[TB] DBG kvtap L1[%0d] rec=0x%08h seq=%0d layer=%0d st=%0d addr=%0d data=%02h",
-               k, v, v[30:27], v[26], v[25:23], v[22:8], v[7:0]);
+               k, v, v[31:28], v[27:26], v[25:23], v[22:8], v[7:0]);
+      if (k == 0) chk("DBG kvtap L1[0]: layer=1 and addr in layer1 K region",
+                      (v[27:26] === 2'd1) && (v[22:8] >= 15'd1536) && (v[22:8] < 15'd2048));
     end
 
     // 第二批 tap：槽 96..127（xn1 / layer0 输出 X / L1、L0 K gemm 的 acc+shn）
@@ -643,7 +670,8 @@ module tb_axil;
     // ---- 8. token 文本：2 个 token 经 detok 逐字节追加到第 2 行起 ------------
     //  token 光标初值 (row=2,col=0)；参考 = detok.mem + 光标规则（LF 换行不写、满列换行）。
     //  First prompt 两个 token：GOLD_FIRST0 / GOLD_FIRST1。
-    chk_tok_text("First run", 5'd2, 7'd0, GOLD_FIRST0, GOLD_FIRST1);
+    if (GOLD_READY) chk_tok_text("First run", 5'd2, 7'd0, GOLD_FIRST0, GOLD_FIRST1);
+    else            chk_tok_text("First run", 5'd2, 7'd0, tok_seen0, tok_seen1);
     cur_row = ref_row;
     cur_col = ref_col;
 
@@ -707,23 +735,33 @@ module tb_axil;
 
     chk("b2b prompt E2E: sched produced 4 tokens total (2 First + 2 ROMEO)",
         (tok_count == 4));
-    chk("b2b prompt E2E: sched token2 == golden ROMEO[0]", (tok_seen2 == GOLD_ROMEO0));
-    chk("b2b prompt E2E: sched token3 == golden ROMEO[1]", (tok_seen3 == GOLD_ROMEO1));
+    if (GOLD_READY) begin
+      chk("b2b prompt E2E: sched token2 == golden ROMEO[0]", (tok_seen2 == GOLD_ROMEO0));
+      chk("b2b prompt E2E: sched token3 == golden ROMEO[1]", (tok_seen3 == GOLD_ROMEO1));
+    end else
+      $display("[INFO] golden 未就绪（GOLD_READY=0）：ROMEO token = %0d, %0d（不判 FAIL）", tok_seen2, tok_seen3);
 
     axr(32'h010, v);
     $display("[TB] b2b prompt E2E TOKEN#0 = %0d (0x%03h, empty=%0d)", v[8:0], v[8:0], v[9]);
-    chk("b2b prompt E2E: TOKEN#0 == golden ROMEO[0]",
-        (v[9] == 1'b0) && (v[31:10] == 22'd0) && (v[8:0] == GOLD_ROMEO0));
+    if (GOLD_READY)
+      chk("b2b prompt E2E: TOKEN#0 == golden ROMEO[0]",
+          (v[9] == 1'b0) && (v[31:10] == 22'd0) && (v[8:0] == GOLD_ROMEO0));
+    else
+      chk("b2b prompt E2E: TOKEN#0 framing", (v[9] == 1'b0) && (v[31:10] == 22'd0));
     axr(32'h010, v);
     $display("[TB] b2b prompt E2E TOKEN#1 = %0d (0x%03h, empty=%0d)", v[8:0], v[8:0], v[9]);
-    chk("b2b prompt E2E: TOKEN#1 == golden ROMEO[1]",
-        (v[9] == 1'b0) && (v[31:10] == 22'd0) && (v[8:0] == GOLD_ROMEO1));
+    if (GOLD_READY)
+      chk("b2b prompt E2E: TOKEN#1 == golden ROMEO[1]",
+          (v[9] == 1'b0) && (v[31:10] == 22'd0) && (v[8:0] == GOLD_ROMEO1));
+    else
+      chk("b2b prompt E2E: TOKEN#1 framing", (v[9] == 1'b0) && (v[31:10] == 22'd0));
     axr(32'h010, v);
     chk("b2b prompt E2E: read TOKEN again -> empty (bit9=1)", (v[9] == 1'b1));
 
     // ---- 9c. ROMEO run 的 token 文本：接在上一轮光标 (cur_row,cur_col) 后 --------
     //  token 光标跨 token/跨运行保持（初值只在复位置 (2,0)）；参考模型从 cur_row/cur_col 起。
-    chk_tok_text("ROMEO run", cur_row, cur_col, GOLD_ROMEO0, GOLD_ROMEO1);
+    if (GOLD_READY) chk_tok_text("ROMEO run", cur_row, cur_col, GOLD_ROMEO0, GOLD_ROMEO1);
+    else            chk_tok_text("ROMEO run", cur_row, cur_col, tok_seen2, tok_seen3);
 
     // ---- 9d. ROMEO: 这一轮的抓取缓冲 = 上板对照的逐条金标准（只打印，判分在 §7c）----
     axr(32'h104, d0);

@@ -295,7 +295,7 @@ def run_teacher(args):
                   seed=args.seed).to(dev)
     nparam = sum(p.numel() for p in net.parameters())
     log(f"[teacher] d={args.d} L={args.layers} H={args.heads} F={args.ffn} "
-        f"词表={V} 参数={nparam:,}（学生 393,728 的 {nparam / 393728:.1f}×）")
+        f"词表={V} 参数={nparam:,}（学生 {R.TOTAL_PARAMS:,} 的 {nparam / R.TOTAL_PARAMS:.1f}×）")
     opt = torch.optim.AdamW(net.parameters(), lr=args.lr, betas=(0.9, 0.95),
                             weight_decay=0.01)
     steps, t0 = args.steps, time.perf_counter()

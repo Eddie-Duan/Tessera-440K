@@ -142,17 +142,17 @@ def main():
         n = write_hex32(OUT / f"w{a}.mem", arr[a])
         print(f"[hexmem] w{a}.mem      {n} 行 × 8 hex（32-bit 小端；pair={a >> 1} {'lo' if (a & 1) == 0 else 'hi'}）")
 
-    # ---- γ → gram ROM：64 行 × 64-bit 小端（gram[r*16+q] = 行 r 的第 q 个字）
+    # ---- γ → gram ROM：2L 行（×16 字）× 64-bit 小端（gram[r*16+q] = 行 r 的第 q 个字）
     g = load_dec("gamma.mem")
-    assert g.size == R.GAMMA_BYTES == 512, g.size
+    assert g.size == R.GAMMA_BYTES, g.size
     assert g.min() >= 0 and g.max() <= 255, (g.min(), g.max())
     g8 = g & 0xFF
     gw = np.zeros(g8.size // 8, dtype=np.uint64)
     for i in range(8):
         gw |= (g8[i::8].astype(np.uint64)) << np.uint64(8 * i)
-    assert gw.size == R.GAMMA_WORDS == 64, gw.size
+    assert gw.size == R.GAMMA_WORDS, gw.size
     ng = write_hex(OUT / "gram.mem", gw)
-    print(f"[hexmem] gram.mem    {ng} 行 × 16 hex（64-bit 小端；4 行 γ × 16 字）")
+    print(f"[hexmem] gram.mem    {ng} 行 × 16 hex（64-bit 小端；{2 * R.L} 行 γ × 16 字）")
 
     # ---- 其余 LUT（不变）
     for src, dst, per, width in PACKS:

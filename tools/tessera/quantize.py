@@ -149,9 +149,9 @@ def row_tables(m):
 
 
 def _residual_rms(model, tokens, sh, extra):
-    """在给定 SH（SH_ADD 再 +extra）下跑一遍，返回两层残差流 rms 的最大值"""
+    """在给定 SH（SH_ADD 再 +extra）下跑一遍，返回各层残差流 rms 的最大值"""
     model.sh, model.freeze, model.pos = dict(sh), set(R.SH_KEYS), 0
-    for k in ("SH_ADD_L0", "SH_ADD_L1"):
+    for k in (f"SH_ADD_L{l}" for l in range(R.L)):
         model.sh[k] += extra
     dbg = {}
     model._run(list(tokens), dbg=dbg)
@@ -177,7 +177,7 @@ def calibrate(weights, luts, tokens=CALIB_PROMPT):
     model._run(list(tokens), cal1)
     passes += 1
     sh = dict(model.sh)
-    av = ("SH_AV_L0", "SH_AV_L1")
+    av = tuple(f"SH_AV_L{l}" for l in range(R.L))
     for k in av:
         sh[k] = max(0, R.bitlen(cal1.get(k, 0)) - R.POW2_SHIFT)
 
@@ -210,7 +210,7 @@ def calibrate(weights, luts, tokens=CALIB_PROMPT):
         extra = next((e for e in range(8)
                       if _residual_rms(model, tokens, sh, e) <= RMS_TARGET), 7)
         passes += extra + 1
-        for k in ("SH_ADD_L0", "SH_ADD_L1"):
+        for k in (f"SH_ADD_L{l}" for l in range(R.L)):
             sh[k] += extra
     else:
         extra = 0
@@ -239,21 +239,22 @@ def write_svh(sh, maxabs, iters, extra=0, tables=None, path=SVH):
         lines.append(f"localparam int {key:<13s} = {sh[key]:2d};"
                      f"   // max|y32| = {maxabs.get(key, 0)}")
     lines.append("")
-    for k in ("SH_AV_L0", "SH_AV_L1"):
+    for k in (f"SH_AV_L{l}" for l in range(R.L)):
         lines.append(f"localparam int {k:<13s} = {sh[k]:2d};"
                      f"   // max|AV y32| = {maxabs.get(k, 0)}")
-    for k in ("SH_ADD_L0", "SH_ADD_L1"):
+    for k in (f"SH_ADD_L{l}" for l in range(R.L)):
         lines.append(f"localparam int {k:<13s} = {sh[k]:2d};"
                      f"   // 公式值 0 + 残差分辨率修正 {extra}（加数 max|y_q| = "
                      f"{maxabs.get(k, 0)}）")
     lines += ["", "// CONTRACT 2.9 的命名（与上面对应项等值）"]
     for alias, base in R.SH_ALIAS.items():
         lines.append(f"localparam int {alias:<13s} = {base};")
-    lines += ["", "// int8 平铺布局（docs/66 §2）：w.mem = 连续 int8 字节流（emb → L0... → L1.down），",
+    gamma_names = ",".join(f"L{l}.g{k}" for l in range(R.L) for k in (1, 2))
+    lines += ["", f"// int8 平铺布局（docs/66 §2）：w.mem = 连续 int8 字节流（emb → L0... → L{R.L-1}.down），",
               "// 每行 1 字节（1 个权重），行主序、无 padding；A_* = 字节偏移（w.mem 行号），",
               "// AN_* = 32-bit 字偏移（= A_*/4，RTL 的 wbase 用这个；每字 4 个 int8 权重）。",
-              "// γ 4×128 不在 w.mem 里：mem/gamma.mem（512 B）→ mem/hex/gram.mem（64×64-bit），",
-              "// gram[r*16+q]：r=0..3 → L0.g1,L0.g2,L1.g1,L1.g2；q=0..15 为行内第 q 个 64-bit 字。"]
+              f"// γ {2*R.L}×128 不在 w.mem 里：mem/gamma.mem（{R.GAMMA_BYTES} B）→ mem/hex/gram.mem（{R.GAMMA_WORDS}×64-bit），",
+              f"// gram[r*16+q]：r=0..{2*R.L-1} → {gamma_names}；q=0..15 为行内第 q 个 64-bit 字。"]
     for name, elem_off, byte_off, rows, cols in R.an_layout():
         if R.is_gamma(name):
             continue            # γ 走 gram ROM，不给 A_*/AN_*
@@ -264,7 +265,7 @@ def write_svh(sh, maxabs, iters, extra=0, tables=None, path=SVH):
                      f"   // 0x{byte_off // 4:05X}  32-bit 字地址（4 权重/字）")
     lines.append(f"localparam int A_TOTAL   = {R.WMEM_BYTES};   // w.mem 行数（字节）= emb+linears")
     lines.append(f"localparam int AN_TOTAL  = {R.WMEM_WORDS};   // 32-bit 字数（= A_TOTAL/4）")
-    lines.append(f"localparam int G_TOTAL   = {R.GAMMA_BYTES};   // gamma.mem 行数（字节）= γ 4×128")
+    lines.append(f"localparam int G_TOTAL   = {R.GAMMA_BYTES};   // gamma.mem 行数（字节）= γ {2*R.L}×128")
     lines.append(f"localparam int GN_TOTAL  = {R.GAMMA_WORDS};   // gram ROM 行数（64-bit 字）")
     lines += ["", "// per-channel 重量化表的行基址（MUL/SH 两张表共用；表长 = 权重行数）",
               "// y_q[n] = sat8(rs(y32[n] * MUL[T_<名> + n], 7 + SH[T_<名> + n]))"]

@@ -209,8 +209,20 @@ module tess_axil_core #(
   //   同址并行读 + 2 位组选择 mux 拼 64-bit 字/拍。64-bit 字 k = 0..49,151（k = 字节偏移>>3）：
   //   pair = k[15:14]（0..2）、off = k[13:0]；wdata = {wm[2p+1][off], wm[2p][off]}。
   // γ ROM：分布式 64 × 64-bit（γ 行 r=0..3：L0_G1/L0_G2/L1_G1/L1_G2，地址 r*16+q）
-  // amem 字数 = P 区起点 5120 + 2 × NPM × (FFN/8)；FFN=320 → 7,680
-  localparam int AW = 5120 + 64 * (FFN / 8);
+  // amem 分区常量（见下）：1024 + 2*NLAYER*TMAX*4 + TMAX*16 + 2*NPM*(FFN/8)；L4F104 → 8,000
+  // amem 字数 = 1024 + 2*NLAYER*TMAX*4 + TMAX*16 + 2*NPM*(FFN/8)（= sched.AMAX）
+  // L4F104: 8,000；L2F320: 7,680。分区常量同时给 TESS_DBG 只读窗口当基址。
+  localparam int NPM_  = 32;
+  localparam int KVB_  = 1024 + NLAYER * TMAX * 4;
+  localparam int PB_   = KVB_ + NLAYER * TMAX * 4;
+  localparam int HB_   = PB_  + TMAX * 16;
+  localparam int GB_   = HB_  + NPM_ * (FFN / 8);
+  localparam int AW    = GB_  + NPM_ * (FFN / 8);
+  localparam logic [14:0] WIN_KVK = 15'd1024;
+  localparam logic [14:0] WIN_KVV = KVB_;
+  localparam logic [14:0] WIN_P   = PB_;
+  localparam logic [14:0] WIN_H   = HB_;
+  localparam logic [14:0] WIN_G   = GB_;
 
   (* rom_style = "block" *) logic [31:0] wm0 [0:16383];
   (* rom_style = "block" *) logic [31:0] wm1 [0:16383];
@@ -218,7 +230,7 @@ module tess_axil_core #(
   (* rom_style = "block" *) logic [31:0] wm3 [0:16383];
   (* rom_style = "block" *) logic [31:0] wm4 [0:16383];
   (* rom_style = "block" *) logic [31:0] wm5 [0:16383];
-  (* rom_style = "distributed" *) logic [63:0] gram [0:63];
+  (* rom_style = "distributed" *) logic [63:0] gram [0:GRAM_W-1];
   logic [7:0] am_b0[0:AW-1], am_b1[0:AW-1], am_b2[0:AW-1], am_b3[0:AW-1];
   logic [7:0] am_b4[0:AW-1], am_b5[0:AW-1], am_b6[0:AW-1], am_b7[0:AW-1];
 
@@ -250,7 +262,7 @@ module tess_axil_core #(
   logic [8:0]  token_out;
   logic [15:0] waddr;
   logic [63:0] wdata, wdata_r;
-  logic [5:0]  gaddr;
+  logic [6:0]  gaddr;
   logic [63:0] gdata, gq;
   logic [14:0] araddr, wraddr;
   logic [63:0] ardata, ardata_r, wrdata;
@@ -287,21 +299,23 @@ module tess_axil_core #(
   assign wdata_r = (wsel_r == 2'd0) ? {wq1, wq0} :
                    (wsel_r == 2'd1) ? {wq3, wq2} : {wq5, wq4};
   assign wdata = wdata_r;
-  // γ ROM：6-bit 地址、1 拍读
+  // γ ROM：7-bit 地址（GRAM_W=128 字）、1 拍读
   always_ff @(posedge sys_clk) gq <= gram[gaddr];
   assign gdata = gq;
 
 `ifdef TESS_DBG
   // ---- 只读内存直读窗口：sched 在 IDLE 时借用它的读口，把 win_addr 的字锁存到 win_data ----
   logic [15:0] win_sel;                  // {region[3:0], offset[11:0]}
+  // region 0=X 1=Q 2=KVK 3=KVV 4=P 5=H 6=G。全用常量区基址（与 layer 无关）：
+  // IDLE 时 layer 停在末层（L4:3 / L2:1），若用 kkb_l/kvb_l 推导，KV/P/H/G 会漂到末层的 KV 槽。
   wire [14:0] win_base =
-      (win_sel[15:12] == 4'd1) ? 15'd512                     :   // Q（常量 QB，不能用 kkb_l-512：那会随 layer 漂移）
-      (win_sel[15:12] == 4'd2) ?  u_sched.kkb_l             :   // KVK
-      (win_sel[15:12] == 4'd3) ?  u_sched.kvb_l             :   // KVV
-      (win_sel[15:12] == 4'd4) ? (u_sched.kvb_l + 15'd1024) :   // P
-      (win_sel[15:12] == 4'd5) ? (u_sched.kvb_l + 15'd3072) :   // H
-      (win_sel[15:12] == 4'd6) ? (u_sched.kvb_l + 15'd4352) :   // G
-                                 15'd0;                        // X
+      (win_sel[15:12] == 4'd1) ? 15'd512 :   // Q（常量 QB）
+      (win_sel[15:12] == 4'd2) ? WIN_KVK :   // KVK 基址 1024
+      (win_sel[15:12] == 4'd3) ? WIN_KVV :   // KVV 基址 1024+NLAYER*TMAX*4
+      (win_sel[15:12] == 4'd4) ? WIN_P   :   // P
+      (win_sel[15:12] == 4'd5) ? WIN_H   :   // H
+      (win_sel[15:12] == 4'd6) ? WIN_G   :   // G
+                                 15'd0;     // X
   wire [14:0] win_addr = win_base + {3'd0, win_sel[11:0]};
   wire        win_idle = (u_sched.st == 4'd0);                   // S_IDLE
   wire [14:0] am_raddr = win_idle ? win_addr : araddr;
@@ -344,7 +358,7 @@ module tess_axil_core #(
   function automatic logic [63:0] f_wmem64(input logic [15:0] e);
     return f_wmem(e);
   endfunction
-  function automatic logic [63:0] f_gram(input logic [5:0] a);
+  function automatic logic [63:0] f_gram(input logic [6:0] a);
     return gram[a];
   endfunction
 `endif
@@ -495,7 +509,8 @@ module tess_axil_core #(
   //   24..31 norm1 输出前 32 B，同上
   //   32..47 前 4 个 step 的 logits[0..3]：slot = 32 + 4*step + i
   //          {step[7:0], i[7:0], logit[15:0]}（step = 0..3；step 0 = prefill 后的第一个 token）
-  //   48..55 step0（decode）的前 4 笔 KV 写，每笔占 2 槽：
+  //   48..55 step0（decode）的前 4 笔 KV 写，每笔占 2 槽（L2F320 v27 口径；L4F104 下 layer 占 2 位，
+  //          槽 48 仍为 {10'd0, T[21:0]}、槽 49 为 ss，见 ev_k2）：
   //          槽 48+2k = {2'd0, layer, pos0[6:0], addr[14:0]}
   //          槽 49+2k = {24'd0, data[7:0]}
   //   56..63 生成的 token    {23'd0, token_out[8:0]}（token_valid 时；v21 9-bit token）
@@ -523,8 +538,10 @@ module tess_axil_core #(
   // ============================================================ 只读内存直读窗口（TESS_DBG）
   // 目的：一次比特流就能整段 dump amem 任意区域，替代"每处都加固定槽位"。
   // 写 0x10C = {region[3:0], offset[11:0]}；读 0x10C = 该字低 32 位，读 0x110 = 高 32 位。
-  // region：0=X 1=Q 2=KVK 3=KVV 4=P 5=H 6=G（基址由 sched 的 kkb_l/kvb_l 推出，layer0；
-  //   区大小必须与 sched.sv:91-99 的布局一致：KVV 1024 字、P 2048、H/G 各 32×FFN/8（FFN=320 → 1280 字））。
+  // region：0=X 1=Q 2=KVK 3=KVV 4=P 5=H 6=G（基址用本地常量 WIN_*，与 sched 布局一致：
+  //   KVK 1024 起 NLAYER*TMAX*4 字、KVV 紧随、P 2048 字、H/G 各 32×FFN/8 字；
+  //   L4F104：KVK 1024..3071、KVV 3072..5119、P 5120..7167、H 7168..7583、G 7584..7999；
+  //   L2F320：KVK 1024..2047、KVV 2048..3071、P 3072..5119、H 5120..6399、G 6400..7679）。
   // 只读：本窗口不写 amem、不改变任何状态。
 `ifdef TESS_DBG
   // 窗口控制寄存器（写 0x10C）+ 数据锁存：AXI 只读 win_data，不再组合读 am_b*（否则会多推断
@@ -597,7 +614,8 @@ module tess_axil_core #(
   logic [2:0]  lg_step;        // 第几个 logits 转储（0..3）
   logic        lg_step_started;
   logic [3:0]  dbg_tk_n;       // 0..8
-  // KV 写口 tap：本层 K 区行首字，layer0 前 8 笔 -> 槽 64..71，layer1 -> 槽 72..79
+  // KV 写口 tap：本层 K 区行首字，layer0 前 8 笔 -> 槽 64..71，非 0 层（L2: layer1；L4: layer1/2/3
+  //   共用 kv_l1_n 前 8 笔，实际全落在 layer1）-> 槽 72..79
   logic [3:0]  kv_seq, kv_l0_n, kv_l1_n;
   logic [7:0]  cp2_n, ry_n;                    // Q_CP2 拷贝写字计数 / res_yb 读字计数
   logic [3:0]  xn1_n, xor_n, k2_n, av_n;       // 96/104/48/112 槽组的游标
@@ -633,7 +651,7 @@ module tess_axil_core #(
   wire ev_kv  = dbg_win & (dbg_rom_n >= 5'd16) & kv_k & (u_sched.layer ? (kv_l1_n < 4'd8) : (kv_l0_n < 4'd8));
   // 生成的 token：token_valid 单拍。
   wire ev_tk  = dbg_win & (dbg_tk_n < 4'd8) & token_valid;
-  // ---- 第二批 tap（槽 96..127）：layer1 输入 / layer0 输出 / 两层 K gemm 的 shn+acc ----
+  // ---- 第二批 tap（槽 96..127）：第一个非 0 层（layer1）输入 / layer0 输出 / layer0 K gemm 的 shn+acc ----
   wire ev_xn1 = dbg_win & (dbg_emb_n >= 4'd8) & u_sched.layer & u_sched.norm_wr_en & (xn1_n < 4'd8);
   wire ev_xor = dbg_win & (dbg_emb_n >= 4'd8) & ~u_sched.layer & wr_en & (wraddr < 15'd512) & (xor_n < 4'd8);
   // res_yb 读值（Q_R1 残差时 S_R3 状态的 ardata = H 区读出的 WO 输出；注意 S_R2 时 ardata 还是 X 的读值）
@@ -683,7 +701,9 @@ module tess_axil_core #(
       dq_pn        = dq_pn + 3'd1;
     end else if (ev_kv) begin
       dq_ps[dq_pn] = (u_sched.layer ? 7'd72 : 7'd64) + (u_sched.layer ? {3'b0, kv_l1_n} : {3'b0, kv_l0_n});
-      dq_pd[dq_pn] = {1'b0, kv_seq, u_sched.layer, u_sched.st[2:0], wraddr[14:0], wrdata[7:0]};
+      // L4F104：layer 升为 2 位，记录格式改为 {seq[3:0], layer[1:0], st[2:0], waddr[14:0], data[7:0]} = 32 位
+      // （L2F320 旧格式 {1'b0, seq, 1-bit layer, ...} 的 layer 在 bit26；tb_axil 解码同步更新）。
+      dq_pd[dq_pn] = {kv_seq, u_sched.layer, u_sched.st[2:0], wraddr[14:0], wrdata[7:0]};
       dq_pn        = dq_pn + 3'd1;
     end else if (ev_xn1) begin
       dq_ps[dq_pn] = 7'd96 + {4'b0, xn1_n};
@@ -1073,9 +1093,6 @@ module tess_axil_core #(
   );
 
 endmodule
-
-
-
 
 
 

@@ -45,6 +45,7 @@ sys.path.insert(0, str(HERE))
 # ------------------------------------------------------------------ int8 grid patches
 # Must be in place before any forward / backward / recal.
 import quantize as Q  # noqa: E402
+import ref_int as R  # noqa: E402
 import train as T  # noqa: E402
 
 Q.W_QMAX = 127  # 12/15 int4 run used 7; v20/v21 deploy grid is int8
@@ -197,6 +198,9 @@ def main(argv=None):
     info = _parse_log()
     meta.update({
         "kind": "bpe_i8",
+        "layers": R.L,
+        "ffn": R.F,
+        "total_params": R.TOTAL_PARAMS,
         "weights": "int8 grid: W_QMAX=127, q_ste lower bound -127 (fp32 master weights stored)",
         "wqmax": 127,
         "grid": "int8",

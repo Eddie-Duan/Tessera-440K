@@ -2,10 +2,12 @@
 """Tessera-440K 权重与 LUT 落盘工具（int8 权重口径，docs/66 §2；v21 BPE 9-bit 协议）。
 
 输出（全部在 mem/ 下）：
-  w.mem          393,216 行 = 1 字节/行：连续 int8 平铺流
-                 emb(65,536) → L0.wq/wk/wv/wo/gate/up/down → L1.wq/.../down，
-                 行主序、无 padding（每行 128 或 320 B）；每行一个十进制字节 0..255。
-  gamma.mem      512 行 = 1 字节/行：γ 4×128（L0.g1,L0.g2,L1.g1,L1.g2），不在 w.mem 里。
+  w.mem          393,216 行 = 1 字节/行：连续 int8 平铺流（= ROM 容量 A_TOTAL）
+                 L=2,F=320：emb(65,536) → L0.wq/.../down → L1.wq/.../down，共 393,216 B；
+                 L=4,F=104：emb(65,536) → L0..L3（每层 80,896 B），共 389,120 B，
+                 尾部补 4,096 个零到 393,216 B（容量不变，6 个 16,384 深数组不变）。
+                 行主序、无 padding（每行 128/104/320 B）；每行一个十进制字节 0..255。
+  gamma.mem      GAMMA_BYTES 行 = 1 字节/行：γ 2L×128（L=2: 512 B；L=4: 1,024 B），不在 w.mem 里。
   <tensor>.mem   每个张量单独一个文件（有符号元素值，未打包，便于人看/定点载入）
   rope_cos.mem / rope_sin.mem   1024 行 int16 Q15
   exp_lut.mem    33 行 8 位（EXP_LUT[0]=128，统一 8 位，d>32 记 0）
@@ -73,15 +75,19 @@ NOTES = [
 def pack(weights):
     """整条 int8 平铺流 → (w.mem 字节流, gamma.mem 字节流)
 
-    * w.mem：LAYOUT 顺序里除 γ 外的全部张量（emb + 14 个线性矩阵），每元素 1 字节；
-    * gamma.mem：γ 4×128（LAYOUT 顺序），每元素 1 字节。
+    * w.mem：LAYOUT 顺序里除 γ 外的全部张量（emb + 7L 个线性矩阵），每元素 1 字节，
+      共 WEIGHT_PARAMS 字节；然后补零到 ROM 容量 WMEM_BYTES（L=4 时 +4,096 B）。
+    * gamma.mem：γ 2L×128（LAYOUT 顺序），每元素 1 字节，共 GAMMA_BYTES。
     """
     wvals = np.concatenate([np.asarray(weights[nm]).reshape(-1) & 0xFF
                             for nm, _o, _r, _c in R.LAYOUT if not R.is_gamma(nm)])
     gvals = np.concatenate([np.asarray(weights[nm]).reshape(-1) & 0xFF
                             for nm, _o, _r, _c in R.LAYOUT if R.is_gamma(nm)])
-    assert wvals.size == R.WMEM_BYTES, (wvals.size, R.WMEM_BYTES)
+    assert wvals.size == R.WEIGHT_PARAMS, (wvals.size, R.WEIGHT_PARAMS)
     assert gvals.size == R.GAMMA_BYTES, (gvals.size, R.GAMMA_BYTES)
+    if wvals.size < R.WMEM_BYTES:                 # L=4：尾部零填充到 ROM 容量
+        wvals = np.concatenate([wvals, np.zeros(R.WMEM_BYTES - wvals.size, dtype=wvals.dtype)])
+    assert wvals.size == R.WMEM_BYTES, (wvals.size, R.WMEM_BYTES)
     return wvals.astype(np.int64), gvals.astype(np.int64)
 
 
@@ -154,15 +160,47 @@ def main(weights=None, scales=None, luts=None, sh=None, tables=None):
     write_mem(MEM / "mul_all.mem", np.concatenate(mul_all))
     write_mem(MEM / "sh_all.mem", np.concatenate(sh_all))
 
-    notes = list(NOTES)
+    if (R.L, R.F) == (2, 320):
+        notes = list(NOTES)
+    else:
+        notes = [
+            f"P1 形状 L={R.L}, FFN={R.F}：{R.TOTAL_PARAMS:,} 参数。w.mem 数据 "
+            f"{R.WEIGHT_PARAMS:,} B（emb 65,536 B + 每层 80,896 B × {R.L} 层），"
+            f"尾部零填充 {R.WMEM_BYTES - R.WEIGHT_PARAMS:,} B 到 ROM 容量 {R.WMEM_BYTES:,} B"
+            f"（A_TOTAL 不变；6 个 16,384×32-bit 数组 / 98,304 字不变）。",
+            "每层 80,896 B（10,112 个 64-bit 字）：wq 16,384 → wk 4,096 → wv 4,096 → wo 16,384 → "
+            "gate 13,312 → up 13,312 → down 13,312；行 128/32/32/128/104/104/128 B 都是 4 的倍数，"
+            "无 padding；层 l 起始 A = 65,536 + l×80,896（L0=65536, L1=146432, L2=227328, L3=308224）。",
+            f"γ {2*R.L}×128 = {R.GAMMA_BYTES:,} B 单独放 gamma.mem（byte_off = elem_off − {R.WEIGHT_PARAMS:,}）；"
+            f"hex 为 mem/hex/gram.mem：{R.GAMMA_WORDS} 行 × 16 hex（r=0..{2*R.L-1} → "
+            + ",".join(f"L{l}.g{k}" for l in range(R.L) for k in (1, 2)) + "）。",
+            "64-bit 权重口（v28+）：w0..w5 六个 16,384×32 数组，同址读 w_{2p}/w_{2p+1} 拼 64-bit 字"
+            "（低 32 = w_{2p}，高 32 = w_{2p+1}）。",
+            "A_* = 字节偏移（w.mem 行号）；AN_* = 32-bit 字偏移（= A_*/4，RTL 的 wbase 用这个）。"
+            "elem_off 是 LAYOUT 元素流下标（权重 byte_off == elem_off；γ byte_off = elem_off − WEIGHT_PARAMS）。",
+            "per-channel 表 T_*：每层 656 行（wq@0, wk@128, wv@160, wo@192, gate@320, up@424, down@528），"
+            f"T_LM = {R.TABLE_TOTAL - 512}，T_TOTAL = {R.TABLE_TOTAL}；mul.mem/sh.mem 各 {R.TABLE_TOTAL} 行。"
+            "LM Head 恒等行（MUL=127, SH=0，512 行）。",
+            "末层 norm 复用 L3.g2（CONTRACT 未定义独立末层 γ）。GQA/RoPE/LUT/协议说明同 L2F320 版本。",
+        ]
     params = {
+        "layout_version": "p1",
+        "layers": int(R.L),
         "ffn": int(R.F),
         "total": int(R.TOTAL_PARAMS),                  # 393,728 参数（= w.mem + gamma.mem）
-        "lines": int(wbuf.size),                       # 393,216：w.mem 行数（字节）
-        "gamma_lines": int(gbuf.size),                 # 512：gamma.mem 行数（字节）
+        "weight_params": int(R.WEIGHT_PARAMS),         # w.mem 数据字节（L=2: 393,216；L=4: 389,120）
+        "gamma_params": int(R.GAMMA_PARAMS),           # γ 参数/字节（L=2: 512；L=4: 1,024）
+        "wmem_capacity": int(R.WMEM_BYTES),            # ROM 容量 393,216 B（= A_TOTAL）
+        "wmem_data": int(R.WEIGHT_PARAMS),
+        "wmem_pad": int(R.WMEM_BYTES - R.WEIGHT_PARAMS),   # L=2: 0；L=4: 4,096（尾部零填充）
+        "layer_stride_bytes": int(R.LAYER_STRIDE_BYTES),   # L=2: 163,840；L=4: 80,896
+        "layer_stride_words": int(R.LAYER_STRIDE_WORDS),   # 64-bit 字（L=4: 10,112）
+        "lines": int(wbuf.size),                       # 393,216：w.mem 行数（字节，含零填充）
+        "gamma_lines": int(gbuf.size),                 # γ 字节数（L=2: 512；L=4: 1,024）
+        "gram_words": int(R.GAMMA_WORDS),              # gram.mem 行数（L=2: 64；L=4: 128）
         "wmem_words": int(R.WMEM_WORDS),               # 98,304：32-bit 字数（= AN_TOTAL）
         "n_arrays": 6, "array_depth": int(R.WROM_DEPTH), "word_bits": 32,
-        "packing": "int8 平铺：1 字节/权重；w.mem = emb + 全部 linears（行主序无 padding）；"
+        "packing": "int8 平铺：1 字节/权重；w.mem = emb + 全部 linears（行主序无 padding）+ 尾部零填充到 ROM 容量；"
                    "γ 单独 gamma.mem；每 4 字节 = 1 个 32-bit 小端字",
         "offset_unit": "字节（A_* = w.mem 行号）；AN_* = byte/4（32-bit 字偏移）",
         "table_unit": "行（每行一组 MUL/SH，MUL∈[64,127] Q7，SH∈[0,15]）",
