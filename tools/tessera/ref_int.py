@@ -52,7 +52,7 @@ EXP_STEP = 4.0            # EXP_LUT[d] = round(128*exp(-d/4))，8 位可存（�
 # （并 TESS_WEIGHTS 指向 v27 ckpt）。TESS_LAYERS / TESS_FFN 在 import 时生效；
 # 进程内切换用 configure_shape(layers, ffn)。
 # 两种形状的权重 ROM 容量相同：w.mem 恒为 393,216 B（L=4 时尾部零填充 4,096 B）。
-ALLOWED_SHAPES = ((2, 320), (4, 104))
+ALLOWED_SHAPES = ((2, 320), (3, 176), (4, 104))
 WMEM_CAPACITY_BYTES = 393216     # Zynq-7020 权重 ROM 容量（w.mem 行数 = A_TOTAL = 393,216）
 WROM_DEPTH = 16384               # 每个 32-bit 数组的深度（6 数组同址拼 64-bit）
 N_ARRAYS = 6
@@ -141,12 +141,13 @@ def _resolve_shape(layers, ffn):
     if (layers, ffn) not in ALLOWED_SHAPES:
         raise ValueError(
             f"只支持形状 {ALLOWED_SHAPES}（收到 TESS_LAYERS={layers}, TESS_FFN={ffn}）；"
-            "L=2,FFN=320 是 393,728 参数基线，L=4,FFN=104 是 390,144 参数 P1 形状")
+            "L=2,FFN=320 是 393,728 参数基线，L=3,FFN=176 是 391,936 参数候选（P2），"
+            "L=4,FFN=104 是 390,144 参数 P1 形状")
     return layers, ffn
 
 
 def configure_shape(layers=None, ffn=None) -> tuple[int, int]:
-    """进程内切换形状：configure_shape(2, 320) / configure_shape(4, 104)。
+    """进程内切换形状：configure_shape(2, 320) / configure_shape(3, 176) / configure_shape(4, 104)。
 
     layers/ffn 为 None 时读环境变量 TESS_LAYERS / TESS_FFN（默认 4 / 104 = 生产 v30）。
     只允许 ALLOWED_SHAPES；其它组合抛 ValueError。返回 (layers, ffn)。

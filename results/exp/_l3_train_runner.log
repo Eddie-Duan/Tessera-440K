@@ -1,0 +1,2 @@
+TESS_LAYERS=3 TESS_FFN=176 out C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\tools\tessera\bpe\trained_bpe_i8_l3f176.npz
+L3TRAIN_EXIT 0 wall 2713.3

@@ -1,0 +1,27 @@
+
+****** xsim v2020.2 (64-bit)
+  **** SW Build 3064766 on Wed Nov 18 09:12:45 MST 2020
+  **** IP Build 3064653 on Wed Nov 18 14:17:31 MST 2020
+    ** Copyright 1986-2020 Xilinx, Inc. All Rights Reserved.
+
+source xsim.dir/snap_tb_model/xsim_script.tcl
+# xsim {snap_tb_model} -testplusarg ng=8 -autoloadwcfg -runall
+Vivado Simulator 2020.2
+Time resolution is 1 ps
+run -all
+[TB] n_prompt=12 n_gen=8
+[STEP 0] token=98  cycle=178152  logits=512
+[STEP 1] token=121  cycle=236836  logits=1024
+[STEP 2] token=73  cycle=295648  logits=1536
+[STEP 3] token=486  cycle=354588  logits=2048
+[STEP 4] token=79  cycle=413656  logits=2560
+[STEP 5] token=120  cycle=472884  logits=3072
+[PROG] cyc=499999 st=6 seq=2 pos=17 nt=1 layer=2
+[STEP 6] token=237  cycle=532240  logits=3584
+[STEP 7] token=106  cycle=591724  logits=4096
+[TB] 步数=8  logits=4096  cycle=591719  权重读字节=3122176  MAC=6694272
+[TB-DONE] 已写 results/rtl_logits.txt（512 值）
+$finish called at time : 11835070 ns : File "C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K-pipe/tb/tb_model.sv" Line 223
+run: Time (s): cpu = 00:00:02 ; elapsed = 00:00:09 . Memory (MB): peak = 917.074 ; gain = 367.566
+exit
+INFO: [Common 17-206] Exiting xsim at Sat Dec 19 10:00:47 2026...

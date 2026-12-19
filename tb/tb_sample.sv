@@ -162,8 +162,14 @@ module tb_sample;
   localparam bit        GOLD_READY = 1'b1;
   localparam logic [8:0] GOLD_G0 = 9'd61,  GOLD_G1 = 9'd98,  GOLD_G2 = 9'd121, GOLD_G3 = 9'd73;
   localparam logic [8:0] GOLD_G4 = 9'd109, GOLD_G5 = 9'd163, GOLD_G6 = 9'd108, GOLD_G7 = 9'd79;
+`elsif TESS_L3F176
+  // L3F176（实验，未部署）：真实权重导出后由 results/exp/_fill_v31_tb_golden.py 填入
+  //   results/vectors/golden_v31_board.json['zzzzzzzz'] 前 8 token，并把 GOLD_READY 置 1。
+  localparam bit        GOLD_READY = 1'b0;
+  localparam logic [8:0] GOLD_G0 = 9'd0, GOLD_G1 = 9'd0, GOLD_G2 = 9'd0, GOLD_G3 = 9'd0;
+  localparam logic [8:0] GOLD_G4 = 9'd0, GOLD_G5 = 9'd0, GOLD_G6 = 9'd0, GOLD_G7 = 9'd0;
 `else
-  // L4F104 真实权重（v30）：golden 来自 results/vectors/golden_v30_board.json['zzzzzzzz'] 前 8 token
+  // L4F104 真实权重（v30/v31 默认）：golden 来自 results/vectors/golden_v30_board.json['zzzzzzzz'] 前 8 token
   localparam bit        GOLD_READY = 1'b1;
   localparam logic [8:0] GOLD_G0 = 9'd90, GOLD_G1 = 9'd107, GOLD_G2 = 9'd79, GOLD_G3 = 9'd120;
   localparam logic [8:0] GOLD_G4 = 9'd237, GOLD_G5 = 9'd66, GOLD_G6 = 9'd109, GOLD_G7 = 9'd2;

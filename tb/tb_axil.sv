@@ -291,8 +291,16 @@ module tb_axil;
   localparam logic [8:0] GOLD_FIRST1 = 9'd121;
   localparam logic [8:0] GOLD_ROMEO0 = 9'd2;
   localparam logic [8:0] GOLD_ROMEO1 = 9'd38;
+`elsif TESS_L3F176
+  // L3F176（实验，未部署）：真实权重导出后由 results/exp/_fill_v31_tb_golden.py 填入
+  //   results/vectors/golden_v31_board.json 的 First[0..1]/ROMEO[0..1]，GOLD_READY=1。
+  localparam bit         GOLD_READY  = 1'b0;
+  localparam logic [8:0] GOLD_FIRST0 = 9'd0;
+  localparam logic [8:0] GOLD_FIRST1 = 9'd0;
+  localparam logic [8:0] GOLD_ROMEO0 = 9'd0;
+  localparam logic [8:0] GOLD_ROMEO1 = 9'd0;
 `else
-  // L4F104 真实权重（v30）：golden 来自 results/vectors/golden_v30_board.json（2026-12-18 导出）
+  // L4F104 真实权重（v30/v31 默认）：golden 来自 results/vectors/golden_v30_board.json（2026-12-18 导出）
   localparam bit         GOLD_READY  = 1'b1;
   localparam logic [8:0] GOLD_FIRST0 = 9'd39;
   localparam logic [8:0] GOLD_FIRST1 = 9'd117;

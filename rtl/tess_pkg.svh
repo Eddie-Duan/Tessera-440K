@@ -6,14 +6,15 @@
 
 localparam int D       = 128;   // d_model
 localparam int VOCAB   = 512;   // 词表
-// P1（L4F104）：NLAYER=4, FFN=104。层数/FFN 是唯一的形状开关；其余推导量（KV 区大小、
+// P2（L3F176）：NLAYER=3, FFN=176（默认）。层数/FFN 是唯一的形状开关；其余推导量（KV 区大小、
 // 权重切分、g_trow 表、amem 基址）在 sched/tess_top/tess_axil 中全部由 NLAYER/FFN 与
 // params.svh 的 A_*/T_* 常量推出。
-// 构建开关：默认 = L4F104（不定义任何宏）。做 L2F320 回归/对照时：
-//   1) 把 rtl/params.svh 换回 results/exp/params_l2f320_backup.svh（L2F320 的 A_*/T_*/SH_*）；
-//   2) xvlog 加 `-d TESS_L2F320`（scripts/sim.ps1 透传 -XvlogArgs / 或手工 xvlog）。
-//      L2F320 分支不给 TESS_HAS_L2/L3 下定义；sched.sv 的 SH 选通只在对应宏存在时才生成
-//      SH_*_L2 / SH_*_L3 选通分支（params.svh 只在 NLAYER>=3 / >=4 时才生成这些键）。
+// 构建开关：**默认 = L4F104**（v30/v31 生产；不定义任何宏；定义 TESS_HAS_L2/TESS_HAS_L3）。
+// 其他形状（实验/回归）：
+//   L3F176：xvlog 加 `-d TESS_L3F176` + params.svh 换回 results/exp/params_l3f176.svh；
+//   L2F320（旧基线）：xvlog 加 `-d TESS_L2F320` + params.svh 换回 results/exp/params_l2f320_backup.svh。
+//   sched.sv 的 SH 选通只在对应宏存在时才生成 SH_*_L2 / SH_*_L3 分支
+//   （params.svh 只在 NLAYER>=3 / >=4 时才生成这些键）。
 `ifdef TESS_L2F320
   // ---- L2F320 回归构建（旧基线：L=2, FFN=320, γ 64 字） ----
   localparam int NLAYER  = 2;     // 层数
@@ -22,8 +23,17 @@ localparam int VOCAB   = 512;   // 词表
   localparam int WROM_BYTES = 393216;  // w.mem 字节数（= A_TOTAL；emb+linears，不含 γ）
   localparam int WBYTES     = 393728;  // 总参数字节数（= WROM_BYTES + γ 512）
   localparam int WW32       = 98304;   // 32-bit 字数（= WROM_BYTES/4 = AN_TOTAL）
+`elsif TESS_L3F176
+  // ---- L3F176 实验构建（12/19 评估：old 2.64232 / new 2.52864，未优于 L4F104 → 未部署；实际参数 391,936 B） ----
+  localparam int NLAYER  = 3;     // 层数
+  `define TESS_HAS_L2
+  localparam int FFN     = 176;   // FFN 中间维
+  localparam int GRAM_W  = 96;    // γ ROM 深度（= 2*NLAYER 行 × 16 字 = 96 × 64-bit = 768 B）
+  localparam int WROM_BYTES = 393216;  // w.mem ROM 容量字节数（6 个 32,768 深 32-bit 字数组）；L3F176 实际用 391,168 B
+  localparam int WBYTES     = 393984;  // 总参数容量字节数（= WROM_BYTES 393,216 + γ 容量 768）；L3F176 实际 391,168 + 768 = 391,936
+  localparam int WW32       = 98304;   // 32-bit 字容量（= WROM_BYTES/4）；L3F176 实际 97,792 字
 `else
-  // ---- 默认：P1 L4F104（L=4, FFN=104, γ 128 字；实际参数 390,144 B，ROM 容量不变 393,216 B） ----
+  // ---- 默认：L4F104（v30 起生产：L=4, FFN=104, γ 128 字；实际参数 390,144 B = 权重 389,120 + γ 1,024；ROM 容量 393,216 B） ----
   localparam int NLAYER  = 4;     // 层数
   `define TESS_HAS_L2
   `define TESS_HAS_L3

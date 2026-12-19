@@ -218,6 +218,12 @@ module sched (
   logic signed [7:0] mx, fill;
   logic [63:0] q0, q1, k0, pword, v0, v1;
   logic [4:0]  pw;
+  logic [8:0]  k_rd;                  // v30-pipe：分数点积累加流水下一待发 K 字（2*key + w）
+  logic [8:0]  v_lin;                 // v30-pipe：AV 流水下一待发 V 字（2*key + w）
+  logic [8:0]  p_next;                // v30-pipe：AV 流水下一待发 P 组号
+  logic [8:0]  v_c;                   // v30-pipe：AV 流水已消费的 V 字计数
+  logic [10:0] tag_d1, tag_d2;        // v30-pipe：读数据标签 {valid, is_p, lin[8:0]}
+  logic signed [7:0] avp_a, avp_b;    // v30-pipe：当前 key / 上一 key 的 p 字节（乘加操作数寄存）
   logic signed [31:0] acc [0:15];
   logic [63:0] avw0, avw1, pat_w;
   // LM Head
@@ -313,6 +319,23 @@ module sched (
   wire [14:0] prow_p = PB + (qi * 15'd16);
   wire [14:0] krow_k = kkb_l + (a_j * 15'd4) + (a_head[2] ? 15'd2 : 15'd0);
   wire [14:0] krow_v = kvb_l + (a_j * 15'd4) + (a_head[2] ? 15'd2 : 15'd0);
+  // v30-pipe：PT 行重写的"写回字号" = 发地址计数 pw - 2（读延迟 2 拍）
+  wire [3:0]  pt_wi  = pw[3:0] - 4'd2;
+  // v30-pipe：分数点积流水（每 key 2 字：w0→prd_a、w1→prd_b，下一拍求和写分数）
+  wire [8:0]  k_last = {qi, 1'b1};                       // 最后一个 K 字号 = 2*qi+1
+  wire [14:0] kaddr  = kkb_l + {3'b0, k_rd[8:1], 2'b00}
+                             + (a_head[2] ? 15'd2 : 15'd0) + {14'd0, k_rd[0]};
+  // 当前正在求和的 key：K3 求和的是 a_j-1（a_j 是刚收到 w0 的 key），K0 求和 a_j（末 key）
+  wire [6:0]  sk     = (st == S_A_K0) ? a_j : (a_j - 7'd1);
+  // v30-pipe：AV 流水（P 组每 8 key 一个字 + V 每 key 2 字，单读口每拍 1 字；读延迟 2 拍用 tag 对齐）
+  wire [8:0]  qi_nx    = {1'b0, pos0} + {2'b0, a_r};
+  wire [14:0] prow_p_nx = PB + {2'b0, qi_nx, 4'b0};
+  wire [8:0]  v_last_n = {qi, 1'b1} + 9'd1;             // 2*(qi+1) = 2N
+  wire        v_need_p = (v_lin[3:0] == 4'd0) && (p_next == v_lin[8:4]) && (v_lin < v_last_n);
+  wire        v_iss_v  = !v_need_p && (v_lin < v_last_n);
+  wire [14:0] vaddr    = kvb_l + {3'b0, v_lin[8:1], 2'b00}
+                               + (a_head[2] ? 15'd2 : 15'd0) + {14'd0, v_lin[0]};
+  wire [10:0] tag0     = v_need_p ? 11'b1_1_000000000 : (v_iss_v ? {1'b1, 1'b0, v_lin} : 11'd0);
 
   // 权重基址（单位：64-bit 字）：layer_wb = L0W + layer*LSW（2-bit layer × 常量 → 4 选 1 小 mux），
   // 层内各矩阵 = layer_wb + O_*。全部由 params.svh 的 A_* 常量推出，无硬编码层数。
@@ -414,7 +437,9 @@ module sched (
          + $signed(mp[4]) + $signed(mp[5]) + $signed(mp[6]) + $signed(mp[7]);
   end
 
-  wire [7:0]         silu_idx = int'($signed(hw[si*8 +: 8])) + 8'sd128;
+  // v30-pipe：si 可为 8（末尾哨兵），低 3 位取 hw 字节（si=8 时预取 hw[0]，不锁存）
+  wire [7:0]         silu_idx = int'($signed(hw[si[2:0]*8 +: 8])) + 8'sd128;
+  wire [2:0]         silu_sb  = si[2:0] - 3'd1;   // v30-pipe：U4 循环里正在算的输出字节 = si-1
 
   // ============================================================ 引擎实例
   logic        g_busy, g_done;
@@ -508,7 +533,7 @@ module sched (
     // 平移量只影响 d 的绝对值，故对 d≤22 的 lane 逐位一致；d>54 的 lane 会被 sat8
     // 饱和，但那时 d'≥227 → clamp 31 → e=0，与 Python 的 e=0 相同。
     for (int b = 0; b < 8; b++)
-      pat_w[b*8 +: 8] = ((pw * 8 + b) > qi)
+      pat_w[b*8 +: 8] = ((pt_wi * 8 + b) > qi)
                         ? fill
                         : f_sat8(int'($signed(ardata[b*8 +: 8])) - int'(mx) + 100);
   end
@@ -583,6 +608,8 @@ module sched (
       um <= '0; uw <= '0; si <= '0; hw <= '0; gw <= '0; resw <= '0; idx_r <= '0;
       a_head <= '0; a_r <= '0; a_j <= '0; qi <= '0; mx <= -8'sd128; fill <= -8'sd127;
       q0 <= '0; q1 <= '0; k0 <= '0; pword <= '0; v0 <= '0; v1 <= '0; pw <= '0;
+      k_rd <= '0; v_lin <= '0; p_next <= '0; v_c <= '0; tag_d1 <= '0; tag_d2 <= '0;
+      avp_a <= '0; avp_b <= '0;
       mk <= '0; mn <= '0; macc <= '0; mb <= -32'sd1;
       z_sum <= '0; r_thr <= '0; cum <= '0; sidx <= '0; lfsr <= 32'hA5C3_5A3C;
       lg_we <= 1'b0; lg_addr <= '0; lg_data <= '0;
@@ -851,10 +878,16 @@ module sched (
         end
 
         // ---------------------------------------------------- SwiGLU
+        // v30-pipe：silu ROM 是 1 拍寄存输出，地址是 silu_idx 的组合函数。
+        //   U3 时 si=0：silu_addr 已指向字节 0 的 8 位 LUT 组，同时锁存 idx_r=字节0；
+        //   U4 循环 si=1..8：本拍 silu_data 对应字节 si-1（上一拍地址），算 resw[si-1]；
+        //   同时（si<=7）把下一字节 si 的 idx_r 锁存，供下一拍用。1 字节/拍。
+        //   每字 U0,U1,U2,U3,U6 + U4×8 = 13 拍（原 21）。
         S_U0: begin
           if (um == nt) st <= S_NEXT;
           else begin
             c_araddr <= hb15 + ({7'b0, um} * FW[14:0]) + {8'b0, uw};
+            si <= '0;
             st <= S_U1;
           end
         end
@@ -863,14 +896,19 @@ module sched (
           st <= S_U2;
         end
         S_U2: begin hw <= ardata; st <= S_U3; end
-        S_U3: begin gw <= ardata; si <= '0; st <= S_U4; end
-        S_U4: begin idx_r <= silu_idx; st <= S_U5; end
-        S_U5: begin
-          resw[si*8 +: 8] <= f_sat8(f_rsh(
+        S_U3: begin
+          gw    <= ardata;             // G 字到
+          idx_r <= silu_idx;           // 字节 0 的完整 silu_idx（silu_addr 已按字节 0 发）
+          si    <= 4'd1;
+          st    <= S_U4;
+        end
+        S_U4: begin
+          resw[silu_sb*8 +: 8] <= f_sat8(f_rsh(
               int'($signed(silu_data[(idx_r[2:0])*8 +: 8])) *
-              int'($signed(gw[si*8 +: 8])), 7));
+              int'($signed(gw[silu_sb*8 +: 8])), 7));
+          if (si != 4'd8) idx_r <= silu_idx;   // 预取下一字节（si=1..7 → 字节 1..7）
           si <= si + 1'b1;
-          st <= (si == 4'd7) ? S_U6 : S_U4;
+          st <= (si == 4'd8) ? S_U6 : S_U4;
         end
         S_U6: begin
             c_wraddr <= hb15 + ({7'b0, um} * FW[14:0]) + {8'b0, uw};
@@ -896,42 +934,74 @@ module sched (
         end
         S_A_Q1: begin
           c_araddr <= prow_q + {11'b0, a_head, 1'b0} + 15'd1;
+          k_rd <= 9'd0;
           st <= S_A_Q2;
         end
-        S_A_Q2: begin q0 <= ardata; st <= S_A_Q3; end
-        S_A_Q3: begin q1 <= ardata; a_j <= '0; st <= S_A_K0; end
-        S_A_K0: begin c_araddr <= krow_k; st <= S_A_K1; end
-        S_A_K1: begin c_araddr <= krow_k + 15'd1; st <= S_A_K2; end
-        S_A_K2: begin k0 <= ardata; st <= S_A_K3; end
+        // v30-pipe 分数流水：Q2 起每拍发一个 K 字（字 0..2N-1），数据 2 拍后到。
+        //   Q2/Q3：收 q0/q1，同时发出 K 字 0/1；K3(m)：收 key m 的 w0 → prd_a；
+        //   同时求和 key m-1（用上一轮 prd_a/prd_b）写分数 + 更新 mx；
+        //   K4(m)：收 key m 的 w1 → prd_b；末 key（a_j==qi）后进 K0 做最后一次求和。
+        //   每 key 2 拍（读口下限）；N=12 时 4+24+1=29 拍（原 4+5N=64）。
+        S_A_Q2: begin
+          q0 <= ardata;
+          c_araddr <= kaddr;            // k_rd=0：key0 w0
+          k_rd <= 9'd1;
+          st <= S_A_Q3;
+        end
+        S_A_Q3: begin
+          q1 <= ardata;
+          c_araddr <= kaddr;            // k_rd=1：key0 w1
+          k_rd <= 9'd2;
+          a_j <= '0;
+          st <= S_A_K3;
+        end
         S_A_K3: begin
-          // 级 1：16 个 int8×int8 乘积寄存（让 DSP/乘法器后面直接进寄存器）
-          for (int i = 0; i < 8; i++) begin
-            prd_a[i] <= $signed(q0[i*8 +: 8]) * $signed(k0[i*8 +: 8]);
-            prd_b[i] <= $signed(q1[i*8 +: 8]) * $signed(ardata[i*8 +: 8]);
+          // 收 key a_j 的 w0；若 a_j!=0，同一拍求和 key a_j-1 并写回分数
+          for (int i = 0; i < 8; i++)
+            prd_a[i] <= $signed(q0[i*8 +: 8]) * $signed(ardata[i*8 +: 8]);
+          if (a_j != 7'd0) begin
+            c_wraddr <= prow_p + {11'b0, sk[6:3]};
+            c_wrdata <= {8{sc_val}};
+            c_wrsel  <= 8'd1 << sk[2:0];
+            c_wr_en  <= 1'b1;
+            if (sc_val > mx) mx <= sc_val;
           end
+          if (k_rd <= k_last) begin c_araddr <= kaddr; k_rd <= k_rd + 1'b1; end
           st <= S_A_K4;
         end
         S_A_K4: begin
-          // 级 2：加法树 + rs(·,2) + sat8 → 写分数 / 更新行内 max
+          // 收 key a_j 的 w1 → prd_b；末 key 的 w1 到 → 进 K0 求和
+          for (int i = 0; i < 8; i++)
+            prd_b[i] <= $signed(q1[i*8 +: 8]) * $signed(ardata[i*8 +: 8]);
+          if (k_rd <= k_last) begin c_araddr <= kaddr; k_rd <= k_rd + 1'b1; end
+          if (a_j == {1'b0, qi}) st <= S_A_K0;
+          else begin a_j <= a_j + 1'b1; st <= S_A_K3; end
+        end
+        S_A_K0: begin
+          // 级 2：末 key 的加法树 + rs(·,2) + sat8 → 写分数 / 更新行内 max
           c_wraddr <= prow_p + {11'b0, a_j[6:3]};
           c_wrdata <= {8{sc_val}};
           c_wrsel  <= 8'd1 << a_j[2:0];
           c_wr_en  <= 1'b1;
           if (sc_val > mx) mx <= sc_val;
-          if (a_j == {1'b0, qi}) st <= S_A_PT;
-          else begin a_j <= a_j + 1'b1; st <= S_A_K0; end
+          st <= S_A_PT;
         end
         S_A_PT: begin
           fill <= 8'sd77;              // 未用 lane：d = m-s = 100-77 = 23 → e=0
-          pw   <= '0;
+          pw   <= 5'd1;
+          c_araddr <= prow_p;          // 先读字 0（每拍发下一个字地址）
           st   <= S_A_PT0;
         end
         S_A_PT0: begin
-          if (pw == 5'd16) begin a_r <= a_r + 1'b1; st <= S_A_ROW; end
-          else begin
-            c_araddr <= prow_p + {11'b0, pw[3:0]};
-            st <= S_A_PT1;
+          // 流水：pw=1..15 发读字 pw；pw=2..17 写回字 pt_wi=pw-2（ardata 此时正是该字）。
+          // 读口比写口早 2 拍 → 读到的始终是旧分数（写回在 1 拍后才提交）。
+          if (pw <= 5'd15) c_araddr <= prow_p + {11'b0, pw[3:0]};
+          if (pw <= 5'd16) begin
+            c_wraddr <= prow_p + {11'b0, pt_wi};
+            c_wrdata <= pat_w; c_wrsel <= 8'hFF; c_wr_en <= 1'b1;
           end
+          if (pw == 5'd17) begin a_r <= a_r + 1'b1; st <= S_A_ROW; end
+          else pw <= pw + 1'b1;
         end
         S_A_PT1: st <= S_A_PT2;
         S_A_PT2: begin
@@ -954,42 +1024,68 @@ module sched (
         end
 
         // ---------------------------------------------------- 注意力：AV
+        // v30-pipe：单循环流水。VROW 先发 P 组 0；V0 每拍按需发 P 组（每 8 key 1 字）或
+        //   下一个 V 字（每 key 2 字：w0→v0/acc[8..15]、w1→acc[0..7]/v1），读延迟 2 拍
+        //   用 tag_d1/tag_d2 对齐 ardata；末 key 的 w1 的 acc[8..15] 在 VW0 补齐（同拍写 avw0）。
+        //   乘加操作数全部来自寄存器（v0/v1 × avp_a/avp_b），与基线 V3/V4 同结构。
+        //   每行 2N+G+4 拍（N=12,G=2 → 30 拍；原 1+3G+5N+2=69）。
         S_A_VROW: begin
           if (a_r == nt) st <= S_A_NEXT;
           else begin
             qi <= pos0 + {1'b0, a_r};
             a_j <= '0;
+            c_araddr <= prow_p_nx;          // 发 P 组 0
+            p_next <= 9'd1;
+            v_lin  <= 9'd0;
+            v_c    <= 9'd0;
+            tag_d1 <= 11'b1_1_000000000;
+            tag_d2 <= 11'd0;
+            avp_a  <= '0; avp_b <= '0;
             for (int b = 0; b < 16; b++) acc[b] <= '0;
-            st <= S_A_VP;
+            st <= S_A_V0;
           end
         end
-        S_A_VP: begin
-          c_araddr <= prow_p + {11'b0, a_j[6:3]};
-          st <= S_A_VP1;
-        end
-        S_A_VP1: st <= S_A_VP2;
-        S_A_VP2: begin pword <= ardata; st <= S_A_V0; end
-        S_A_V0: begin c_araddr <= krow_v; st <= S_A_V1; end
-        S_A_V1: begin c_araddr <= krow_v + 15'd1; st <= S_A_V2; end
-        S_A_V2: begin v0 <= ardata; st <= S_A_V3; end
-        S_A_V3: begin
-          v1 <= ardata;
-          for (int b = 0; b < 8; b++)
-            acc[b] <= acc[b] + int'($signed(av_p)) * int'($signed(v0[b*8 +: 8]));
-          st <= S_A_V4;
-        end
-        S_A_V4: begin
-          for (int b = 8; b < 16; b++)
-            acc[b] <= acc[b] + int'($signed(av_p)) * int'($signed(v1[(b-8)*8 +: 8]));
-          if (a_j == {1'b0, qi}) st <= S_A_VW0;
-          else begin
-            a_j <= a_j + 1'b1;
-            st  <= (a_j[2:0] == 3'd7) ? S_A_VP : S_A_V0;
+        S_A_V0: begin
+          // ---- 发地址（每拍至多 1 个字：P 组或 V 字）
+          if (v_need_p) begin
+            c_araddr <= prow_p + {11'b0, p_next[3:0]};
+            p_next   <= p_next + 1'b1;
+          end else if (v_iss_v) begin
+            c_araddr <= vaddr;
+            v_lin    <= v_lin + 1'b1;
+          end
+          tag_d1 <= tag0;
+          tag_d2 <= tag_d1;
+          // ---- 收数据（tag_d2 对应本拍 ardata）
+          if (tag_d2[10]) begin
+            if (tag_d2[9]) begin
+              pword <= ardata;
+            end else begin
+              if (!tag_d2[0]) begin
+                // w0：收 v0；并用上一 key 的 w1（v1）与 avp_b 完成 acc[8..15]
+                v0    <= ardata;
+                avp_a <= pword[tag_d2[3:1]*8 +: 8];
+                if (tag_d2[8:1] != 8'd0)
+                  for (int b = 0; b < 8; b++)
+                    acc[b+8] <= acc[b+8] + int'($signed(avp_b)) * int'($signed(v1[b*8 +: 8]));
+              end else begin
+                // w1：用 avp_a × v0 完成本 key 的 acc[0..7]；收 v1 供下一拍 acc[8..15]
+                for (int b = 0; b < 8; b++)
+                  acc[b] <= acc[b] + int'($signed(avp_a)) * int'($signed(v0[b*8 +: 8]));
+                v1    <= ardata;
+                avp_b <= avp_a;
+              end
+              v_c <= v_c + 1'b1;
+              if (v_c == v_last_n - 9'd1) st <= S_A_VW0;
+            end
           end
         end
         S_A_VW0: begin
           c_wraddr <= prow_q + {11'b0, a_head, 1'b0};
           c_wrdata <= avw0; c_wrsel <= 8'hFF; c_wr_en <= 1'b1;
+          // 末 key 的 w1 仍留在 v1/avp_b：同拍补齐 acc[8..15]（下一拍 VW1 写 avw1）
+          for (int b = 8; b < 16; b++)
+            acc[b] <= acc[b] + int'($signed(avp_b)) * int'($signed(v1[(b-8)*8 +: 8]));
           st <= S_A_VW1;
         end
         S_A_VW1: begin
