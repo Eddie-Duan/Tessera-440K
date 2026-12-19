@@ -110,7 +110,7 @@ if ex("results/hw_measure_v31.csv") and ex("results/hw_measure_v31.log") and ex(
     perf = re.findall(r"\[perf\] TTFT=([\d.]+)ms TPOT=([\d.]+)ms decode=([\d.]+) tok/s e2e=([\d.]+) tok/s \(48 tok, ([\d.]+)ms\)", rd("results/hw_measure_v31.log"))
     if len(perf) == 20:
         p = perf[12]
-        put("E2E", "%s ms / %s tok/s（ItWas，NP=12）" % (p[4], p[3]))
+        put("E2E", "%s ms / %s tok/s" % (p[4], p[3]))
     else:
         put("E2E", None)
     # 合并后总行数

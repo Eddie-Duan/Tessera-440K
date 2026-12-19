@@ -67,7 +67,7 @@ def sub1(t, old, new):
 rd = read("README.md")
 rd = rep_line(rd, "## 0. 当前状态（2026-12-18", "## 0. 当前状态（2026-12-19，**v31 = L4F104 权重 + attn/SwiGLU 流水**：4 层 / FFN=104、390,144 参数；精度与 v30 相同 old **2.64957**（−0.030）、new **2.52177**（−0.048）bpb；prefill(12) **178,152 拍**（v30 210,664，−15.4%）、decode **59,082 拍/词**（v30 63,685，−7.2%）、TTFT **$TTFT_SHORT**、TPOT **$TPOT_SHORT**（COM11 实测）；仿真+构建+**上板通过**）")
 rd = insert_before(rd, "| **v30（12/18 22:16–23:48，L4F104 深窄形，生产）** |", [
-    "| **v31（12/19 09:27–$BUILD_RANGE，L4F104 + attn/SwiGLU 流水，生产）** | **RTL 流水改动（只改 `rtl/sched.sv`；权重/语义/golden 不变）**：PT 行重写 50→18 拍/行、score 5→2 拍/key、AV 5→2 拍/key、SwiGLU 21→13 拍/字；状态号复用（K0=34/K3=37/K4=27/PT0=39/V0=49/U4=24，无新增/改名）；prefill(12) 210,664→**178,152 拍**（−15.43%）、decode 63,685→**59,082 拍/词**（−7.23%）；bit-exact（sim 10/10 ALL PASS、compare_e2e 8 步 × 512 逐值相等；tb_model 656,460→591,724）；构建 post-synth WNS $SYNTH_WNS、impl **$WNS / $WHS**、LUT **$LUT**、FF $FF、BRAM **$BRAM**、DSP **$DSP**；bit `results/bit_v31/tessera_ps_v31.bit`（SHA256 `$BIT_SHA`，$BIT_SIZE B）；`docs/90` §30 |",
+    "| **v31（12/19 $BUILD_RANGE，L4F104 + attn/SwiGLU 流水，生产）** | **RTL 流水改动（只改 `rtl/sched.sv`；权重/语义/golden 不变）**：PT 行重写 50→18 拍/行、score 5→2 拍/key、AV 5→2 拍/key、SwiGLU 21→13 拍/字；状态号复用（K0=34/K3=37/K4=27/PT0=39/V0=49/U4=24，无新增/改名）；prefill(12) 210,664→**178,152 拍**（−15.43%）、decode 63,685→**59,082 拍/词**（−7.23%）；bit-exact（sim 10/10 ALL PASS、compare_e2e 8 步 × 512 逐值相等；tb_model 656,460→591,724）；构建 post-synth WNS $SYNTH_WNS、impl **$WNS / $WHS**、LUT **$LUT**、FF $FF、BRAM **$BRAM**、DSP **$DSP**；bit `results/bit_v31/tessera_ps_v31.bit`（SHA256 `$BIT_SHA`，$BIT_SIZE B）；`docs/90` §30 |",
     "| **v31 上板（12/19 $BOARD_RANGE）** | ✅ 5/5 贪心 48/48、T1 两次逐位一致、T1/T2 = tb RUN1/RUN3；板上 `[5] cycles` ItWas(NP=12) **$HW_ITWAS**（v30 3,515,975；tessera $HW_TESS / FirstNL $HW_FIRST / ROMEO $HW_ROMEO / zzz $HW_ZZZ）；TTFT **$TTFT_SHORT**、TPOT **$TPOT_SHORT**、e2e(ItWas,48) **$E2E**；`hw_measure.csv` +21 行（$CSV_TOTAL 行）；与 v30 对比：$CMP |",
 ])
 rd = rep_line(rd, "| **仿真** |", "| **仿真** | `pwsh -File scripts/sim.ps1` → **ALL PASS**（10 tb，v31：tb_axil **114/114**（CYCLES=153,091）、tb_gemm_row 840/840 **cycles=1715**、tb_gemm_simple 16/16 **cycles=28**、tb_kv **4096/4096**、tb_lcd_text 16/16、tb_model E2E 8 步 × 512 logits 逐值相等 **cycle=591,724**（v30 656,460）、tb_norm 84/84 cycles=387、tb_sample PASS、tb_softmax 16/16 200、tb_uart 5/5；L2F320 回归 `-d TESS_L2F320` 另跑；L3F176 实验分支 `TESS_L3F176` 保留） |")
@@ -100,14 +100,14 @@ t50 = rep_line(t50, "4. **时序余量**：v30", "4. **时序余量**：v31 实�
 t50 = insert_before(t50, "> **12/18 更新**：**深窄形 L4F104 已落地 = v30**", [
     "> **12/19 更新**：**v31 = v30 权重（L4F104）+ attn/SwiGLU 流水**（`docs/90` §30）：PT 行重写 50→18 拍/行、score/AV 5→2 拍/key、SwiGLU 21→13 拍/字（状态号复用 K0/K3/K4/PT0/V0/U4）→ prefill(12) 210,664→**178,152**（−15.43%）、decode 63,685→**59,082**（−7.23%）；bit-exact（sim 10/10、compare_e2e 逐值相等），构建 WNS $WNS、上板 5/5 48/48；精度/golden 不变。**L3F176 实验关闭**（old 2.64232 / new 2.52864、new acc 21.05% vs v30 21.40% → 不优于 v30）。",
 ])
-t50 = rep_line(t50, "| **B. attn PT/分数/AV 流水** |", "| ~~B. attn PT/分数/AV 流水~~ **已做（v31）** | prefill + decode | 见 `docs/90` §30：PT 50→18 拍/行、score/AV 5→2 拍/key、SwiGLU 21→13 拍/字（状态号复用 K0/K3/K4/PT0/V0/U4） | **实测**：prefill(12) 210,664→**178,152（−15.43%）**、decode 63,685→**59,082（−7.23%）**；attn 82,016→54,496、SwiGLU 13,108→8,116 | 已完成并上板（12/19 09:27–$BUILD_RANGE；仿真 10/10、构建 WNS $WNS、板级 5/5 48/48） |")
+t50 = rep_line(t50, "| **B. attn PT/分数/AV 流水** |", "| ~~B. attn PT/分数/AV 流水~~ **已做（v31）** | prefill + decode | 见 `docs/90` §30：PT 50→18 拍/行、score/AV 5→2 拍/key、SwiGLU 21→13 拍/字（状态号复用 K0/K3/K4/PT0/V0/U4） | **实测**：prefill(12) 210,664→**178,152（−15.43%）**、decode 63,685→**59,082（−7.23%）**；attn 82,016→54,496、SwiGLU 13,108→8,116 | 已完成并上板（12/19 $BUILD_RANGE；仿真 10/10、构建 WNS $WNS、板级 5/5 48/48） |")
 t50 = rep_line(t50, "建议：C 已做（v28，", "建议：C 已做（v28）、B 已做（v31：prefill −15.4% / decode −7.2%，已上板 5/5 48/48）；剩余候选：prefill 行并行（行 D）、提频、E7 合并。**前提纪律**：不变量是整数语义/权重/golden 不变（v31 回退只换 bit）；测 E1/E2 必须用安静固件（`TESS_TOK_LOG 0`，ELF `ACC60341…AB17`），否则 TPOT/e2e 被 `[tok]` 打印封顶（`docs/90` §18.4）。")
 write("docs/50_technique.md", t50)
 print("docs/50 OK, lines", t50.count("\n") + 1)
 
 # ============================ docs/20 ============================
 t20 = read("docs/20_verify.md")
-t20 = t20.rstrip("\n") + "\n\n---\n\n" + S("""## 20. v31（L4F104 + attn/SwiGLU 流水）仿真 + 周期 + 构建 + 上板（12/19 09:27–$BUILD_RANGE）
+t20 = t20.rstrip("\n") + "\n\n---\n\n" + S("""## 20. v31（L4F104 + attn/SwiGLU 流水）仿真 + 周期 + 构建 + 上板（12/19 $BUILD_RANGE）
 
 - 改法（只改 `rtl/sched.sv`，v30 权重/语义/golden 不变；证据 `_p2_pipe_*` 在 `results/exp/`）：**PT 行重写 50→18 拍/行**（`S_A_PT0` 17 拍循环，fill/first-addr 在 `S_A_PT`）、**score 5→2 拍/key**（K3/K4 偶/奇词到达 + 2 拍读延迟，K0 末 key 写回）、**AV 5→2 拍/key**（`V0` 每拍地址，每 8 key 插 P 读，`tag_d1/d2` 对齐）、**SwiGLU 21→13 拍/字**（`U4` 8 拍循环 1 字节/拍）。状态号复用（K0=34/K3=37/K4=27/PT0=39/V0=49/U4=24），无新增/改名 → `summarize_cycles.py` 不改。
 - 仿真（`results/exp/v31_sim.log`，**10/10 ALL PASS**）：tb_axil 114/114（CYCLES=**153,091**；v30 168,547）；tb_gemm_row 840/840 1715；tb_gemm_simple 16/16 28；tb_kv 4096/4096；tb_lcd_text 16/16；tb_model E2E 8 步 × 512 logits 逐值相等 **591,724**（v30 656,460）；tb_norm 84/84 387；tb_sample PASS（greedy==golden；530,831/540,851/540,851/541,397；v30 575,919/585,939/585,939/586,495）；tb_softmax 16/16 200；tb_uart 5/5。
@@ -123,7 +123,7 @@ print("docs/20 OK, lines", t20.count("\n") + 1)
 
 # ============================ docs/30 ============================
 t30 = read("docs/30_build.md")
-t30 = t30.rstrip("\n") + "\n\n" + S("""## 21. v31（L4F104 + attn/SwiGLU 流水）构建与上板（12/19 09:27–$BUILD_RANGE）
+t30 = t30.rstrip("\n") + "\n\n" + S("""## 21. v31（L4F104 + attn/SwiGLU 流水）构建与上板（12/19 $BUILD_RANGE）
 - 前置：流水 sched.sv 合并（`rtl/sched.sv` sha16 `72EA68282D496492`；`_p2_pipe_*` 证据在 `results/exp/`）；`scripts/sim.ps1` 10/10 ALL PASS（`results/exp/v31_sim.log`）；`_mk_v31_scripts.py` 生成全套 v31 脚本（golden `golden_v31_board.json` 与 v30 相同）。
 - 出 bit：`vivado -mode batch -source scripts\\bd.tcl -log results\\bd_vivado_v31.log -journal results\\bd_vivado_v31.jou -tclargs bitstream`（$BUILD_RANGE，~$BUILD_MIN min，exit 0）。
 - 归档：`results/bit_v31/tessera_ps_v31.bit`（`$BIT_SHA`，$BIT_SIZE B）、`tessera_ps_v31.xsa`（$XSA_SIZE B）；`prj/tessera_ps/tessera_ps_v31.{bit,xsa}` 副本。
@@ -165,12 +165,12 @@ print("docs/70 OK, lines", t70.count("\n") + 1)
 # ============================ docs/90 ============================
 t90 = read("docs/90_experiment_report.md")
 t90 = insert_before(t90, "| — | **未执行/未做** |", [
-    "| 98 | v31：attn/SwiGLU 流水 + L3F176 实验（12/19 09:27–$BUILD_RANGE） | `rtl/sched.sv`（PT/score/AV/SwiGLU 流水；副本 `Tessera-440K-pipe`，task-16）；`_fill_v31_tb_golden.py`、`_mk_v31_scripts.py`；`_run_l3_train.py`、`_eval_l3.py`；`ref_int.ALLOWED_SHAPES` 加 (3,176)；`tess_pkg` **TESS_L3F176** 宏 | **L3F176 负**：old 2.64232 / new 2.52864、new acc 21.05% vs v30 21.40%（CI 不重叠）→ 关闭不部署；**流水正**：prefill(12) 210,664→**178,152（−15.43%）**、decode 63,685→**59,082（−7.23%）**、attn 82,016→54,496、SwiGLU 13,108→8,116、tb_model 656,460→591,724；bit-exact（sim 10/10、compare_e2e 8 步 × 512 逐值相等）；构建 WNS $WNS、LUT $LUT、BRAM $BRAM、DSP $DSP；**上板通过**（5/5 48/48、T1/T2=tb）；生产 **v31** | ✅ 流水正、L3F176 负 | `results/exp/v31_sim.log`、`v31_cycles_summary.log`、`hw_v31_all.log`、`eval_l3f176.json`、`docs/90` §30 |",
+    "| 98 | v31：attn/SwiGLU 流水 + L3F176 实验（12/19 $BUILD_RANGE） | `rtl/sched.sv`（PT/score/AV/SwiGLU 流水；副本 `Tessera-440K-pipe`，task-16）；`_fill_v31_tb_golden.py`、`_mk_v31_scripts.py`；`_run_l3_train.py`、`_eval_l3.py`；`ref_int.ALLOWED_SHAPES` 加 (3,176)；`tess_pkg` **TESS_L3F176** 宏 | **L3F176 负**：old 2.64232 / new 2.52864、new acc 21.05% vs v30 21.40%（CI 不重叠）→ 关闭不部署；**流水正**：prefill(12) 210,664→**178,152（−15.43%）**、decode 63,685→**59,082（−7.23%）**、attn 82,016→54,496、SwiGLU 13,108→8,116、tb_model 656,460→591,724；bit-exact（sim 10/10、compare_e2e 8 步 × 512 逐值相等）；构建 WNS $WNS、LUT $LUT、BRAM $BRAM、DSP $DSP；**上板通过**（5/5 48/48、T1/T2=tb）；生产 **v31** | ✅ 流水正、L3F176 负 | `results/exp/v31_sim.log`、`v31_cycles_summary.log`、`hw_v31_all.log`、`eval_l3f176.json`、`docs/90` §30 |",
 ])
 t90 = rep_line(t90, "| — | **未执行/未做** |", "| — | **未执行/未做** | ① S0-30k 对照（大概率复现 v16）；★ 精确 RMSNorm 已做（v27，§21/§22）；② byte-on-corpus_v2 对照（BPE 归因）；③ 更强 seq128 teacher / 更大模型；④ FFN>320（int8 下 ROM 393,216 B = 6×16,384×32 已满，需重排/外挂）；⑤ `docs/50` E0–E7：E1/E2 已测（§14.1）、v22 流水化（§14）、E6 双缓冲（v23，§15）、E5 行并行（v24，§16）、LM Head 流水（v25，§17）、softmax 流水（v26，§18）、**C 64-bit 权重口已构建（v28，§23）**、**B attn/SwiGLU 流水已做并上板（v31，§30）**；E7 合并、attn 行并行（行 D）未做；⑥ 板级 v28 上板验收（12/17 22:08 已完成）；⑦ 板级采样温度复核（v21 沿用 v18 shift 11/12，tb/板已一致）；**⑧ 精度方向容量/结构探针已做（§20）**；**v27/v30 精度部署已完成（§21/§22、§29）**；**形状多种子已确证 L4F104/L3F176（§27.4c2）；L4F104 int8 重训 + RTL 层循环（P1）已做并上板（v30，§29）；L3F176 int8 实验（12/19）负 → 关闭；v30 上 attn/SwiGLU 流水已做并上板（v31，§30）** | — | 留给下一轮，按需授权 | `docs/50_technique.md`、`docs/65` §3.6 |")
 t90 = t90.rstrip("\n") + "\n\n" + S("""---
 
-## 30. v31：attn/SwiGLU 流水 + L3F176 实验收口（12/19 09:27–$BUILD_RANGE）
+## 30. v31：attn/SwiGLU 流水 + L3F176 实验收口（12/19 $BUILD_RANGE）
 
 ### 30.1 授权与两件事
 - 12/19 09:25 用户（m13969）：「這兩個你可以來做」→ 同时授权两项：**（A）L3F176 int8 重训 + RTL/tb 层数泛化 + 全链路部署**（§27.4h 预注册 P2 候选）；**（B）v30 上补 attn/SwiGLU 流水**（`docs/50` §9 行 B，回收 prefill 开销）。
@@ -211,8 +211,8 @@ t90 = t90.rstrip("\n") + "\n\n" + S("""---
 - golden 不变：`golden_v31_board.json` == `golden_v30_board.json`（同权重，sha 相同）；tb_sample/tb_axil golden 常量沿用 v30（未改）。
 - v31 脚本：`_mk_v31_scripts.py`（env 4/104；`_v31_tb_runs.json`、`_program_v31.tcl`、`_v31_board_all.tcl`、`_v31_verify_board.py`、`run_e1e2_v31.ps1`、`_merge_hw_measure_v31.py`）。
 
-### 30.5 构建与上板（12/19 10:21–$BUILD_RANGE）
-- 构建：`vivado -mode batch -source scripts\\bd.tcl -log results\\bd_vivado_v31.log -journal results\\bd_vivado_v31.jou -tclargs bitstream`，10:21–$BUILD_RANGE（~$BUILD_MIN min，exit 0）；post-synth WNS $SYNTH_WNS；impl **WNS $WNS / WHS $WHS**（0 违例）；LUT $LUT、FF $FF、BRAM $BRAM、DSP $DSP。
+### 30.5 构建与上板（12/19 $BUILD_RANGE）
+- 构建：`vivado -mode batch -source scripts\\bd.tcl -log results\\bd_vivado_v31.log -journal results\\bd_vivado_v31.jou -tclargs bitstream`，$BUILD_RANGE（~$BUILD_MIN min，exit 0）；post-synth WNS $SYNTH_WNS；impl **WNS $WNS / WHS $WHS**（0 违例）；LUT $LUT、FF $FF、BRAM $BRAM、DSP $DSP。
 - 产物：`results/bit_v31/tessera_ps_v31.bit`（$BIT_SIZE B，SHA256 `$BIT_SHA`）、`tessera_ps_v31.xsa`（$XSA_SIZE B）；副本 `prj/tessera_ps/tessera_ps_v31.{bit,xsa}`。
 - 上板（COM11 + JTAG，$BOARD_RANGE）：`_program_v31.tcl` → `_v31_board_all.tcl` → `_v31_verify_board.py`（`results/exp/hw_v31_verify.log`）：**5/5 贪心 48/48**、T1 两次逐位一致、T1/T2 = tb RUN1/RUN3；`results/hw_v31_all.log`；`[5] cycles`：ItWas $HW_ITWAS、tessera $HW_TESS、FirstNL $HW_FIRST、ROMEO $HW_ROMEO、zzz $HW_ZZZ。
 - E1/E2（`run_e1e2_v31.ps1 -Port COM11` → `results/hw_measure_v31.{csv,log}`；并入 `hw_measure.csv` +21 行 → 总 $CSV_TOTAL）：TTFT $TTFT；TPOT $TPOT；e2e(ItWas,48) $E2E。
