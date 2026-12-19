@@ -15,6 +15,12 @@ M = {
     "HW_ITWAS": "TBD", "HW_TESS": "TBD", "HW_FIRST": "TBD", "HW_ROMEO": "TBD", "HW_ZZZ": "TBD",
     "CSV_TOTAL": "TBD", "TTFT": "TBD", "TPOT": "TBD", "E2E": "TBD", "TTFT_SHORT": "TBD", "TPOT_SHORT": "TBD", "CMP": "TBD",
 }
+try:
+    from _sec30_M import M as _MF   # 自动填写（results/exp/_sec30_fill_M.py 生成）
+    M.update({k: v for k, v in _MF.items() if v})
+except Exception as _e:  # noqa: BLE001
+    print("[warn] _sec30_M 未加载：", _e)
+
 S = lambda s: Template(s).substitute(M)
 
 
@@ -205,8 +211,8 @@ t90 = t90.rstrip("\n") + "\n\n" + S("""---
 - golden 不变：`golden_v31_board.json` == `golden_v30_board.json`（同权重，sha 相同）；tb_sample/tb_axil golden 常量沿用 v30（未改）。
 - v31 脚本：`_mk_v31_scripts.py`（env 4/104；`_v31_tb_runs.json`、`_program_v31.tcl`、`_v31_board_all.tcl`、`_v31_verify_board.py`、`run_e1e2_v31.ps1`、`_merge_hw_measure_v31.py`）。
 
-### 30.5 构建与上板（12/19 10:23–$BUILD_RANGE）
-- 构建：`vivado -mode batch -source scripts\\bd.tcl -log results\\bd_vivado_v31.log -journal results\\bd_vivado_v31.jou -tclargs bitstream`，10:23–$BUILD_RANGE（~$BUILD_MIN min，exit 0）；post-synth WNS $SYNTH_WNS；impl **WNS $WNS / WHS $WHS**（0 违例）；LUT $LUT、FF $FF、BRAM $BRAM、DSP $DSP。
+### 30.5 构建与上板（12/19 10:21–$BUILD_RANGE）
+- 构建：`vivado -mode batch -source scripts\\bd.tcl -log results\\bd_vivado_v31.log -journal results\\bd_vivado_v31.jou -tclargs bitstream`，10:21–$BUILD_RANGE（~$BUILD_MIN min，exit 0）；post-synth WNS $SYNTH_WNS；impl **WNS $WNS / WHS $WHS**（0 违例）；LUT $LUT、FF $FF、BRAM $BRAM、DSP $DSP。
 - 产物：`results/bit_v31/tessera_ps_v31.bit`（$BIT_SIZE B，SHA256 `$BIT_SHA`）、`tessera_ps_v31.xsa`（$XSA_SIZE B）；副本 `prj/tessera_ps/tessera_ps_v31.{bit,xsa}`。
 - 上板（COM11 + JTAG，$BOARD_RANGE）：`_program_v31.tcl` → `_v31_board_all.tcl` → `_v31_verify_board.py`（`results/exp/hw_v31_verify.log`）：**5/5 贪心 48/48**、T1 两次逐位一致、T1/T2 = tb RUN1/RUN3；`results/hw_v31_all.log`；`[5] cycles`：ItWas $HW_ITWAS、tessera $HW_TESS、FirstNL $HW_FIRST、ROMEO $HW_ROMEO、zzz $HW_ZZZ。
 - E1/E2（`run_e1e2_v31.ps1 -Port COM11` → `results/hw_measure_v31.{csv,log}`；并入 `hw_measure.csv` +21 行 → 总 $CSV_TOTAL）：TTFT $TTFT；TPOT $TPOT；e2e(ItWas,48) $E2E。

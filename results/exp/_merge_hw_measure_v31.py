@@ -26,7 +26,7 @@ itw = [r for r in new if r["prompt"] == "It was the best of times, it was"][0]
 new.append({"exp": "E0", "version": "v31", "prompt": "It was the best of times, it was", "np": 12, "n_gen": 48,
             "cycles_prefill": itw["cycles_prefill"], "cycles_avg_token": itw["cycles_avg_token"],
             "ttft_ms": itw["ttft_ms"], "tpot_ms": itw["tpot_ms"], "tok_s": itw["tok_s"],
-            "notes": "v31 生产（L4F104，4 层 / FFN=104）权重同 v29（v27 权重）之外的新形状：prefill(12) 210,664 拍（tb_model STEP0；v29 161,396，+30.5%）；decode 均值 ~63,700 拍/词（v29 58,449，+9.0%）；TTFT(12) 3.228→4.213 ms、TPOT 1.235→1.406 ms；精度 old 2.67926→2.64957、new 2.56951→2.52177（v31 §29）"})
+            "notes": "v31 生产（L4F104 同 v30 权重 + attn/SwiGLU 流水）：prefill(12) 178,152 拍（tb_model STEP0；v30 210,664，-15.4%）；decode 均值 ~59,100 拍/词（v30 63,700，-7.2%）；精度同 v30（old 2.64957 / new 2.52177）；TTFT/TPOT 见 E1 行"})
 
 rows.extend(new)
 with io.open(P, "w", encoding="utf-8", newline="") as f:
