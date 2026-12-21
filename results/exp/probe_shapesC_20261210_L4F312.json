@@ -1,0 +1,41 @@
+{
+ "mode": "train",
+ "configs": {
+  "L4F312": {
+   "layers": 4,
+   "ffn": 312,
+   "params": 709632,
+   "steps": 15000,
+   "seconds": 1629.9,
+   "best_val_loss": 3.1862,
+   "old": {
+    "n_windows": 335,
+    "n_tokens": 42880,
+    "acc_pct": 24.736,
+    "ce_cal": 3.92037,
+    "bpb": 2.42738,
+    "bpb_ci": [
+     2.4109,
+     2.4471
+    ],
+    "sigma": 1.2809,
+    "seconds": 0.47
+   },
+   "new": {
+    "n_windows": 3350,
+    "n_tokens": 428800,
+    "acc_pct": 30.609,
+    "ce_cal": 3.60779,
+    "bpb": 2.23211,
+    "bpb_ci": [
+     2.2272,
+     2.2373
+    ],
+    "sigma": 1.2689,
+    "seconds": 1.49
+   }
+  }
+ },
+ "lscale": 1.0,
+ "tscale": 2.699
+}

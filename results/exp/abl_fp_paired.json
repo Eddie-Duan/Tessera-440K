@@ -1,0 +1,65 @@
+{
+ "n_boot": 2000,
+ "seq": 128,
+ "method": "paired window bootstrap, delta = variant - base (bpb)",
+ "evals": {
+  "old": {
+   "q15": {
+    "bpb": 2.65039,
+    "delta_bpb": -0.01483,
+    "delta_ci": [
+     -0.0176,
+     -0.01232
+    ],
+    "sig": true
+   },
+   "exp8": {
+    "bpb": 2.66895,
+    "delta_bpb": 0.00373,
+    "delta_ci": [
+     0.00089,
+     0.0065
+    ],
+    "sig": true
+   },
+   "rope17": {
+    "bpb": 2.71021,
+    "delta_bpb": 0.04499,
+    "delta_ci": [
+     0.04208,
+     0.04784
+    ],
+    "sig": true
+   }
+  },
+  "new": {
+   "q15": {
+    "bpb": 2.52349,
+    "delta_bpb": -0.02614,
+    "delta_ci": [
+     -0.02705,
+     -0.02528
+    ],
+    "sig": true
+   },
+   "exp8": {
+    "bpb": 2.55255,
+    "delta_bpb": 0.00292,
+    "delta_ci": [
+     0.00198,
+     0.00381
+    ],
+    "sig": true
+   },
+   "rope17": {
+    "bpb": 2.60482,
+    "delta_bpb": 0.0552,
+    "delta_ci": [
+     0.05421,
+     0.05615
+    ],
+    "sig": true
+   }
+  }
+ }
+}

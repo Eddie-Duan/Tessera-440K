@@ -1,0 +1,41 @@
+{
+ "mode": "train",
+ "configs": {
+  "L5F232": {
+   "layers": 5,
+   "ffn": 232,
+   "params": 717056,
+   "steps": 15000,
+   "seconds": 1735.7,
+   "best_val_loss": 3.1877,
+   "old": {
+    "n_windows": 335,
+    "n_tokens": 42880,
+    "acc_pct": 25.112,
+    "ce_cal": 3.90296,
+    "bpb": 2.4166,
+    "bpb_ci": [
+     2.3995,
+     2.4369
+    ],
+    "sigma": 1.2712,
+    "seconds": 0.45
+   },
+   "new": {
+    "n_windows": 3350,
+    "n_tokens": 428800,
+    "acc_pct": 30.654,
+    "ce_cal": 3.59561,
+    "bpb": 2.22457,
+    "bpb_ci": [
+     2.2197,
+     2.2297
+    ],
+    "sigma": 1.2635,
+    "seconds": 1.74
+   }
+  }
+ },
+ "lscale": 1.0,
+ "tscale": 2.699
+}
