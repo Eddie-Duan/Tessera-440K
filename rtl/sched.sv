@@ -60,6 +60,7 @@ module sched (
   input  logic [7:0]  n_gen,          // 总共生成 token 数（含 prefill 末位的 argmax）
   input  logic        sample_en,      // CTRL[2]：1=采样（0=贪心，与原行为逐位一致）
   input  logic        sample_t2,      // CTRL[3]：1=温度 2（仅 sample_en=1 有效）
+  input  logic        tok_ready,      // v32：token_out 可被上游接收；0 时在 S_FIN 等（FIFO 反压）
 
   output logic        busy,
   output logic        done,
@@ -495,7 +496,7 @@ module sched (
   );
 
   softmax_row u_sm (
-    .clk(clk), .rst_n(rst_n), .start(m_start),
+    .clk(clk), .rst_n(rst_n), .start(m_start), .prenorm(1'b1),
     .rows(m_rows), .stride_w(m_stride), .base(m_base),
     .busy(m_busy), .done(m_done),
     .araddr(sm_araddr), .ardata(ardata),
@@ -1222,17 +1223,20 @@ module sched (
 
         // ---------------------------------------------------- 收尾 / 生成循环
         S_FIN: begin
-          token_out   <= best_n;
-          token_valid <= 1'b1;
-          if (gen_cnt + 8'd1 >= n_gen) st <= S_DONE;
-          else begin
-            pos0    <= pos0 + {1'b0, nt};
-            nt      <= 7'd1;
-            layer   <= 2'd0;
-            tok_cur <= best_n;
-            gen_cnt <= gen_cnt + 8'd1;
-            seq     <= Q_EMB;
-            st      <= S_DISP;
+          // v32：上游 FIFO 满（tok_ready=0）时停在本状态等，不再静默丢 token
+          if (tok_ready) begin
+            token_out   <= best_n;
+            token_valid <= 1'b1;
+            if (gen_cnt + 8'd1 >= n_gen) st <= S_DONE;
+            else begin
+              pos0    <= pos0 + {1'b0, nt};
+              nt      <= 7'd1;
+              layer   <= 2'd0;
+              tok_cur <= best_n;
+              gen_cnt <= gen_cnt + 8'd1;
+              seq     <= Q_EMB;
+              st      <= S_DISP;
+            end
           end
         end
         S_DONE: begin

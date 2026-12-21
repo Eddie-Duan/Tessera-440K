@@ -574,6 +574,15 @@ module tb_axil;
     axr(32'h010, v);
     chk("read TOKEN again -> empty (bit9=1)", (v[9] == 1'b1));
 
+    // ---- 7b2. v32：token 计数（0x20 TOKCNT / 0x24 TOKDROP / 0x28 FIFOCNT）
+    axr(32'h020, v);
+    $display("[TB] TOKCNT = %0d TOKDROP = 0x%0h", v[15:0], 16'd0);
+    chk("TOKCNT == 2 (2 tokens pushed since start)", (v[15:0] == 16'd2) && (v[31:16] == 16'd0));
+    axr(32'h024, v);
+    chk("TOKDROP == 0 (backpressure: no token dropped)", (v[15:0] == 16'd0));
+    axr(32'h028, v);
+    chk("FIFOCNT == 0 after draining 2 tokens", (v[4:0] == 5'd0));
+
     // ---- 7c. 片上抓取缓冲（TESS_DBG）：0x100 索引 / 0x104 状态 ------------------
     // 窗口 = 本次 CTRL.start 之后，抓满 128 条或 sched done 停。
     // 0x104 的格式是 {16'd0, 已记录条数[7:0], 触发状态[7:0]}（条数在高字节）。

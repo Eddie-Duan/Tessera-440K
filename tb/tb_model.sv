@@ -127,6 +127,7 @@ module tb_model;
   sched dut (
     .clk(clk), .rst_n(rst_n), .start(start),
     .n_prompt(n_prompt), .n_gen(n_gen),
+    .tok_ready(1'b1),
     .sample_en(1'b0), .sample_t2(1'b0),
     .busy(busy), .done(done), .token_out(token_out), .token_valid(token_valid),
     .waddr(waddr), .wdata(wdata),

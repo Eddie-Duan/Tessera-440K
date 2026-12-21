@@ -689,7 +689,8 @@ v16 判平（old 略正、new 略负）；且 F448_30k 不及 F448_8k（new128 �
 | 96 | 工具链/RTL 形状参数化（task-14/15，12/18 22:23–23:38） | `tools/tessera/` 8 文件（ref_int/quantize/export_mem/make_hexmem/run_all/train/train_distill/exp_bpe_i8）+ `rtl/`（tess_pkg/sched/gemm_row/tess_top/params）+ `tb/`（tb_axil/tb_sample/tb_model 等） | 默认 (2,320) 逐字节回归 12 文件 sha 相同、run_all 11/11；L4 dummy 冒烟 10/11（预期 fp32 余弦）、Torch int8 对拍 10,240 logits 逐位一致；`TESS_LAYERS/TESS_FFN` + `configure_shape`（只允许 (2,320)/(4,104)）；sched layer 2-bit、KV 按层 +512 字、γ 8 行、gaddr 7-bit、TROWS=3,136；L2F320 回归 `-d TESS_L2F320` 全绿 | 完成（备份 `_p1_tools_bak/`、`_p1_tools_bak_tools/`） | `_p1_tools_log.md`、`_p1_rtl_log.md` |
 | 97 | v30 收尾：工具链默认形状切到生产 L4F104（12/18 23:58–12/19 00:05） | `_patch_sec29_default.py`、`_p1_tools_runall_default_l4.log`、`_p1_tools_runall_l2_after_default.log`、`_p1_tools_runall_default_l4_rerun.log` | `ref_int` 默认 4/104；`trained.npz`/`trained_distill.npz` = L4F104 ckpt（7A322713…）；裸 `run_all.py` exit 0 11/11、产物与部署逐字节同（w.mem 80DD6518…、golden C996D12D…；params.svh 3C44E383… 仅注释来源行差异）；L2F320 回归（env + trained_bpe_i8_v27.npz）exit 0（w.mem 36483128…）→ 恢复默认回 L4F104；docs §29.12 + README/66 口径 |
 | 98 | v31：attn/SwiGLU 流水 + L3F176 实验（12/19 10:21–10:37） | `rtl/sched.sv`（PT/score/AV/SwiGLU 流水；副本 `Tessera-440K-pipe`，task-16）；`_fill_v31_tb_golden.py`、`_mk_v31_scripts.py`；`_run_l3_train.py`、`_eval_l3.py`；`ref_int.ALLOWED_SHAPES` 加 (3,176)；`tess_pkg` **TESS_L3F176** 宏 | **L3F176 负**：old 2.64232 / new 2.52864、new acc 21.05% vs v30 21.40%（CI 不重叠）→ 关闭不部署；**流水正**：prefill(12) 210,664→**178,152（−15.43%）**、decode 63,685→**59,082（−7.23%）**、attn 82,016→54,496、SwiGLU 13,108→8,116、tb_model 656,460→591,724；bit-exact（sim 10/10、compare_e2e 8 步 × 512 逐值相等）；构建 WNS +2.944、LUT 21163、BRAM 116.5、DSP 74；**上板通过**（5/5 48/48、T1/T2=tb）；生产 **v31** | ✅ 流水正、L3F176 负 | `results/exp/v31_sim.log`、`v31_cycles_summary.log`、`hw_v31_all.log`、`eval_l3f176.json`、`docs/90` §30 |
-| — | **未执行/未做** | ① S0-30k 对照（大概率复现 v16）；★ 精确 RMSNorm 已做（v27，§21/§22）；② byte-on-corpus_v2 对照（BPE 归因）；③ 更强 seq128 teacher / 更大模型；④ FFN>320（int8 下 ROM 393,216 B = 6×16,384×32 已满，需重排/外挂）；⑤ `docs/50` E0–E7：E1/E2 已测（§14.1）、v22 流水化（§14）、E6 双缓冲（v23，§15）、E5 行并行（v24，§16）、LM Head 流水（v25，§17）、softmax 流水（v26，§18）、**C 64-bit 权重口已构建（v28，§23）**、**B attn/SwiGLU 流水已做并上板（v31，§30）**；E7 合并、attn 行并行（行 D）未做；⑥ 板级 v28 上板验收（12/17 22:08 已完成）；⑦ 板级采样温度复核（v21 沿用 v18 shift 11/12，tb/板已一致）；**⑧ 精度方向容量/结构探针已做（§20）**；**v27/v30 精度部署已完成（§21/§22、§29）**；**形状多种子已确证 L4F104/L3F176（§27.4c2）；L4F104 int8 重训 + RTL 层循环（P1）已做并上板（v30，§29）；L3F176 int8 实验（12/19）负 → 关闭；v30 上 attn/SwiGLU 流水已做并上板（v31，§30）** | — | 留给下一轮，按需授权 | `docs/50_technique.md`、`docs/65` §3.6 |
+| 99 | v32：P1 softmax_row 流水 + P2 FIFO 反压/token 计数（12/21 20:24–21:20） | `rtl/softmax_row.sv`（重写：E 流式/DIV 32 行并行/P 流式 + `prenorm`）、`rtl/sched.sv`（`prenorm=1'b1`、`tok_ready` + S_FIN 门控）、`rtl/tess_axil.sv`（`~fifo_full`→tok_ready、`0x20 TOKCNT/0x24 TOKDROP/0x28 FIFOCNT`）、`rtl/tess_top.sv`/tb 接 `1'b1`、`tb/tb_axil.sv`（+3 项）、`tb/tb_softmax.sv`（phase1/2）、`_mk_v32_scripts.py`、`_merge_hw_measure_v32.py`、`run_v32_board.ps1`、`_v32_tb_runs.json`、`_run_cycles_v32.log` | prefill(12) 178,152→**158,568**（−11.0%）；decode 59,082→**58,506**（−0.97%）；tb_axil 117/117（CYCLES=143,299）；tb_model 591,724→568,103；tb_softmax 86+48；构建 20:52–21:12（20 min）post-synth WNS +5.862、impl **+2.643/+0.064**、LUT 24,737、FF 10,019、BRAM 116.5、DSP 74；bit `5738AE6B…`；上板 21:15 **5/5 贪心 48/48（FirstNL 48/48）**、T1/T2 一致；E1/E2 TTFT 1.131–8.831 ms、TPOT 1.193–1.275 ms、e2e(ItWas,48) 60.650 ms/791.4 tok/s | v32 为生产；P1/P2 达成；P3 提频待评估 |
+| — | **未执行/未做** | ① S0-30k 对照（大概率复现 v16）；★ 精确 RMSNorm 已做（v27，§21/§22）；② byte-on-corpus_v2 对照（BPE 归因）；③ 更强 seq128 teacher / 更大模型；④ FFN>320（int8 下 ROM 393,216 B = 6×16,384×32 已满，需重排/外挂）；⑤ `docs/50` E0–E7：E1/E2 已测（§14.1）、v22 流水化（§14）、E6 双缓冲（v23，§15）、E5 行并行（v24，§16）、LM Head 流水（v25，§17）、softmax 流水（v26，§18）、**C 64-bit 权重口已构建（v28，§23）**、**B attn/SwiGLU 流水已做并上板（v31，§30）**；E7 合并、attn 行并行（行 D）未做；⑥ 板级 v28 上板验收（12/17 22:08 已完成）；⑦ 板级采样温度复核（v21 沿用 v18 shift 11/12，tb/板已一致）；**⑧ 精度方向容量/结构探针已做（§20）**；**v27/v30 精度部署已完成（§21/§22、§29）**；**形状多种子已确证 L4F104/L3F176（§27.4c2）；L4F104 int8 重训 + RTL 层循环（P1）已做并上板（v30，§29）；L3F176 int8 实验（12/19）负 → 关闭；v30 上 attn/SwiGLU 流水已做并上板（v31，§30）；**P1 softmax 流水 + P2 FIFO 反压/token 计数已做并上板（v32，§31）** | — | 留给下一轮，按需授权 | `docs/50_technique.md`、`docs/65` §3.6 |
 
 ---
 
@@ -1938,4 +1939,50 @@ TTFT(ms)：NP1 **2.114**、NP2 2.235、NP3 2.358、NP6 2.748、NP8 3.358、NP11 
 - 生产 = **v31**（bit `results/bit_v31/tessera_ps_v31.bit` + `mem/`(L4F104) + `rtl/params.svh`(L4F104) + 流水 `rtl/sched.sv`）。
 - L3F176（实验 A）关闭，不部署。
 - 下一步候选：① 再压 attn：54,496 拍中 **S_A_SM2 33,056（60.7%）** 未动（PT0 6,528、V0 5,888、K4/K3 各 2,496 已压）；② prefill 行并行（`docs/50` §9 行 D）；③ 继续形状/容量（L3F176 已闭；更大需搬 KV/ROM 预算）；④ 提频。
+
+---
+
+## 31. v32：P1 softmax_row 流水 + P2 FIFO 反压/token 计数（12/21 20:24–21:20）
+
+### 31.1 授权与起点
+- 用户 12/21 20:24「好的，按照你想法继续」授权按建议顺序做三项：(P1) SM2/softmax_row 流水压 prefill；(P2) FIFO 反压 + token 计数；(P3) 50→55–57 MHz 提频（若时间允许）。
+- 起点 **v31**：prefill(12) **178,152 拍**（attn 54,496 = 30.6%，其中 softmax S_A_SM2 占 **33,056**）；decode **59,082 拍/词**；WNS +2.944（理论极限 ≈58.6 MHz）；权重/golden 同 v30（L4F104）。
+- 12/19 上板复盘（§30.5）：FirstNL 曾 41/48（JTAG 轮询停顿 0.64 ms/次 × 1500 次 vs token 1.18 ms/个 → 16 深 FIFO 溢出丢 token）——P2 即为此治本。
+
+### 31.2 P1：softmax_row 跨行流式 + 32 行并行除法 + prenorm
+- **观察 1**：PT（`S_A_PT0`）已把行内有效 lane 平移到 `s' = sat8(s − mx + 100)`（最大 lane 恒 =100，未用 lane =77）：因此 softmax 的 M 趟（求行 max）结果恒为 100 —— **M 趟可省**。d' = 100−s'：当 s−mx ≥ −100 时 = mx−s；s−mx < −100 时 s'=−127 → d'=227→clamp 31（原 d>100→31 同 exp=0）；未用 lane 77 → d'=23 → e=0（原 PT 填 77 也是 23）→ **逐位等价**。
+- **观察 2**：SM2 占 prefill 33,056 拍（18.6%）= 32 头 × rows(12) × 86 拍/行：其中 M 18 + E 18 + DIV 32 + P 18；逐行三遍，每次只处理一行 16 lane。
+- **重写 `rtl/softmax_row.sv`**（v32）：
+  - 接口加 `prenorm`（1=行 max 已知 100、跳过 M 趟；0=保留旧逐行三遍路径供自检）；
+  - **跨行流式**：E 遍连续读全部 `rows·stride_w` 字（2 拍读延迟），每行写回 e；DIV 段 **32 条 lane 并行**（每行一条，`MAXR=32`）同时走 31 步长除（同一递推：rem 40 bit、rr 32 bit、31 步，32 拍覆盖全部行）；P 遍连续读 e、写 p；一次调用 **E(rows·stride+2) + DIV(32) + P(rows·stride+2)** 拍。rows=12,stride=16 → **420 拍**（v31 为 1,032 拍）。
+  - 除法器递推与 v26 单行逐位一致；`R = floor(2^30/S)`，p = sat8((e·R)>>23)。
+- `rtl/sched.sv`：softmax 实例 `.prenorm(1'b1)`；其余不变（PT 写回的字即为 prenorm 输入）。
+- `tb/tb_softmax.sv`：phase1（`prenorm=0`，rows=4/stride=4）16/16 cycles=**86**（对照旧行为）；phase2（`prenorm=1`，rows=3/stride=2，随机输入按 PT 规则平移后与直接公式逐位比）48/48 cycles=**48**。
+- 逐位验证：全量 sim 10/10 ALL PASS；tb_model 8 步 × 512 logits 与 golden 逐值相等（tb_model cycle 591,724→**568,103**）；compare_e2e PASS。
+
+### 31.3 P2：FIFO 反压 + token 计数寄存器
+- **根因**：`tess_axil` TOKEN FIFO 深 16，`tok_push = token_valid & ~fifo_full` 丢满时 token；JTAG 轮询（`mrd 0x43C00010` ~0.64 ms/次）比 token 产生（1.18 ms/个）慢且偶发停顿 → 偶发丢 token（12/19 FirstNL 41/48；12/21 调试 `results/exp/_dbg_v31_tok.tcl` 三次重复 att=1/2/3 得 48/48/46 证明是采集侧）。
+- `rtl/sched.sv`：新端口 `input logic tok_ready`（"token_out 可被上游接收；0 时在 S_FIN 等"）；`S_FIN` 内 `if (tok_ready) begin token_out<=best_n; token_valid<=1; ... end`（否则保持 S_FIN、不发 token）。
+- `rtl/tess_axil.sv`：sched 实例 `.tok_ready(~fifo_full)`；新计数器 `tok_cnt`（每次 start 清零；`tok_push` 时 +1）、`tok_drop_cnt`（`token_valid && fifo_full` 时 +1，反压后恒 0）；读口 `0x20 TOKCNT`、`0x24 TOKDROP`、`0x28 FIFOCNT`（5 位当前占用）。
+- `rtl/tess_top.sv`（PL-only LCD 路径）：`.tok_ready(1'b1)`；`tb_model`/`tb_sample`/`tb_cycles` 同接 `1'b1`。
+- `tb/tb_axil.sv`：新增 7b2 检查 —— `TOKCNT == 2`（本次 start 推入 2 个 token）、`TOKDROP == 0`（反压无丢）、`FIFOCNT == 0`（读空后）；总检查 114→**117/117**。
+
+### 31.4 仿真与拍数（`results/exp/v32_sim.log`、`results/exp/cycles_summary_v32.txt`）
+- 全量：`pwsh -File scripts/sim.ps1` → **ALL PASS**（10 tb；tb_axil 117/117 CYCLES=143,299；tb_gemm_row 840/840 1715；tb_gemm_simple 16/16 28；tb_kv 4096/4096；tb_lcd_text 16/16；tb_model 8 步 **568,103**；tb_norm 84/84 387；tb_sample PASS；tb_softmax PASS（86/48）；tb_uart 5/5）。
+- 拍数（`_run_cycles_v32.log`、`cycles_summary_v32.txt`）：**prefill(12) 178,152→158,568（−19,584，−11.0%；per-token 14,846→13,214）**；**decode 59,082→58,506 拍/词（−576，−0.97%）**；tb_model 8 步 591,724→568,103（−4.0%）。
+- v32 分解：prefill = GEMM 79,932（50.4%）+ attn **34,912**（22.0%；v31 54,496，其中 SM2 33,056→13,472）+ norm 12,522 + LM 8,756 + SwiGLU 8,116 + residual 6,152 + copy 4,665 + rope 2,884 + emb 409 + misc 220；decode = GEMM 41,024（70.1%）+ LM 8,756（15.0%）+ attn 5,422（9.3%）+ norm 1,170 + swiglu 680 + residual 520 + copy 441 + rope 244 + emb 35 + misc 214。
+- 代价：LUT 21,163→**24,737**（+3,574；46.50%）、FF 7,003→**10,019**（+3,016）—— P1 的每行 e/S/R 缓冲（32 行 × 16 lane）+ 32 条并行除法 + P2 计数器；BRAM 116.5、DSP 74 不变。
+
+### 31.5 构建与上板（20:52–21:17）
+- 构建（`results/bd_vivado_v32.log`，20:52–21:12，约 20 min，exit 0）：post-synth WNS **+5.862**；impl **WNS +2.643 / WHS +0.064**（TNS/THS 0，0 违例）；LUT 24,737、FF 10,019、BRAM 116.5/140、DSP 74；bit `results/bit_v32/tessera_ps_v32.bit`（4,045,674 B，SHA256 `5738AE6B345588C0270BC7F9DF376A891A4C6651578F28D896234E3B6D010A82`）、`tessera_ps_v32.xsa`（1,460,051 B，SHA256 `E9AE04A7…0F060214D`）。
+- 脚本：`_mk_v32_scripts.py` 生成 `_program_v32.tcl`、`_v32_board_all.tcl`、`_v32_verify_board.py`、`exp/run_e1e2_v32.ps1`、`exp/_merge_hw_measure_v32.py`、`vectors/golden_v32_board.json`；`run_v32_board.ps1` 一键 5 步（烧写→5 贪心+T1/T2→校验→重烧+E1/E2→合并）。
+- 上板（21:15–21:17，COM11+JTAG）：`_program_v32.tcl` OK → `_v32_board_all.tcl` OK（无 RETRY）→ `_v32_verify_board.py`：**5/5 贪心 48/48**（FirstNL 48/48、ROMEO 48/48、zzzzzzzz 48/48、ItWas 48/48、tessera 48/48）、T1 两次逐位一致、T1/T2 = tb RUN1/RUN3、T1/T2 与贪心不同、tokens 0..511；板上 cycles：tessera 2,910,281 / FirstNL 2,922,635 / ROMEO 2,922,635 / ItWas 3,032,423 / zzz 3,331,666。
+- E1/E2（COM11 安静固件，20 次全确定，`results/hw_measure_v32.log`）：TTFT **1.131/1.131/1.244/1.359/1.720/2.166/3.172/2.916/5.588/8.831 ms**（NP 1/1/2/3/6/8/12/11/21/32）；TPOT **1.193–1.275 ms/tok**；e2e(ItWas,48) **60.650 ms / 791.4 tok/s**；e2e(NP1) 57.245 ms / 838.5 tok/s；e2e(NP32) 68.791 ms / 697.7 tok/s；`hw_measure.csv` +21 → **191 行**。
+- 对比 v31：TTFT 1.143–9.914 → 1.131–8.831 ms；TPOT 1.205–1.287 → 1.193–1.275 ms；e2e(ItWas,48) 61.583→60.650 ms（−1.5%）；e2e(NP32) 70.416→68.791 ms（−2.3%）。
+
+### 31.6 结论与回退
+- **P1 达成**：prefill(12) −11.0%（超过预估的 ~−9% 目标区间下限；softmax 每调用 1,032→420 拍，SM2 33,056→13,472）；decode −1.0%；语义逐位不变（golden 不变）。
+- **P2 达成**：FIFO 满时停等不再静默丢 token；`TOKCNT/TOKDROP/FIFOCNT` 可核对（tb 与上板均 TOKDROP=0）。12/19 的 FirstNL 缺 token 属采集侧，可去掉重试（v32 需 30 次重试上限的改法只在 v31 脚本；v32 脚本 `_v32_board_all.tcl` 保持 30 次重试上限以防 JTAG 抖动）。
+- **v32 = 生产**（v30 权重 + v31 流水 + P1/P2）；回退 v32→v31 只换 bit（`results/bit_v31/tessera_ps_v31.bit`）。
+- 下一步：**P3 提频 50→55 MHz**（WNS +2.643 → 理论 ≈56.4 MHz；55 MHz 留 ~1.6 ns 余量）——需改 `scripts/bd.tcl` 的 `PCW_FPGA0_PERIPHERAL_FREQMHZ`（line 117）并重建，XSA 重新导出 ps7_init.tcl；固件 `[5] ... @50MHz` 文本为旧常量（TTFT/TPOT 为 XTime 墙钟不受影响）。
 

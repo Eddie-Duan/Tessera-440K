@@ -360,3 +360,12 @@ CONFIG.PCW_UART0_BAUD_RATE {115200}
 - 结果（17:02–17:08）：**上板通过**；5/5 贪心 48/48、T1/T2=tb RUN1/RUN3；TTFT 1.143–9.914 ms（NP 1→32）、TPOT 1.205–1.287 ms/tok、e2e(ItWas,48) 61.583 ms / 779.4 tok/s；`hw_measure.csv` +21 行（总 170）。
 - 回退：v31→v30 只换 bit（同权重/golden）：`results/bit_v30/tessera_ps_v30.bit`；v30→v29 需 `git checkout 4c9b4b5 -- rtl/ tb/ mem/ tools/ results/vectors/` 并重建/烧 `results/bit_v29/tessera_ps_v29.bit`（L2F320 mem 备份在 `results/exp/_p1_tools_bak/`）。
 
+## 22. v32（softmax_row 流水 + FIFO 反压）构建与上板（12/21 20:24–21:20）
+
+- 出 bit：`vivado -mode batch -source scripts\bd.tcl -log results\bd_vivado_v32.log -journal results\bd_vivado_v32.jou -tclargs bitstream`（20:52–21:12，约 20 min，exit 0；控制台 `results/exp/bd_v32_console.log`）。
+- 时序/资源（`results/synth_ps/timing_impl.rpt`、`utilization_impl.rpt`）：post-synth WNS +5.862；impl **WNS +2.643 / WHS +0.064**（TNS/THS 0，0 违例）；Slice LUT **24,737**（46.50%）、FF **10,019**（9.42%）、BRAM **116.5/140**（83.21%）、DSP **74**（33.64%）。
+- 归档：`results/bit_v32/tessera_ps_v32.bit`（SHA256 `5738AE6B345588C0270BC7F9DF376A891A4C6651578F28D896234E3B6D010A82`，4045674 B）、`tessera_ps_v32.xsa`（1460051 B，SHA256 `E9AE04A7…0F060214D`）；已拷 `prj/tessera_ps/tessera_ps_v32.{bit,xsa}`。
+- 脚本：`results/exp/_mk_v32_scripts.py`（生成 `_program_v32.tcl`、`_v32_board_all.tcl`、`_v32_verify_board.py`、`exp/run_e1e2_v32.ps1`、`exp/_merge_hw_measure_v32.py`、`vectors/golden_v32_board.json`、`exp/_v32_tb_runs.json`）；`results/exp/run_v32_board.ps1` 一键 5 步。
+- 烧录：`xsdb.bat results\_program_v32.tcl`（bit `results/bit_v32/tessera_ps_v32.bit` + 安静固件 ELF `prj/vitis_gui/tess_app/Debug/tess_app.elf`）。
+- 结果（21:15–21:17）：**上板通过**；5/5 贪心 48/48（FirstNL 48/48，无 RETRY）、T1/T2 = tb RUN1/RUN3；TTFT 1.131–8.831 ms（NP 1→32）、TPOT 1.193–1.275 ms/tok、e2e(ItWas,48) 60.650 ms / 791.4 tok/s；`hw_measure.csv` 191 行。
+- 回退：v32→v31 只换 bit（同权重/golden）：`results/bit_v31/tessera_ps_v31.bit`；v31→v30 只换 bit：`results/bit_v30/tessera_ps_v30.bit`。

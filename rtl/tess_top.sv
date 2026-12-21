@@ -184,6 +184,7 @@ module tess_top (
   sched u_sched (
     .clk(sys_clk), .rst_n(rst_n), .start(start_pulse),
     .n_prompt(NP7), .n_gen(NGEN8),
+    .tok_ready(1'b1),
     .busy(busy), .done(done), .token_out(token_out), .token_valid(token_valid),
     .waddr(waddr), .wdata(wdata),
     .gaddr(gaddr), .gdata(gdata),

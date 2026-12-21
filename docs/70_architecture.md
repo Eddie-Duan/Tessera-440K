@@ -565,3 +565,10 @@ int8→int4 的收益与代价（v20 构建、cycles、板级复核）见 `docs/
 - **SwiGLU**：`U4=24` 8 拍循环 1 字节/拍（`silu_sb=si-1`、`idx_r` 预取；si=8 哨兵读 hw[0] 不锁存）；21→**13 拍/字**（`U5=25` 闲置）。
 - 状态号复用（K0=34 末 key 写回、K3=37 偶词到达、K4=27 奇词到达、PT0=39 17 拍循环、V0=49 合并循环、U4=24 8 拍循环；PT1/PT2、V1–V4/VP/VP1/VP2、K1/K2、U5 闲置）→ `summarize_cycles.py` 状态→语义映射不变。
 - 性能：prefill(12) **178,152** 拍（v30 210,664，−15.43%）、decode **59,082** 拍/词（v30 63,685，−7.23%）；attn 54,496（−33.6%）、SwiGLU 8,116（−38.1%）；精度/语义不变。实验 L3F176（`TESS_L3F176` 宏；L=3/FFN=176，TROWS=2,912）未部署（`docs/90` §30.2）。
+
+## 23. v32：softmax_row 跨行流式 + FIFO 反压架构（12/21）
+
+- **softmax_row v2**（`rtl/softmax_row.sv`）：① `prenorm` 输入（1=行 max 已知 100）；② **跨行流式**：E 遍连续处理全部 `rows·stride_w` 字（每行写回 e），DIV 段 32 条 lane 并行（每行一条）31 步长除（32 拍），P 遍连续读 e 写 p；一次调用 `E(rows·stride+2) + DIV(32) + P(rows·stride+2)` 拍（rows=12,stride=16 → **420 拍**，v31 1,032 拍）；③ `prenorm=0` 保留旧逐行三遍路径（tb_softmax phase1 逐位对照）。
+- **sched**：softmax 实例 `.prenorm(1'b1)`（PT 平移后行 max=100）；新增 `tok_ready` 端口，`S_FIN` 内 `if (tok_ready)` 才 `token_out<=best_n; token_valid<=1` 并推进，否则留在 S_FIN（FIFO 满时停等，不再静默丢 token）。
+- **tess_axil**：`.tok_ready(~fifo_full)`；新计数器 `tok_cnt`（`tok_push` 时 +1，start 清零）、`tok_drop_cnt`（`token_valid && fifo_full`，反压后恒 0）；读口 `0x20 TOKCNT`、`0x24 TOKDROP`、`0x28 FIFOCNT`（当前占用 0..16）。`tess_top`/tb 接 `tok_ready=1'b1`。
+- 性能：prefill(12) **158,568** 拍（v31 178,152，−11.0%；attn 54,496→34,912、SM2 33,056→13,472）、decode **58,506** 拍/词（v31 59,082，−1.0%）；LUT 21,163→24,737、FF 7,003→10,019（32 行缓冲 + 并行除法 + 计数器）；精度/语义/golden 不变（`docs/90` §31）。

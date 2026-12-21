@@ -383,3 +383,13 @@ GEMM 输出上，救不了起点精度；emb 占参数量的 16.6%，留 int8 �
 - 精度：不变（v30：old 2.64957 / new 2.52177 bpb）；**v31 为生产**。
 - 实验 L3F176（§30.2，未部署）：old 2.64232 / new 2.52864 bpb；new acc 21.05% vs 21.40% → 不优于 v30，关闭。
 
+## 21. v32（softmax_row 流水 + FIFO 反压）仿真 + 周期 + 构建 + 上板（12/21 20:24–21:20）
+
+- 全量仿真 `scripts/sim.ps1` → **ALL PASS**（10 tb；`results/exp/v32_sim.log`）：tb_axil **117/117**（新增 TOKCNT/TOKDROP/FIFOCNT 检查；CYCLES=143,299）、tb_gemm_row 840/840 1715、tb_gemm_simple 16/16 28、tb_kv 4096/4096、tb_lcd_text 16/16、tb_model E2E 8 步 × 512 logits 逐值相等 **cycle=568,103**（v31 591,724；STEP0 158,568 = prefill(12)）、tb_norm 84/84 387、tb_sample PASS、tb_softmax PASS（phase1 prenorm=0 16/16 cycles=86；phase2 prenorm=1 48/48 cycles=48）、tb_uart 5/5。
+- 周期（`results/exp/_run_cycles_v32.log`、`results/exp/cycles_summary_v32.txt`）：**prefill(12) 158,568 拍**（v31 178,152，−11.0%；per-token 13,214）；**decode 58,506 拍/词**（v31 59,082，−0.97%；总 409,540 / 7 步：58,108/58,236/58,364/58,492/58,652/58,780/58,908）；tb_cycles 总拍 568,103。
+  分解（v32）：prefill = GEMM 79,932（50.4%）+ attn 34,912（22.0%）+ norm 12,522（7.9%）+ LM 8,756（5.5%）+ SwiGLU 8,116（5.1%）+ residual 6,152 + copy 4,665 + rope 2,884 + emb 409 + misc 220；decode = GEMM 41,024（70.1%）+ LM 8,756（15.0%）+ attn 5,422（9.3%）+ norm 1,170 + swiglu 680 + residual 520 + copy 441 + rope 244 + emb 35 + misc 214。
+- 构建（`results/bd_vivado_v32.log`，20:52–21:12，约 20 min，exit 0）：post-synth WNS +5.862；impl **WNS +2.643 / WHS +0.064**（TNS/THS 0，0 违例）；LUT **24,737**（46.50%）、FF **10,019**（9.42%）、BRAM **116.5/140**（83.21%）、DSP **74**（33.64%）。
+- 产物：`results/bit_v32/tessera_ps_v32.bit`（4045674 B，SHA256 `5738AE6B345588C0270BC7F9DF376A891A4C6651578F28D896234E3B6D010A82`）、`tessera_ps_v32.xsa`（1460051 B，SHA256 `E9AE04A7…0F060214D`）。
+- 上板（21:15–21:17，COM11+JTAG，`run_v32_board.ps1`）：`_program_v32.tcl` → `_v32_board_all.tcl`（无 RETRY）→ `_v32_verify_board.py`（`results/exp/hw_v32_verify.log`）：**5/5 贪心 48/48**（FirstNL/ROMEO/zzzzzzzz/ItWas/tessera 全 48/48）、T1 两次逐位一致、T1/T2 = tb RUN1/RUN3、T1/T2 ≠ 贪心、tokens 0..511。板上 cycles：tessera 2,910,281 / FirstNL 2,922,635 / ROMEO 2,922,635 / ItWas 3,032,423 / zzz 3,331,666。
+- E1/E2（`results/hw_measure_v32.{csv,log}`，并入 `hw_measure.csv` +21 → 191 行）：TTFT **1.131/1.131/1.244/1.359/1.720/2.166/3.172/2.916/5.588/8.831 ms**（NP 1/1/2/3/6/8/12/11/21/32）；TPOT **1.193–1.275 ms/tok**；e2e(ItWas,48) **60.650 ms / 791.4 tok/s**、e2e(NP1) 57.245 ms / 838.5 tok/s、e2e(NP32) 68.791 ms / 697.7 tok/s。
+- 精度：不变（v30/v31：old 2.64957 / new 2.52177 bpb）；**v32 为生产**。

@@ -29,6 +29,9 @@
 //                 bit9=1 表示 FIFO 空；读即弹出 FIFO 头。
 //    0x14 CYCLES  最近一次推理周期数低 16 位
 //    0x18 CYCLES  最近一次推理周期数高 16 位
+//    0x20 TOKCNT  v32：本次 start 以来已写入 TOKEN FIFO 的 token 数（16 位）
+//    0x24 TOKDROP v32：FIFO 满导致丢弃的 token 数（反压后应恒 0；用于核对）
+//    0x28 FIFOCNT v32：TOKEN FIFO 当前占用（0..16）
 //    0x40..0xC7F  LCDTXT 写：**兼容保留**。现在只把字节写进内部影子寄存器
 //                 （lcd_shadow_addr/data），不再写 lcd_text 的字符缓冲，写完立刻
 //                 由 b_pend 队列回 bvalid；窗口 = 3072 B，偏移按 3000 取模回卷。
@@ -488,6 +491,20 @@ module tess_axil_core #(
     end
   end
 
+  // v32：token 计数（每次 start 清零）——主机可核对：发出数 = 取走数 = n_gen。
+  // 反压后（sched 只在 ~fifo_full 时发 token）TOKDROP 应恒 0。
+  logic [15:0] tok_cnt, tok_drop_cnt;
+  always_ff @(posedge sys_clk) begin
+    if (!app_rst_n) begin
+      tok_cnt <= 16'd0; tok_drop_cnt <= 16'd0;
+    end else if (start_fire) begin
+      tok_cnt <= 16'd0; tok_drop_cnt <= 16'd0;
+    end else begin
+      if (tok_push)                 tok_cnt      <= tok_cnt + 16'd1;
+      if (token_valid && fifo_full) tok_drop_cnt <= tok_drop_cnt + 16'd1;
+    end
+  end
+
   // ============================================================ 片上调试抓取缓冲（TESS_DBG）
 `ifdef TESS_DBG
   // 目的：板上数值与 RTL 仿真不一致时，把**硬件内部真实数值**抓下来经 AXI 读回。
@@ -571,6 +588,9 @@ module tess_axil_core #(
       end
       12'h014: rd_data = {16'd0, perf_cycle[15:0]};
       12'h018: rd_data = {16'd0, perf_cycle[31:16]};
+      12'h020: rd_data = {16'd0, tok_cnt};
+      12'h024: rd_data = {16'd0, tok_drop_cnt};
+      12'h028: rd_data = {27'd0, fifo_cnt};
 `ifdef TESS_DBG
       12'h100: rd_data = dbg_buf[dbg_idx];                  // 调试抓取缓冲读口
       12'h104: rd_data = {16'd0, dbg_cnt, dbg_trig};        // 条数 + 触发状态
@@ -587,6 +607,7 @@ module tess_axil_core #(
     .clk(sys_clk), .rst_n(app_rst_n), .start(sched_start),
     .n_prompt(np_reg[6:0]), .n_gen(NGEN[7:0]),
     .sample_en(sample_en), .sample_t2(sample_t2),
+    .tok_ready(~fifo_full),
     .busy(busy), .done(done), .token_out(token_out), .token_valid(token_valid),
     .waddr(waddr), .wdata(wdata),
     .gaddr(gaddr), .gdata(gdata),
@@ -1093,7 +1114,6 @@ module tess_axil_core #(
   );
 
 endmodule
-
 
 
 
