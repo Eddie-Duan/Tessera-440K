@@ -33,7 +33,7 @@ for name, fn, c in rows:
         f"{o['bpb']:8.5f} {o['acc_pct']:8.3f} | {n['bpb']:8.5f} {n['acc_pct']:8.3f} | "
         f"{do:+8.5f} {dn:+8.5f} | {c['best_val_loss']:.4f}")
 lines.append("")
-lines.append("对照 L4F104 s10 fp32 代理：2.48292 / 2.30937（int4 L4F104 2.5050/2.3388，int4 代价 ≈ +0.022/+0.029）。")
+lines.append("对照 L4F104 s10 fp32 代理：2.48292 / 2.30937。int4 税参考 12/17 int4-per-row QAT（6k 步，L2F320）：+0.058 old / +0.066 new（步数/形状不同，仅量级）；按此估上述大形状 int4 净收益 ≈ 0~−0.02 bpb，需 int4 实训练证。")
 txt = "\n".join(lines)
 print(txt)
 (HERE / "shapesC_summary.txt").write_text(txt + "\n", encoding="utf-8")
