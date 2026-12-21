@@ -15,7 +15,9 @@ module tess_axil #(
   parameter integer NGEN = 48          // 每次推理产生的 token 总数（16 → 48；硬件上限 128）
 ) (
   (* X_INTERFACE_INFO = "xilinx.com:signal:clock:1.0 sys_clk CLK" *)
-  (* X_INTERFACE_PARAMETER = "XIL_INTERFACENAME sys_clk, ASSOCIATED_BUSIF S_AXI, ASSOCIATED_RESET rst_n, FREQ_HZ 50000000, PHASE 0.000" *)
+  // v33（12/21 提频）：FCLK_CLK0 请求 55 MHz，PS7 经 PLL 反算实际 54.545456 MHz（PCW_ACT_FPGA0=54.545456），
+  // 这里必须标成与 PS7 一致的 Hz 值（否则 BD 报 FREQ_HZ does not match、validate 失败）；50 MHz 时代为 50000000。
+  (* X_INTERFACE_PARAMETER = "XIL_INTERFACENAME sys_clk, ASSOCIATED_BUSIF S_AXI, ASSOCIATED_RESET rst_n, FREQ_HZ 54545456, PHASE 0.000" *)
   input  wire         sys_clk,
   (* X_INTERFACE_INFO = "xilinx.com:signal:reset:1.0 rst_n RST" *)
   (* X_INTERFACE_PARAMETER = "XIL_INTERFACENAME rst_n, POLARITY ACTIVE_LOW" *)

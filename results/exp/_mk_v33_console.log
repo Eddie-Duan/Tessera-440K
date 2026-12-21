@@ -1,0 +1,17 @@
+[v33-golden] zzzzzzzz: first8=[90, 107, 79, 120, 237, 66, 109, 2]
+[v33-golden] First:
+
+: first8=[39, 117, 61, 345, 121, 73, 486, 79]
+[v33-golden] ROMEO:: first8=[2, 39, 93, 162, 165, 66, 61, 220]
+[v33-golden] tessera!: first8=[0, 31, 2, 66, 61, 220, 98, 39]
+[v33-golden] It was the best of times, it was: first8=[98, 121, 73, 486, 79, 120, 237, 106]
+[v33] golden == v32 golden (逐位一致)
+[v33] _v33_tb_runs.json
+[v33] ps7_init_v33.tcl <- XSA:ps7_init.tcl (27455 chars, 含 54.545 配置)
+[v33] _program_v33.tcl <- _program_v32.tcl
+[v33] _v33_board_all.tcl <- _v32_board_all.tcl
+[v33] _v33_verify_board.py <- _v32_verify_board.py
+[v33] run_e1e2_v33.ps1 <- run_e1e2_v32.ps1
+[v33] run_v33_board.ps1 <- run_v32_board.ps1
+[v33] _merge_hw_measure_v33.py（时钟 54545.45，E0 文案已换）
+[v33] scripts done。

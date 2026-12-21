@@ -690,6 +690,7 @@ v16 判平（old 略正、new 略负）；且 F448_30k 不及 F448_8k（new128 �
 | 97 | v30 收尾：工具链默认形状切到生产 L4F104（12/18 23:58–12/19 00:05） | `_patch_sec29_default.py`、`_p1_tools_runall_default_l4.log`、`_p1_tools_runall_l2_after_default.log`、`_p1_tools_runall_default_l4_rerun.log` | `ref_int` 默认 4/104；`trained.npz`/`trained_distill.npz` = L4F104 ckpt（7A322713…）；裸 `run_all.py` exit 0 11/11、产物与部署逐字节同（w.mem 80DD6518…、golden C996D12D…；params.svh 3C44E383… 仅注释来源行差异）；L2F320 回归（env + trained_bpe_i8_v27.npz）exit 0（w.mem 36483128…）→ 恢复默认回 L4F104；docs §29.12 + README/66 口径 |
 | 98 | v31：attn/SwiGLU 流水 + L3F176 实验（12/19 10:21–10:37） | `rtl/sched.sv`（PT/score/AV/SwiGLU 流水；副本 `Tessera-440K-pipe`，task-16）；`_fill_v31_tb_golden.py`、`_mk_v31_scripts.py`；`_run_l3_train.py`、`_eval_l3.py`；`ref_int.ALLOWED_SHAPES` 加 (3,176)；`tess_pkg` **TESS_L3F176** 宏 | **L3F176 负**：old 2.64232 / new 2.52864、new acc 21.05% vs v30 21.40%（CI 不重叠）→ 关闭不部署；**流水正**：prefill(12) 210,664→**178,152（−15.43%）**、decode 63,685→**59,082（−7.23%）**、attn 82,016→54,496、SwiGLU 13,108→8,116、tb_model 656,460→591,724；bit-exact（sim 10/10、compare_e2e 8 步 × 512 逐值相等）；构建 WNS +2.944、LUT 21163、BRAM 116.5、DSP 74；**上板通过**（5/5 48/48、T1/T2=tb）；生产 **v31** | ✅ 流水正、L3F176 负 | `results/exp/v31_sim.log`、`v31_cycles_summary.log`、`hw_v31_all.log`、`eval_l3f176.json`、`docs/90` §30 |
 | 99 | v32：P1 softmax_row 流水 + P2 FIFO 反压/token 计数（12/21 20:24–21:20） | `rtl/softmax_row.sv`（重写：E 流式/DIV 32 行并行/P 流式 + `prenorm`）、`rtl/sched.sv`（`prenorm=1'b1`、`tok_ready` + S_FIN 门控）、`rtl/tess_axil.sv`（`~fifo_full`→tok_ready、`0x20 TOKCNT/0x24 TOKDROP/0x28 FIFOCNT`）、`rtl/tess_top.sv`/tb 接 `1'b1`、`tb/tb_axil.sv`（+3 项）、`tb/tb_softmax.sv`（phase1/2）、`_mk_v32_scripts.py`、`_merge_hw_measure_v32.py`、`run_v32_board.ps1`、`_v32_tb_runs.json`、`_run_cycles_v32.log` | prefill(12) 178,152→**158,568**（−11.0%）；decode 59,082→**58,506**（−0.97%）；tb_axil 117/117（CYCLES=143,299）；tb_model 591,724→568,103；tb_softmax 86+48；构建 20:52–21:12（20 min）post-synth WNS +5.862、impl **+2.643/+0.064**、LUT 24,737、FF 10,019、BRAM 116.5、DSP 74；bit `5738AE6B…`；上板 21:15 **5/5 贪心 48/48（FirstNL 48/48）**、T1/T2 一致；E1/E2 TTFT 1.131–8.831 ms、TPOT 1.193–1.275 ms、e2e(ItWas,48) 60.650 ms/791.4 tok/s | v32 为生产；P1/P2 达成；P3 提频待评估 |
+| 100 | v33：P3 提频 50→54.545 MHz（12/21 21:26–21:59） | `scripts/bd.tcl`（`PCW_FPGA0_PERIPHERAL_FREQMHZ` 50→55）、`rtl/tess_axil.sv`/`.v`（`FREQ_HZ` 50000000→54545456）、`_mk_v33_scripts.py`、`ps7_init_v33.tcl`、`run_v33_board.ps1`、`_v33_*`、`run_e1e2_v33.ps1`、`_merge_hw_measure_v33.py`、`results/bit_v33/`、`results/hw_v33_all.log`、`results/hw_measure_v33.{csv,log}`、`results/exp/v33_sim.log` | PS7 实际 **54.545456 MHz**；`FREQ_HZ` 不匹配导致第一次构建失败（`[BD 41-238]`）→ 改 54545456 后 24 min 成功；impl **WNS +1.256 / WHS +0.067**（0 违例）、post-synth +4.220；LUT 24,739、FF 10,019、BRAM 116.5、DSP 74；bit `AA7B0860…2DDAEF`（4,045,674 B）、xsa `E0DDC2AE…21D2C`；sim 10/10 ALL PASS；上板 **5/5 48/48 无 RETRY**、T1/T2 逐位一致；E1/E2：TTFT 1.037–8.095 ms、TPOT 1.094–1.169 ms/tok、e2e(ItWas) 55.596 ms/863.3 tok/s、e2e(NP32) 63.059 ms/761.1 tok/s（较 v32 ×0.9166，−8.3%）；`hw_measure.csv` +21 → 212 行；**无 RTL 逻辑/权重/golden 变化** | 正（墙钟 −8.3%）→ **v33 = 生产**；余量 ≈57.3 MHz；回退 v33→v32 换 bit+旧 ps7_init；`docs/90` §32 |
 | — | **未执行/未做** | ① S0-30k 对照（大概率复现 v16）；★ 精确 RMSNorm 已做（v27，§21/§22）；② byte-on-corpus_v2 对照（BPE 归因）；③ 更强 seq128 teacher / 更大模型；④ FFN>320（int8 下 ROM 393,216 B = 6×16,384×32 已满，需重排/外挂）；⑤ `docs/50` E0–E7：E1/E2 已测（§14.1）、v22 流水化（§14）、E6 双缓冲（v23，§15）、E5 行并行（v24，§16）、LM Head 流水（v25，§17）、softmax 流水（v26，§18）、**C 64-bit 权重口已构建（v28，§23）**、**B attn/SwiGLU 流水已做并上板（v31，§30）**；E7 合并、attn 行并行（行 D）未做；⑥ 板级 v28 上板验收（12/17 22:08 已完成）；⑦ 板级采样温度复核（v21 沿用 v18 shift 11/12，tb/板已一致）；**⑧ 精度方向容量/结构探针已做（§20）**；**v27/v30 精度部署已完成（§21/§22、§29）**；**形状多种子已确证 L4F104/L3F176（§27.4c2）；L4F104 int8 重训 + RTL 层循环（P1）已做并上板（v30，§29）；L3F176 int8 实验（12/19）负 → 关闭；v30 上 attn/SwiGLU 流水已做并上板（v31，§30）；**P1 softmax 流水 + P2 FIFO 反压/token 计数已做并上板（v32，§31）** | — | 留给下一轮，按需授权 | `docs/50_technique.md`、`docs/65` §3.6 |
 
 ---
@@ -1986,3 +1987,46 @@ TTFT(ms)：NP1 **2.114**、NP2 2.235、NP3 2.358、NP6 2.748、NP8 3.358、NP11 
 - **v32 = 生产**（v30 权重 + v31 流水 + P1/P2）；回退 v32→v31 只换 bit（`results/bit_v31/tessera_ps_v31.bit`）。
 - 下一步：**P3 提频 50→55 MHz**（WNS +2.643 → 理论 ≈56.4 MHz；55 MHz 留 ~1.6 ns 余量）——需改 `scripts/bd.tcl` 的 `PCW_FPGA0_PERIPHERAL_FREQMHZ`（line 117）并重建，XSA 重新导出 ps7_init.tcl；固件 `[5] ... @50MHz` 文本为旧常量（TTFT/TPOT 为 XTime 墙钟不受影响）。
 
+---
+
+## 32. v33：P3 提频（FCLK0 请求 55 → 实际 54.545456 MHz）（12/21 21:26–21:59）
+
+### 32.1 动机与改动
+- 动机：v32 实现后 50 MHz 下 WNS **+2.643 ns**（关键路径 ≈17.36 ns → 上限 ≈57.6 MHz）；P3 = 提频到 55 MHz 请求（PS7 PLL 实际 **54.545456 MHz**；周期 18.333 ns，×0.9166 墙钟）。
+- 改动（**无 RTL 逻辑改动、无权重/语义/golden 变化**）：
+  - `scripts/bd.tcl`：`CONFIG.PCW_FPGA0_PERIPHERAL_FREQMHZ {50}` → `{55}`；PS7 反算实际 54.545456 MHz。
+  - `rtl/tess_axil.sv` + `rtl/tess_axil.v`：`X_INTERFACE_PARAMETER` 的 `FREQ_HZ 50000000` → `54545456`（BD 必须与 FCLK 实际频率一致，否则 validate 报 `[BD 41-238] FREQ_HZ does not match`）。
+  - `_mk_v33_scripts.py`（新）：从新 XSA 解 `ps7_init_v33.tcl` + 生成 `_program_v33.tcl`/`_v33_board_all.tcl`/`_v33_verify_board.py`/`run_e1e2_v33.ps1`/`run_v33_board.ps1`/`_merge_hw_measure_v33.py`（时钟系数 54545.45）；**关键**：旧 ps7_init 会把 FCLK 配回 50 MHz，上板必须 source 新 XSA 的解（新表 `0xF8000170 = 0x00102100`，旧表 `0x00600600`）。
+
+### 32.2 构建（`results/bd_vivado_v33.log`、`results/exp/bd_v33_console.log`）
+- **第一次构建失败（1 min）**：`BD_V33_EXIT=1`；`[BD 41-238] FREQ_HZ does not match between /tess_axil_0/sys_clk(50000000) and /processing_system7_0/FCLK_CLK0(54545456)` → 改 `FREQ_HZ` 后重跑。
+- 第二次（21:29–21:51，**24 min**，`BD_V33_EXIT=0`）：
+  - `=== PS7 PCW_ACT_FPGA0_PERIPHERAL_FREQMHZ = 54.545456 ===`；post-synth WNS **+4.220 ns**；
+  - impl **WNS +1.256 ns / WHS +0.067 ns**（TNS/THS 0，0 违例；路由 estimate WNS=1.257）；
+  - 资源：Slice LUT **24,739**（46.50%）、FF **10,019**（9.42%）、BRAM **116.5**（83.21%）、DSP **74**（33.64%）—— 逻辑同 v32，几乎不变；
+  - bit `results/bit_v33/tessera_ps_v33.bit`（4,045,674 B，SHA256 `AA7B08601471B6A43BA6D17323565ABA5451E9E586EC615C632D0D4A812DDAEF`）；
+  - xsa `results/bit_v33/tessera_ps_v33.xsa`（1,472,467 B，SHA256 `E0DDC2AE196DEFAB4C5F6118653207E898FD59DF152BDCE3C9021E368AE21D2C`）；`prj/tessera_ps/tessera_ps_v33.{bit,xsa}` 副本。
+
+### 32.3 仿真（v33 重跑，`results/exp/v33_sim.log`）
+- `pwsh -File scripts/sim.ps1` → **ALL PASS**（10/10；RTL 逻辑同 v32）：tb_axil 117/117、tb_gemm_row 840/840（1715）、tb_gemm_simple 16/16（28）、tb_kv 4096/4096、tb_lcd_text 16/16、tb_model E2E PASS（8 步 × 512 logits）、tb_norm 84/84（387）、tb_sample PASS（greedy == golden）、tb_softmax PASS（phase1 16/16 86 + phase2 48/48 48）、tb_uart 5/5。
+- golden：`golden_v33_board.json` 与 v32 逐位一致（`_mk_v33_scripts.py` 断言）。
+
+### 32.4 上板验收（COM11 + JTAG，21:57–21:59；`results/hw_v33_all.log`、`results/exp/hw_v33_verify.log`）
+- 烧写 `_program_v33.tcl`（source `results/exp/ps7_init_v33.tcl`）成功 → `_v33_board_all.tcl` → **无 RETRY、无缺 token**；`_v33_verify_board.py`：**5/5 贪心 48/48**（tessera/FirstNL/ROMEO/ItWas/zzz）、T1 两次逐位一致、T1/T2 = tb RUN1/RUN3、tokens 0..511。
+- 板上 `[5] cycles`：tessera 2,910,281 / FirstNL 2,922,635 / ROMEO 3,036,774 / ItWas 3,032,423 / zzz 3,990,150；sample1 3,017,697（两次同）、sample2 3,042,270。
+  - 注：固件 `[5] done, cycles=… (ms @50MHz)` 里的 ms 是旧 50 MHz 换算（仅显示）；TTFT/TPOT/e2e 由 `XTime` 墙钟测，真值见下。
+
+### 32.5 E1/E2（`results/hw_measure_v33.{csv,log}`；20 次全确定，并入 `hw_measure.csv` +21 → 212 行）
+| NP | 1 | 1 | 2 | 3 | 6 | 8 | 12 | 11 | 21 | 32 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| TTFT v33 (ms) | 1.037 | 1.037 | 1.140 | 1.246 | 1.577 | 1.985 | 2.907 | 2.673 | 5.122 | 8.095 |
+| TTFT v32 (ms) | 1.131 | 1.131 | 1.244 | 1.359 | 1.720 | 2.166 | 3.172 | 2.916 | 5.588 | 8.831 |
+| TPOT v33 (ms) | 1.094 | 1.094 | 1.096 | 1.099 | 1.106 | 1.111 | 1.121 | 1.118 | 1.142 | 1.169 |
+| TPOT v32 (ms) | 1.193 | 1.193 | 1.196 | 1.199 | 1.207 | 1.212 | 1.222 | 1.220 | 1.246 | 1.275 |
+- e2e（48 tok）：NP1 **52.474 ms / 914.7 tok/s**（v32 57.245 ms / 838.5）；NP12(ItWas) **55.596 ms / 863.3 tok/s**（v32 60.650 ms / 791.4）；NP32 **63.059 ms / 761.1 tok/s**（v32 68.791 ms / 697.7）。TTFT/TPOT 相对 v32 比值 0.9166–0.917，与 50/54.545 = 0.9166 吻合。
+- E0 行（merge 脚本）：cycles_prefill = TTFT × 54,545.45、cycles_avg_token = TPOT × 54,545.45 —— ItWas 的 TTFT 2.907 ms × 54,545.45 = 158,560 ≈ 仿真 prefill 158,568 ✓；TPOT 1.121 ms × 54,545.45 ≈ 61,150 拍/词（含固件/采集开销；纯仿真 decode 58,506 拍/词，v32 的 ×50,000 指标 61,100 同口径）。
+
+### 32.6 结论与回退
+- **P3 达成**：50 → 54.545 MHz（请求 55），WNS **+1.256 ns**（0 违例），上板 5/5 48/48、20 次确定性；墙钟 **−8.3%**（TTFT 1.131–8.831→1.037–8.095 ms；TPOT 1.193–1.275→1.094–1.169；e2e(ItWas) 60.650→55.596 ms；e2e(NP32) 68.791→63.059 ms）；无 RTL 逻辑/权重/语义/golden 变化。
+- 余量：54.545 MHz 下 WNS +1.256 → 理论上限 ≈ **57.3 MHz**；再提需先压路径（如 SM2 剩余 13,472 拍 / 16-lane）。回退：v33→v32 只换 bit（`results/bit_v32/tessera_ps_v32.bit`）+ 旧 ps7_init（50 MHz）；v33 权重/golden 同 v30–v32。
+- 产物：`results/bit_v33/`、`results/hw_v33_all.log`、`results/exp/hw_v33_verify.log`、`results/hw_measure_v33.{csv,log}`、`results/exp/v33_sim.log`、`results/exp/_mk_v33_scripts.py`、`results/exp/ps7_init_v33.tcl`、`_v33_*.tcl/py`、`run_e1e2_v33.ps1`、`run_v33_board.ps1`。

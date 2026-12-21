@@ -572,3 +572,8 @@ int8→int4 的收益与代价（v20 构建、cycles、板级复核）见 `docs/
 - **sched**：softmax 实例 `.prenorm(1'b1)`（PT 平移后行 max=100）；新增 `tok_ready` 端口，`S_FIN` 内 `if (tok_ready)` 才 `token_out<=best_n; token_valid<=1` 并推进，否则留在 S_FIN（FIFO 满时停等，不再静默丢 token）。
 - **tess_axil**：`.tok_ready(~fifo_full)`；新计数器 `tok_cnt`（`tok_push` 时 +1，start 清零）、`tok_drop_cnt`（`token_valid && fifo_full`，反压后恒 0）；读口 `0x20 TOKCNT`、`0x24 TOKDROP`、`0x28 FIFOCNT`（当前占用 0..16）。`tess_top`/tb 接 `tok_ready=1'b1`。
 - 性能：prefill(12) **158,568** 拍（v31 178,152，−11.0%；attn 54,496→34,912、SM2 33,056→13,472）、decode **58,506** 拍/词（v31 59,082，−1.0%）；LUT 21,163→24,737、FF 7,003→10,019（32 行缓冲 + 并行除法 + 计数器）；精度/语义/golden 不变（`docs/90` §31）。
+
+## 24. v33：P3 提频（12/21；时钟架构）
+- 时钟树：PS7 FCLK_CLK0 → `tess_axil_0/sys_clk`（AXI-Lite 异步桥 `s00_couplers`）→ `tess_axil` → `tess_top`/`sched`/`lcd_text`；v33 把 FCLK0 由 50 → 54.545456 MHz（请求 55，PS7 PLL 反算）；LCD 像素时钟 = sys_clk/2 由此随之 → ~27.3 MHz（800×480 刷新率 ~42 Hz 仍满足）。
+- BD 接口属性 `FREQ_HZ` 与 FCLK 实际值绑定：`tess_axil.{sv,v}` 改 54545456 才能过 validate；`ps7_init` 必须用新 XSA 那份（旧值把 FCLK0 分频写回 50 MHz）。
+- 逻辑/时序路径不变：WNS +1.256 ns @54.545 MHz；见 `docs/90` §32。

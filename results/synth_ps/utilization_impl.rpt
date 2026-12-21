@@ -1,7 +1,7 @@
 Copyright 1986-2020 Xilinx, Inc. All Rights Reserved.
 -------------------------------------------------------------------------------------------------------------------------------
 | Tool Version : Vivado v.2020.2 (win64) Build 3064766 Wed Nov 18 09:12:45 MST 2020
-| Date         : Mon Dec 21 21:12:58 2026
+| Date         : Mon Dec 21 21:51:33 2026
 | Host         : EddieDuanLegionY7000P running 64-bit major release  (build 9200)
 | Command      : report_utilization -file C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K/results/synth_ps/utilization_impl.rpt
 | Design       : system_wrapper
@@ -31,8 +31,8 @@ Table of Contents
 +----------------------------+-------+-------+-----------+-------+
 |          Site Type         |  Used | Fixed | Available | Util% |
 +----------------------------+-------+-------+-----------+-------+
-| Slice LUTs                 | 24737 |     0 |     53200 | 46.50 |
-|   LUT as Logic             | 23191 |     0 |     53200 | 43.59 |
+| Slice LUTs                 | 24739 |     0 |     53200 | 46.50 |
+|   LUT as Logic             | 23193 |     0 |     53200 | 43.60 |
 |   LUT as Memory            |  1546 |     0 |     17400 |  8.89 |
 |     LUT as Distributed RAM |  1488 |     0 |           |       |
 |     LUT as Shift Register  |    58 |     0 |           |       |
@@ -69,13 +69,13 @@ Table of Contents
 +--------------------------------------------+-------+-------+-----------+-------+
 |                  Site Type                 |  Used | Fixed | Available | Util% |
 +--------------------------------------------+-------+-------+-----------+-------+
-| Slice                                      |  7747 |     0 |     13300 | 58.25 |
-|   SLICEL                                   |  5201 |     0 |           |       |
-|   SLICEM                                   |  2546 |     0 |           |       |
-| LUT as Logic                               | 23191 |     0 |     53200 | 43.59 |
+| Slice                                      |  7829 |     0 |     13300 | 58.86 |
+|   SLICEL                                   |  5275 |     0 |           |       |
+|   SLICEM                                   |  2554 |     0 |           |       |
+| LUT as Logic                               | 23193 |     0 |     53200 | 43.60 |
 |   using O5 output only                     |     8 |       |           |       |
-|   using O6 output only                     | 16554 |       |           |       |
-|   using O5 and O6                          |  6629 |       |           |       |
+|   using O6 output only                     | 16558 |       |           |       |
+|   using O5 and O6                          |  6627 |       |           |       |
 | LUT as Memory                              |  1546 |     0 |     17400 |  8.89 |
 |   LUT as Distributed RAM                   |  1488 |     0 |           |       |
 |     using O5 output only                   |     0 |       |           |       |
@@ -86,10 +86,10 @@ Table of Contents
 |     using O6 output only                   |    54 |       |           |       |
 |     using O5 and O6                        |     4 |       |           |       |
 | Slice Registers                            | 10019 |     0 |    106400 |  9.42 |
-|   Register driven from within the Slice    |  6660 |       |           |       |
-|   Register driven from outside the Slice   |  3359 |       |           |       |
-|     LUT in front of the register is unused |  1284 |       |           |       |
-|     LUT in front of the register is used   |  2075 |       |           |       |
+|   Register driven from within the Slice    |  6647 |       |           |       |
+|   Register driven from outside the Slice   |  3372 |       |           |       |
+|     LUT in front of the register is unused |  1324 |       |           |       |
+|     LUT in front of the register is used   |  2048 |       |           |       |
 | Unique Control Sets                        |   330 |       |     13300 |  2.48 |
 +--------------------------------------------+-------+-------+-----------+-------+
 * * Note: Available Control Sets calculated as Slice * 1, Review the Control Sets Report for more information regarding control sets.

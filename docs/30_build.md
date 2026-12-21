@@ -369,3 +369,8 @@ CONFIG.PCW_UART0_BAUD_RATE {115200}
 - 烧录：`xsdb.bat results\_program_v32.tcl`（bit `results/bit_v32/tessera_ps_v32.bit` + 安静固件 ELF `prj/vitis_gui/tess_app/Debug/tess_app.elf`）。
 - 结果（21:15–21:17）：**上板通过**；5/5 贪心 48/48（FirstNL 48/48，无 RETRY）、T1/T2 = tb RUN1/RUN3；TTFT 1.131–8.831 ms（NP 1→32）、TPOT 1.193–1.275 ms/tok、e2e(ItWas,48) 60.650 ms / 791.4 tok/s；`hw_measure.csv` 191 行。
 - 回退：v32→v31 只换 bit（同权重/golden）：`results/bit_v31/tessera_ps_v31.bit`；v31→v30 只换 bit：`results/bit_v30/tessera_ps_v30.bit`。
+
+## 23. v33（P3 提频 54.545456 MHz）构建与上板（12/21 21:26–21:59）
+- 改 `scripts/bd.tcl` 的 `PCW_FPGA0_PERIPHERAL_FREQMHZ` 50→55（PS7 反算 54.545456 MHz）；`rtl/tess_axil.sv`/`.v` 的 `FREQ_HZ` 改 54545456（否则 `[BD 41-238]` validate 失败）；`_mk_v33_scripts.py` 从新 XSA 解 `ps7_init_v33.tcl` 生成全套脚本。
+- 构建（~24 min，`results/bd_vivado_v33.log`）：post-synth WNS +4.220；impl **WNS +1.256 / WHS +0.067**；LUT 24,739（46.50%）、FF 10,019、BRAM 116.5、DSP 74；bit `results/bit_v33/tessera_ps_v33.bit`（4,045,674 B，SHA256 `AA7B0860…2DDAEF`）；xsa 1,472,467 B。
+- 上板：`_program_v33.tcl`（source `results\exp\ps7_init_v33.tcl`，旧 ps7_init 会把 FCLK 配回 50 MHz）→ `_v33_board_all.tcl` → `_v33_verify_board.py` → 重烧 → `run_e1e2_v33.ps1 -Port COM11` → `_merge_hw_measure_v33.py`；`hw_measure.csv` +21 → 212 行。

@@ -18,7 +18,7 @@
 #    prj/tessera_ps/tessera_ps.runs/impl_1/system_wrapper.bit   比特流
 #
 #  BD 结构：
-#    processing_system7 (FCLK_CLK0 = 50 MHz / UART0 MIO14..15 115200 = 板上 CH340 控制台
+#    processing_system7 (FCLK_CLK0 = 55 MHz（v33 P3 提频，12/21；v32 及以前为 50）/ UART0 MIO14..15 115200 = 板上 CH340 控制台
 #                        / UART1 MIO48..49 115200 保留 / M_AXI_GP0)
 #                        两者参考时钟都从 IO PLL 显式取 100 MHz（PCW_UART_PERIPHERAL_FREQMHZ=100）
 #      └─ M_AXI_GP0 ─ axi_interconnect (1 SI / 1 MI) ─ tess_axil/S_AXI @0x43C0_0000
@@ -108,13 +108,17 @@ if {$ps eq ""} { error "PS7 IP 创建失败" }
 #     DIVISOR=18），时钟本来就在跑。但这条配置原先只是 IP 默认值，重建 BD 时
 #     一旦默认值随 IP 版本/顺序变化就会悄悄变成别的值，所以在这里显式固定：
 #       PCW_UART_PERIPHERAL_FREQMHZ = 100 MHz、CLKSRC = IO PLL、UART0 115200。
-#   FCLK_CLK0 仍然是 50 MHz（PL 侧 AXI 时序按 50 MHz 收敛，不能动）。
+#   FCLK_CLK0：v32 及以前 50 MHz（PL 侧 AXI 时序按 50 MHz 收敛）；**v33（P3 提频，12/21）改 55 MHz**：
+#   v32 后 WNS +2.643 ns（周期 20 ns）→ 理论极限 ≈56.4 MHz；55 MHz（周期 18.18 ns）留 ~1.6 ns 余量。
+#   注意：请求 55 MHz 时 PS7 经 PLL 反算的实际 FCLK0 = 54.545456 MHz（PCW_ACT_FPGA0=54.545456）；
+#   所以 rtl/tess_axil.sv/.v 里 sys_clk 的 X_INTERFACE_PARAMETER FREQ_HZ 必须同步改成 54545456，
+#   否则 validate_bd_design 报 FREQ_HZ does not match（tess_axil 50000000 vs FCLK_CLK0 54545456）。
 set_property -dict [list \
   CONFIG.PCW_USE_M_AXI_GP0 {1} \
   CONFIG.PCW_USE_S_AXI_HP0 {0} \
   CONFIG.PCW_EN_CLK0_PORT {1} \
   CONFIG.PCW_EN_RST0_PORT {1} \
-  CONFIG.PCW_FPGA0_PERIPHERAL_FREQMHZ {50} \
+  CONFIG.PCW_FPGA0_PERIPHERAL_FREQMHZ {55} \
   CONFIG.PCW_USE_FABRIC_INTERRUPT {0} \
   CONFIG.PCW_UART1_PERIPHERAL_ENABLE {1} \
   CONFIG.PCW_UART1_UART1_IO {MIO 48 .. 49} \

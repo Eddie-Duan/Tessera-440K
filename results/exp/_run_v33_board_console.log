@@ -1,0 +1,30 @@
+[1/5] 烧写 v33（_program_v33.tcl）...
+      OK（_prog_v33.log）
+[2/5] 上板对拍（_v33_board_all.tcl：5 greedy + T1/T2）...
+      OK（hw_v33_all.log）
+[3/5] 校验（_v33_verify_board.py）...
+greedy_FirstNL: OK 48/48  n=48
+greedy_ROMEO: OK 48/48  n=48
+greedy_zzzzzzzz: OK 48/48  n=48
+greedy_ItWas: OK 48/48  n=48
+greedy_tessera: OK 48/48  n=48
+greedy: 5/5 -> ALL 48/48
+sample T1 deterministic: True first8: [90, 68, 187, 92, 121, 68, 178, 94]
+sample T2 first8: [113, 2, 200, 66, 359, 180, 108, 143]
+T1 == tb RUN1: True | T2 == tb RUN3: True
+T1 differs greedy: True | T2 differs greedy: True
+all tokens 0..511: True
+
+[4/5] 重烧 + E1/E2（run_e1e2_v33.ps1 -Port COM11，约 2 分钟）...
+      OK（hw_measure_v33.csv/log）
+[5/5] 合并 hw_measure.csv ...
+  File "C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\exp\_merge_hw_measure_v33.py", line 29
+    "notes": ""v33 生产（L4F104 权重同 v30；RTL 同 v32：P1 softmax_row 流水 + P2 FIFO 反压/计数；**P3 提频：FCLK0 请求 55 → PS7 反算 54.545456 MHz**）：拍数同 v32（prefill(12) 158,568；decode 均值 58,506 拍/词）；墙钟 = 拍数 / 54.545 MHz（较 v32 ×0.9166）；精度同 v30（old 2.64957 / new 2.52177）""})
+                     ^
+SyntaxError: invalid character '（' (U+FF08)
+Exception: C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\exp\run_v33_board.ps1:44
+Line |
+  44 |  if ($LASTEXITCODE -ne 0) { throw 'merge failed' }
+     |                             ~~~~~~~~~~~~~~~~~~~~
+     | merge failed
+

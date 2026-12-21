@@ -393,3 +393,8 @@ GEMM 输出上，救不了起点精度；emb 占参数量的 16.6%，留 int8 �
 - 上板（21:15–21:17，COM11+JTAG，`run_v32_board.ps1`）：`_program_v32.tcl` → `_v32_board_all.tcl`（无 RETRY）→ `_v32_verify_board.py`（`results/exp/hw_v32_verify.log`）：**5/5 贪心 48/48**（FirstNL/ROMEO/zzzzzzzz/ItWas/tessera 全 48/48）、T1 两次逐位一致、T1/T2 = tb RUN1/RUN3、T1/T2 ≠ 贪心、tokens 0..511。板上 cycles：tessera 2,910,281 / FirstNL 2,922,635 / ROMEO 2,922,635 / ItWas 3,032,423 / zzz 3,331,666。
 - E1/E2（`results/hw_measure_v32.{csv,log}`，并入 `hw_measure.csv` +21 → 191 行）：TTFT **1.131/1.131/1.244/1.359/1.720/2.166/3.172/2.916/5.588/8.831 ms**（NP 1/1/2/3/6/8/12/11/21/32）；TPOT **1.193–1.275 ms/tok**；e2e(ItWas,48) **60.650 ms / 791.4 tok/s**、e2e(NP1) 57.245 ms / 838.5 tok/s、e2e(NP32) 68.791 ms / 697.7 tok/s。
 - 精度：不变（v30/v31：old 2.64957 / new 2.52177 bpb）；**v32 为生产**。
+
+## 22. v33（P3 提频 54.545456 MHz）仿真 + 上板（12/21 21:26–21:59）
+- 仿真：`pwsh -File scripts/sim.ps1` → **ALL PASS**（10/10，RTL 逻辑同 v32；`results/exp/v33_sim.log`）；golden `golden_v33_board.json` 与 v32 逐位一致。
+- 构建：`scripts/bd.tcl` 请求 55 MHz → PS7 实际 **54.545456 MHz**；impl **WNS +1.256 / WHS +0.067**（0 违例）；LUT 24,739、FF 10,019、BRAM 116.5、DSP 74；bit `results/bit_v33/tessera_ps_v33.bit`（SHA256 `AA7B0860…2DDAEF`）。
+- 上板：`_program_v33.tcl`（source `ps7_init_v33.tcl`）→ `_v33_board_all.tcl` → `_v33_verify_board.py`：**5/5 贪心 48/48**、T1 两次一致、T1/T2 = tb RUN1/RUN3；E1/E2：TTFT **1.037–8.095 ms**、TPOT **1.094–1.169 ms/tok**、e2e(ItWas,48) **55.596 ms / 863.3 tok/s**（详见 `docs/90` §32）。

@@ -8,7 +8,7 @@
 //    * 计算通路一行不改：sched / gemm_row / norm_rms / softmax_row / rope /
 //      lcd_text 全部原样例化，tess_top 也保持原样（仿真仍用 tess_pkg 那套）。
 //    * 外围改由 PS 控制：
-//        - 时钟/复位来自 PS（FCLK_CLK0 = 50 MHz、proc_sys_reset）
+//        - 时钟/复位来自 PS（FCLK_CLK0：v32 及以前 50 MHz，v33 起 54.545 MHz（请求 55，PS7 PLL 反算 54.545456）；proc_sys_reset）
 //        - 不再上电自动 start，改成 AXI 写 CTRL.start 触发一次 prefill
 //        - prompt 从 ROM 变成 32×9 的 BRAM（v21 BPE：9-bit token id），PS 逐个 token 写入
 //        - 生成的 token 进 16 深 9-bit FIFO，等 PS 读 TOKEN（不再直接推串口）
@@ -39,7 +39,7 @@
 //                 这条细碎写路径把 PS 挂死。
 //                 0xC80..0xFFF 等未映射偏移一律"读回 0 / 写忽略"，但必须回 bvalid/rvalid
 //
-//  CDC 说明：AXI 侧与 PL 同属 sys_clk（同一块 FCLK_CLK0 = 50 MHz），
+//  CDC 说明：AXI 侧与 PL 同属 sys_clk（同一块 FCLK_CLK0：v32 及以前 50 MHz，v33 起 54.545 MHz），
 //            所以全部寄存器都在一个时钟域里，不需要同步器；PS 侧 AXI 时序
 //            由 M_AXI_GP0 → axi_interconnect 在同一个时钟上完成。
 // ============================================================================
@@ -59,7 +59,8 @@ module tess_axil_core #(
 ) (
   // ---- 时钟 / 复位（来自 PS）----
   (* X_INTERFACE_INFO = "xilinx.com:signal:clock:1.0 sys_clk CLK" *)
-  (* X_INTERFACE_PARAMETER = "XIL_INTERFACENAME sys_clk, ASSOCIATED_BUSIF S_AXI, ASSOCIATED_RESET rst_n, FREQ_HZ 50000000, PHASE 0.000" *)
+  // v33（12/21 提频）：与 PS7 实际 FCLK0 = 54.545456 MHz 对齐（请求 55，PLL 反算 54.545456；50 MHz 时代为 50000000）
+  (* X_INTERFACE_PARAMETER = "XIL_INTERFACENAME sys_clk, ASSOCIATED_BUSIF S_AXI, ASSOCIATED_RESET rst_n, FREQ_HZ 54545456, PHASE 0.000" *)
   input  logic        sys_clk,
   (* X_INTERFACE_INFO = "xilinx.com:signal:reset:1.0 rst_n RST" *)
   (* X_INTERFACE_PARAMETER = "XIL_INTERFACENAME rst_n, POLARITY ACTIVE_LOW" *)
@@ -1114,7 +1115,6 @@ module tess_axil_core #(
   );
 
 endmodule
-
 
 
 
