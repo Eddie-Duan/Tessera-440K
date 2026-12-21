@@ -1,0 +1,37 @@
+attempting to launch hw_server
+
+****** Xilinx hw_server v2020.2
+  **** Build date : Nov 18 2020 at 10:01:48
+    ** Copyright 1986-2020 Xilinx, Inc. All Rights Reserved.
+
+INFO: hw_server application started
+INFO: Use Ctrl-C to exit hw_server application
+
+
+
+****** Xilinx hw_server v2020.2
+
+  **** Build date : Nov 18 2020 at 10:01:48
+
+    ** Copyright 1986-2020 Xilinx, Inc. All Rights Reserved.
+
+
+
+INFO: hw_server application started
+
+INFO: Use Ctrl-C to exit hw_server application
+
+
+
+
+INFO: To connect to this hw_server instance use url: TCP:127.0.0.1:3121
+
+
+
+DBG mrd50_ms=32
+DBG rawmrd50_ms=26
+DBG FirstNL att=1 ms=60 n=48 : 39 117 61 345 121 73 486 79 120 237 106 117 80 109 80 110 116 62 231 121 73 486 79 120 237 106 117 302 2 62 459 98 248 121 73 486 79 120 237 106 117 80 109 80 110 116 62 231
+DBG FirstNL att=2 ms=85 n=48 : 39 117 61 345 121 73 486 79 120 237 106 117 80 109 80 110 116 62 231 121 73 486 79 120 237 106 117 302 2 62 459 98 248 121 73 486 79 120 237 106 117 80 109 80 110 116 62 231
+DBG FirstNL att=3 ms=1132 n=46 : 39 117 61 345 121 73 486 79 120 237 106 117 80 109 80 110 116 62 231 121 73 486 79 120 237 106 117 302 2 62 459 98 248 121 73 486 237 106 117 80 109 80 110 116 62 231
+DBG zzz ms=61 n=48 : 90 107 79 120 237 66 109 2 62 161 220 98 248 121 73 486 79 120 237 106 117 302 2 66 61 220 98 248 121 73 486 79 120 237 106 117 80 109 80 110 116 62 231 121 73 486 79 120
+DBG_DONE

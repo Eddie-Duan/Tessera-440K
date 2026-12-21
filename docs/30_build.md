@@ -351,3 +351,12 @@ CONFIG.PCW_UART0_BAUD_RATE {115200}
 - 烧录：`xsdb.bat results\_program_v30.tcl`（bit `results/bit_v30/tessera_ps_v30.bit` + 安静固件 ELF `prj/vitis_gui/tess_app/Debug/tess_app.elf`）。JTAG 复核：`xsdb.bat results\_v30_board_all.tcl` → `python results\_v30_verify_board.py`。串口 E1/E2（COM11）：board_all 结尾 ARM 停 → 重跑 `_program_v30.tcl` → `pwsh -File results\exp\run_e1e2_v30.ps1 -Port COM11` → `python results\exp\_merge_hw_measure_v30.py`。
 - 结果（23:46–23:48）：**上板通过**；5/5 贪心 48/48、T1/T2=tb RUN1/RUN3；TTFT 1.175–12.924 ms、TPOT 1.333–1.539 ms、e2e(ItWas,48) 70.321 ms（682.5 tok/s）；`hw_measure.csv` +21 行（总 149）。
 - 回退：v29 = `git checkout 4c9b4b5 -- rtl/ tb/ mem/ tools/ results/vectors/` + 重建/烧 `results/bit_v29/tessera_ps_v29.bit`；L2F320 mem 备份见 `results/exp/_p1_tools_bak/`。
+
+## 21. v31（L4F104 + attn/SwiGLU 流水）构建与上板（12/19 10:21–10:37）
+- 前置：流水 sched.sv 合并（`rtl/sched.sv` sha16 `72EA68282D496492`；`_p2_pipe_*` 证据在 `results/exp/`）；`scripts/sim.ps1` 10/10 ALL PASS（`results/exp/v31_sim.log`）；`_mk_v31_scripts.py` 生成全套 v31 脚本（golden `golden_v31_board.json` 与 v30 相同）。
+- 出 bit：`vivado -mode batch -source scripts\bd.tcl -log results\bd_vivado_v31.log -journal results\bd_vivado_v31.jou -tclargs bitstream`（10:21–10:37，~16 min，exit 0）。
+- 归档：`results/bit_v31/tessera_ps_v31.bit`（`CE88C1324E3352BDAA02740CBAB8A29D157680D2AF4FC6D663E82E3E20DA87E8`，4045674 B）、`tessera_ps_v31.xsa`（1393993 B）；`prj/tessera_ps/tessera_ps_v31.{bit,xsa}` 副本。
+- 烧录：`xsdb.bat results\_program_v31.tcl`（bit `results/bit_v31/tessera_ps_v31.bit` + 安静固件 ELF `prj/vitis_gui/tess_app/Debug/tess_app.elf`）。JTAG 复核：`xsdb.bat results\_v31_board_all.tcl` → `python results\_v31_verify_board.py`。串口 E1/E2（COM11）：重跑 `_program_v31.tcl` → `pwsh -File results\exp\run_e1e2_v31.ps1 -Port COM11`。
+- 结果（17:02–17:08）：**上板通过**；5/5 贪心 48/48、T1/T2=tb RUN1/RUN3；TTFT 1.143–9.914 ms（NP 1→32）、TPOT 1.205–1.287 ms/tok、e2e(ItWas,48) 61.583 ms / 779.4 tok/s；`hw_measure.csv` +21 行（总 170）。
+- 回退：v31→v30 只换 bit（同权重/golden）：`results/bit_v30/tessera_ps_v30.bit`；v30→v29 需 `git checkout 4c9b4b5 -- rtl/ tb/ mem/ tools/ results/vectors/` 并重建/烧 `results/bit_v29/tessera_ps_v29.bit`（L2F320 mem 备份在 `results/exp/_p1_tools_bak/`）。
+

@@ -94,6 +94,11 @@ def main():
     # ---- 3) tcl/ps1 from v30 versions
     sub_bytes(T / "_program_v30.tcl", T / "_program_v31.tcl")
     sub_bytes(T / "_v30_board_all.tcl", T / "_v31_board_all.tcl")
+    # 12/21: JTAG mrd 轮询偶发卡顿 → FIFO(16) 溢出丢 token（实测 FirstNL 5 次重试只收到 41–46 个）；
+    # 把重试上限 5→30：丢 token 只会让 n<48（不会错序/错值），收到 48 个才算对拍成立。
+    ba = (T / "_v31_board_all.tcl").read_text(encoding="utf-8")
+    ba = ba.replace("for {set att 1} {$att <= 5} {incr att}", "for {set att 1} {$att <= 30} {incr att}")
+    (T / "_v31_board_all.tcl").write_text(ba, encoding="utf-8")
     sub_bytes(EXP / "run_e1e2_v30.ps1", EXP / "run_e1e2_v31.ps1")
     print("[v31] scripts written: _program_v31.tcl, _v31_board_all.tcl, run_e1e2_v31.ps1")
 

@@ -1,0 +1,65 @@
+[1/7] 烧写 v31（_program_v31.tcl）...
+      OK（_prog_v31.log）
+[2/7] 上板对拍（_v31_board_all.tcl：5 greedy + T1/T2）...
+      OK（hw_v31_all.log）
+[3/7] 校验（_v31_verify_board.py）...
+greedy_FirstNL: OK 48/48  n=48
+greedy_ROMEO: OK 48/48  n=48
+greedy_zzzzzzzz: OK 48/48  n=48
+greedy_ItWas: OK 48/48  n=48
+greedy_tessera: OK 48/48  n=48
+greedy: 5/5 -> ALL 48/48
+sample T1 deterministic: True first8: [90, 68, 187, 92, 121, 68, 178, 94]
+sample T2 first8: [113, 2, 200, 66, 359, 180, 108, 143]
+T1 == tb RUN1: True | T2 == tb RUN3: True
+T1 differs greedy: True | T2 differs greedy: True
+all tokens 0..511: True
+
+[4/7] 重烧 + E1/E2（run_e1e2_v31.ps1 -Port COM11，约 2 分钟）...
+      OK（hw_measure_v31.csv/log）
+[5/7] 合并 hw_measure.csv ...
+hw_measure.csv: v31 rows +21 (total 170)
+[6/7] 自动填 M（_sec30_M.py）...
+filled: 29 -> results/exp/_sec30_M.py
+MISSING: (none)
+  BIT_SHA          = CE88C1324E3352BDAA02740CBAB8A29D157680D2AF4FC6D663E82E3E20DA87E8
+  BIT_SIZE         = 4045674
+  BOARD_RANGE      = 17:02–17:08
+  BOARD_RANGE_SHORT = 17:02–17:08
+  BRAM             = 116.5
+  BUILD_MIN        = 16
+  BUILD_RANGE      = 10:21–10:37
+  CMP              = TTFT 1.175–12.924→1.143–9.914 ms；TPOT 1.333–1.539→1.205–1.287 ms；e2e(ItWas,48) 70.321→61.583 ms（682.5→779.4 tok/s）
+  CSV_TOTAL        = 170
+  DSP              = 74
+  DSP_PCT          = 33.64%
+  E2E              = 61.583 ms / 779.4 tok/s
+  FF               = 7003
+  FF_PCT           = 6.58%
+  HW_FIRST         = 2,958,923
+  HW_ITWAS         = 3,079,079
+  HW_ROMEO         = 2,958,923
+  HW_TESS          = 2,944,841
+  HW_ZZZ           = 2,997,071
+  LUT              = 21163
+  LUT_PCT          = 39.78%
+  SYNTH_WNS        = +6.409
+  TPOT             = 1.205–1.287 ms/tok
+  TPOT_SHORT       = 1.205–1.287 ms/tok
+  TTFT             = 1.143–9.914 ms（NP 1→32）
+  TTFT_SHORT       = 1.143–9.914 ms
+  WHS              = +0.045
+  WNS              = +2.944
+  XSA_SIZE         = 1393993
+[7/7] 回填 docs（_patch_sec30.py）...
+C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\exp\_patch_sec30.py:3: SyntaxWarning: "\e" is an invalid escape sequence. Such sequences will not work in the future. Did you mean "\\e"? A raw string is also an option.
+  先填 M 里的占位（构建/上板数字），再 python -X utf8 results\exp\_patch_sec30.py。
+README OK, lines 163
+docs/50 OK, lines 220
+docs/20 OK, lines 386
+docs/30 OK, lines 363
+docs/66 OK, lines 302
+docs/70 OK, lines 568
+docs/90 OK, lines 1941
+ALL PATCHES OK
+DONE：docs 已回填。检查 git diff 后 commit + push（recover-v5 + main）。

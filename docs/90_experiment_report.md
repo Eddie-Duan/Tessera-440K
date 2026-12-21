@@ -688,7 +688,8 @@ v16 判平（old 略正、new 略负）；且 F448_30k 不及 F448_8k（new128 �
 | 95 | v30：L4F104 深窄形部署（12/18 22:16–23:52） | `results/exp/_p1_spec.md`、`_p1_tools_log.md`、`_p1_rtl_log.md`；`_run_l4_train.py`、`_eval_l4.py`、`_fill_v30_tb_golden.py`、`_mk_v30_scripts.py`、`_program_v30.tcl`、`_v30_board_all.tcl`、`_v30_verify_board.py`、`run_e1e2_v30.ps1`、`_merge_hw_measure_v30.py`；`deploy_v30_run_all.log`、`v30_sim.log`、`bd_vivado_v30.log`、`hw_v30_all.log`、`hw_measure_v30.{csv,log}` | 形状 4 层/FFN=104（390,144 B；w.mem 389,120+4,096 零；表 3,136 行；gram 128 行；KV 4 层/amem 8,000 字）；30k 训练 best 3.8041/22.41%；**CI：old 2.64957 [2.6307,2.6676] / 18.078%、new 2.52177 [2.5162,2.5273] / 21.403% → 对 v27 −0.02969/−0.04774 bpb、+0.98/+1.26 pt（不重叠）**；仿真 10/10（tb_model 8 步 656,455；prefill(12) 210,664；decode ~63,685）；构建 post-synth 6.339 / impl **+2.464/+0.024**、LUT 21,038、FF 7,006、BRAM 116.5/140、DSP 74；**上板 5/5 贪心 48/48**、T1/T2=tb；E1/E2 TTFT 1.175–12.924 ms、TPOT 1.333–1.539 ms、e2e ItWas 70.32 ms（682.5 tok/s）；bit SHA `ADC2D260…CA2B` | **正收益成立 → 生产切 v30**（`results/bit_v30/tessera_ps_v30.bit`）；吞吐代价 prefill +30.5% / decode +9.0%（层数×2） | `docs/90` §29、`docs/20` §19、`docs/30` §20、`docs/66` §17、`docs/70` §21、`docs/50` |
 | 96 | 工具链/RTL 形状参数化（task-14/15，12/18 22:23–23:38） | `tools/tessera/` 8 文件（ref_int/quantize/export_mem/make_hexmem/run_all/train/train_distill/exp_bpe_i8）+ `rtl/`（tess_pkg/sched/gemm_row/tess_top/params）+ `tb/`（tb_axil/tb_sample/tb_model 等） | 默认 (2,320) 逐字节回归 12 文件 sha 相同、run_all 11/11；L4 dummy 冒烟 10/11（预期 fp32 余弦）、Torch int8 对拍 10,240 logits 逐位一致；`TESS_LAYERS/TESS_FFN` + `configure_shape`（只允许 (2,320)/(4,104)）；sched layer 2-bit、KV 按层 +512 字、γ 8 行、gaddr 7-bit、TROWS=3,136；L2F320 回归 `-d TESS_L2F320` 全绿 | 完成（备份 `_p1_tools_bak/`、`_p1_tools_bak_tools/`） | `_p1_tools_log.md`、`_p1_rtl_log.md` |
 | 97 | v30 收尾：工具链默认形状切到生产 L4F104（12/18 23:58–12/19 00:05） | `_patch_sec29_default.py`、`_p1_tools_runall_default_l4.log`、`_p1_tools_runall_l2_after_default.log`、`_p1_tools_runall_default_l4_rerun.log` | `ref_int` 默认 4/104；`trained.npz`/`trained_distill.npz` = L4F104 ckpt（7A322713…）；裸 `run_all.py` exit 0 11/11、产物与部署逐字节同（w.mem 80DD6518…、golden C996D12D…；params.svh 3C44E383… 仅注释来源行差异）；L2F320 回归（env + trained_bpe_i8_v27.npz）exit 0（w.mem 36483128…）→ 恢复默认回 L4F104；docs §29.12 + README/66 口径 |
-| — | **未执行/未做** | ① S0-30k 对照（大概率复现 v16）；★ 精确 RMSNorm 已做（v27，§21/§22）；② byte-on-corpus_v2 对照（BPE 归因）；③ 更强 seq128 teacher / 更大模型；④ FFN>320（int8 下 ROM 393,216 B = 6×16,384×32 已满，需重排/外挂）；⑤ `docs/50` E0–E7：E1/E2 已测（§14.1）、v22 流水化（§14）、E6 双缓冲（v23，§15）、E5 行并行（v24，§16）、LM Head 流水（v25，§17）、softmax 流水（v26，§18）、**C 64-bit 权重口已构建（v28，§23；上板待板卡重连）**；E7 合并、attn 行并行、B（attn 流水）未做；⑥ 板级 v28 上板验收（等板卡重连）；⑦ 板级采样温度复核（v21 沿用 v18 shift 11/12，tb/板已一致）；**⑧ 精度方向容量/结构探针已做（§20）**；**v27 精度部署已完成（§21/§22）**；**形状多种子已确证 L4F104/L3F176（§27.4c2）；L4F104 int8 重训 + RTL 层循环（P1）已做并上板（v30，§29）；L3F176 未做；v30 上 attn/SwiGLU 流水未做** | — | 留给下一轮，按需授权 | `docs/50_technique.md`、`docs/65` §3.6 |
+| 98 | v31：attn/SwiGLU 流水 + L3F176 实验（12/19 10:21–10:37） | `rtl/sched.sv`（PT/score/AV/SwiGLU 流水；副本 `Tessera-440K-pipe`，task-16）；`_fill_v31_tb_golden.py`、`_mk_v31_scripts.py`；`_run_l3_train.py`、`_eval_l3.py`；`ref_int.ALLOWED_SHAPES` 加 (3,176)；`tess_pkg` **TESS_L3F176** 宏 | **L3F176 负**：old 2.64232 / new 2.52864、new acc 21.05% vs v30 21.40%（CI 不重叠）→ 关闭不部署；**流水正**：prefill(12) 210,664→**178,152（−15.43%）**、decode 63,685→**59,082（−7.23%）**、attn 82,016→54,496、SwiGLU 13,108→8,116、tb_model 656,460→591,724；bit-exact（sim 10/10、compare_e2e 8 步 × 512 逐值相等）；构建 WNS +2.944、LUT 21163、BRAM 116.5、DSP 74；**上板通过**（5/5 48/48、T1/T2=tb）；生产 **v31** | ✅ 流水正、L3F176 负 | `results/exp/v31_sim.log`、`v31_cycles_summary.log`、`hw_v31_all.log`、`eval_l3f176.json`、`docs/90` §30 |
+| — | **未执行/未做** | ① S0-30k 对照（大概率复现 v16）；★ 精确 RMSNorm 已做（v27，§21/§22）；② byte-on-corpus_v2 对照（BPE 归因）；③ 更强 seq128 teacher / 更大模型；④ FFN>320（int8 下 ROM 393,216 B = 6×16,384×32 已满，需重排/外挂）；⑤ `docs/50` E0–E7：E1/E2 已测（§14.1）、v22 流水化（§14）、E6 双缓冲（v23，§15）、E5 行并行（v24，§16）、LM Head 流水（v25，§17）、softmax 流水（v26，§18）、**C 64-bit 权重口已构建（v28，§23）**、**B attn/SwiGLU 流水已做并上板（v31，§30）**；E7 合并、attn 行并行（行 D）未做；⑥ 板级 v28 上板验收（12/17 22:08 已完成）；⑦ 板级采样温度复核（v21 沿用 v18 shift 11/12，tb/板已一致）；**⑧ 精度方向容量/结构探针已做（§20）**；**v27/v30 精度部署已完成（§21/§22、§29）**；**形状多种子已确证 L4F104/L3F176（§27.4c2）；L4F104 int8 重训 + RTL 层循环（P1）已做并上板（v30，§29）；L3F176 int8 实验（12/19）负 → 关闭；v30 上 attn/SwiGLU 流水已做并上板（v31，§30）** | — | 留给下一轮，按需授权 | `docs/50_technique.md`、`docs/65` §3.6 |
 
 ---
 
@@ -1880,3 +1881,61 @@ TTFT(ms)：NP1 **2.114**、NP2 2.235、NP3 2.358、NP6 2.748、NP8 3.358、NP11 
   - L2F320 回归路径：`TESS_LAYERS=2 TESS_FFN=320 TESS_WEIGHTS=tools\tessera\bpe\trained_bpe_i8_v27.npz python tools\tessera\run_all.py` → **exit 0，全部通过**（`_p1_tools_runall_l2_after_default.log`）；`mem/w.mem` `36483128…`、`mem/gamma.mem` `91C2D101…`、`golden.json` `2F1A0C2D…`（= v27 基线，与 `_p1_tools_log.md` 的 sha 前缀一致）。
   - 再用默认重跑恢复：各 sha 回到 L4F104 值（`_p1_tools_runall_default_l4_rerun.log`）。
 - **文档口径**：README §5 步骤 1 改为裸跑（L2F320 回归给出命令）；§4 `trained.npz` 注明 = v30 L4F104 ckpt；`docs/66` §17 注明默认 4/104；`_p1_tools_log.md` 末尾加附注说明其“(2,320) 默认回归”是切换前记录。
+
+---
+
+## 30. v31：attn/SwiGLU 流水 + L3F176 实验收口（12/19 10:21–10:37）
+
+### 30.1 授权与两件事
+- 12/19 09:25 用户（m13969）：「這兩個你可以來做」→ 同时授权两项：**（A）L3F176 int8 重训 + RTL/tb 层数泛化 + 全链路部署**（§27.4h 预注册 P2 候选）；**（B）v30 上补 attn/SwiGLU 流水**（`docs/50` §9 行 B，回收 prefill 开销）。
+- 目标记于 goal `goal-c2e2757d-95f4-467e-8d71-aa257ac39aab`（第二轮）；分工：lead 做 L3F176 训练/评测/部署准备；子代理 `rtl-pipe`（task-16）在隔离副本 `Tessera-440K-pipe` 做 sched.sv 流水，不碰主仓库；主仓库 xsim 归 lead。
+- 预注册判读：**A（L3F176）**——对 v30 的配对 CI：old/new bpb 均值都 ≤ −0.02 且 CI 不重叠才算正收益，否则关闭、默认回 L4F104；**B（流水）**——bit-exact（sim 10/10 + compare_e2e）且 prefill 降 ≥20k 拍即可上板；两者独立，可叠加。
+
+### 30.2 实验 A：L3F176（负结果 → 关闭，不部署）
+- 训练（`_run_l3_train.py`，`TESS_LAYERS=3 TESS_FFN=176`，30k 步，~11.1 it/s，wall 2702 s；log `results/exp/bpe_i8_l3f176_train.log`；meta `..._train.meta.json`）：best_step 29000，val8 (best) loss **3.8375** acc **22.17%**；full-val loss 3.8322 acc 21.82%（T=1 裸 21.82%）；ckpt `tools/tessera/bpe/trained_bpe_i8_l3f176.npz`（sha256 `d3cf5058…1f120`）。
+- 评测（`_eval_l3.py` → `eval_bpe_i8` CI / `results/exp/eval_l3f176.json`，`_eval_l3_runner.log`）：
+  - old_100k：acc **17.694%** [17.31,18.09]，bpb **2.64232** [2.6236,2.6603]
+  - new_1M：acc **21.051%** [20.91,21.19]，bpb **2.52864** [2.523,2.5344]
+- 对 v30（old 2.64957 / 18.078；new 2.52177 / 21.403）：old bpb **−0.00725**（CI 叠）、new bpb **+0.00687**（CI 略叠：2.5286 vs 2.5218）；acc old −0.384 pt（CI 叠）、new **−0.352 pt（CI 不重叠 → 显著更差）**。
+- 对 v27（2.67926/17.101、2.56951/20.143）：old −0.037、new −0.041 bpb，+0.59/+0.91 pt → 仍优于 v27，但**不如 v30**。
+- **判读**：不优于 v30（new acc 显著降、new bpb 略差、old 仅 CI 内小优）→ 关闭，不部署；与 §27.4c2 fp32 代理预估（L3F176 vs L4F104 old −0.012 / new +0.011）同向。
+- 收尾：`ref_int.ALLOWED_SHAPES` 保留 `(3,176)`（训练可复现）；`rtl/tess_pkg.svh` 保留 `TESS_L3F176` 分支（实验宏，非默认）；默认回 **L4F104**；tb_sample/tb_axil 的 L3 golden 分支为占位（GOLD_READY=0，未填）；L3 的 mem/params.svh **未导出**（未部署；需要时 `TESS_LAYERS=3 TESS_FFN=176 TESS_WEIGHTS=…trained_bpe_i8_l3f176.npz python tools\tessera\run_all.py` 可生成）。
+- 物：`_run_l3_train.py`、`_eval_l3.py`、`eval_l3f176.json/log`、`_l3_train_runner.log`；`ALLOWED_SHAPES` 改动在 `tools/tessera/ref_int.py`。
+
+### 30.3 实验 B：attn/SwiGLU 流水（rtl-pipe，task-16）
+- 设计（只改 `rtl/sched.sv`，状态号复用、不新增：K0=34 末 key 写回、K3=37 偶词到达、K4=27 奇词到达、PT0=39 17 拍循环、V0=49 合并循环、U4=24 8 拍循环；PT1/PT2、V1–V4/VP/VP1/VP2、K1/K2、U5 闲置）：
+  - **PT 行重写**：`S_A_PT` 置 fill/first-addr → `S_A_PT0` 17 拍循环（pw=1..17；pw=1..15 发读字，pw=2..17 写回 `pt_wi=pw-2`，`pat_w` 按 `pt_wi*8+b > qi` 判 fill）→ 50→**18 拍/行**（384 行 × −32）。
+  - **score**：`k_rd` 字计数，2 拍延迟恰好数据到达即用；K3 偶词到达（乘 `prd_a` 写回前一 key 分数+更新 mx）/K4 奇词到达（乘 `prd_b`，末 key 回 K0 收尾）→ 5→**2 拍/key**（50→29 拍/行）。
+  - **AV**：`tag_d1/tag_d2` 对齐 ardata；V0 每拍发地址（每 8 key 插 1 个 P 读）；P 进 `pword`、V 偶词乘 `avp_a`、奇词 `v1<=ardata; avp_b<=avp_a` 乘到 `acc[8:16]`；`v_c` 到 `v_last_n-1` 转 VW0 → 5→**2 拍/key**。
+  - **SwiGLU**：U4 8 拍循环 1 字节/拍（`silu_sb=si-1`，`idx_r` 预取；si=8 哨兵读 hw[0] 不锁存）→ 21→**13 拍/字**（U5 取消）。
+- 分项实测（tb_cycles；`_p2_pipe_*` 证据；每项落地都过 sim 子集 + cycles + logits）：
+  | 项 | prefill(12) | attn | decode/tok |
+  |---|---|---|---|
+  | 基线（v30） | 210,664 | 82,016 | 63,685 |
+  | +PT | 198,376（−12,288） | 69,728 | 62,661 |
+  | +score | 191,272（−7,104） | 62,624 | 61,157 |
+  | +AV | 183,144（−8,128） | 54,496 | 59,498 |
+  | +SwiGLU | **178,152**（−4,992） | **54,496** | **59,082** |
+- 正确性（副本 `Tessera-440K-pipe`；已拷入主仓库 `results/exp/`）：`scripts/sim.ps1` 10/10 ALL PASS；`compare_e2e` 8 步 × 512 logits 逐值相等；tb_model 8 步 PERF cycle 591,719（基线 656,455）；tb_cycles 8 步 logits 与基线逐值 diff=0；decode 7 步 58,684→59,484。
+- 合并：`rtl/sched.sv`（sha16 `72EA68282D496492`）拷回主仓库；主仓库复验见 §30.4。
+
+### 30.4 合并后主仓库复验（L4F104 默认 + 流水 sched）
+- `scripts/sim.ps1` → `results/exp/v31_sim.log` **10/10 ALL PASS**：tb_axil **114/114**（CYCLES=**153,091**；v30 168,547）、tb_gemm_row 840/840 1715、tb_gemm_simple 16/16 28、tb_kv 4096/4096、tb_lcd_text 16/16、tb_model E2E PASS 8 步 × 512 logits（STEP7 cycle=**591,724**；v30 656,460）、tb_norm 84/84 387、tb_sample PASS（greedy==golden；RUN0 530,831 / RUN1/2 540,851 / RUN3 541,397；v30 575,919/585,939/585,939/586,495）、tb_softmax 16/16 200、tb_uart 5/5。
+- 拍数（`results/exp/v31_cycles_summary.log`，`run_cycles.ps1` 实测）：prefill(12) **178,152**（v30 210,664，**−15.43%**；per-token 14,846）、decode 7 步 413,572、**59,082 拍/词**（v30 63,685，**−7.23%**；每步 58,684→59,484）；attn 54,496（v30 82,016，−33.6%）、SwiGLU 8,116（v30 13,108，−38.1%）；分解：GEMM 79,932（44.9%）、attn 54,496（30.6%）、norm 12,522、LM 8,756、SwiGLU 8,116、residual 6,152、copy 4,665、rope 2,884、emb 409、misc 220。
+- golden 不变：`golden_v31_board.json` == `golden_v30_board.json`（同权重，sha 相同）；tb_sample/tb_axil golden 常量沿用 v30（未改）。
+- v31 脚本：`_mk_v31_scripts.py`（env 4/104；`_v31_tb_runs.json`、`_program_v31.tcl`、`_v31_board_all.tcl`、`_v31_verify_board.py`、`run_e1e2_v31.ps1`、`_merge_hw_measure_v31.py`）。
+
+### 30.5 构建与上板（12/19 10:21–10:37）
+- 构建：`vivado -mode batch -source scripts\bd.tcl -log results\bd_vivado_v31.log -journal results\bd_vivado_v31.jou -tclargs bitstream`，10:21–10:37（~16 min，exit 0）；post-synth WNS +6.409；impl **WNS +2.944 / WHS +0.045**（0 违例）；LUT 21163、FF 7003、BRAM 116.5、DSP 74。
+- 产物：`results/bit_v31/tessera_ps_v31.bit`（4045674 B，SHA256 `CE88C1324E3352BDAA02740CBAB8A29D157680D2AF4FC6D663E82E3E20DA87E8`）、`tessera_ps_v31.xsa`（1393993 B）；副本 `prj/tessera_ps/tessera_ps_v31.{bit,xsa}`。
+- 上板（COM11 + JTAG，17:02–17:08）：`_program_v31.tcl` → `_v31_board_all.tcl` → `_v31_verify_board.py`（`results/exp/hw_v31_verify.log`）：**5/5 贪心 48/48**、T1 两次逐位一致、T1/T2 = tb RUN1/RUN3；`results/hw_v31_all.log`；`[5] cycles`：ItWas 3,079,079、tessera 2,944,841、FirstNL 2,958,923、ROMEO 2,958,923、zzz 2,997,071。
+- 首跑异常与诊断（17:01–17:03）：verify 报 `greedy_FirstNL MISMATCH n=41`（board 序列 = 期望前 22 + 跳过 7 个（期望索引 22–28）+ 期望[29:48]）；`hw_v31_all.log` 该 prompt 5 次重试只收到 n=45/42/46/45/41。`_dbg_v31_tok.tcl`（`results/exp/_dbg_v31_tok.{tcl,log}`）：50 次 `mrd` 32 ms（≈0.64 ms/次）；FirstNL 连测 3 次 → 48/48、48/48、46（丢 2，时长 1132 ms）；zzz 48/48。判读：**JTAG `mrd` 轮询偶发卡顿 → 16 深 TOKEN FIFO 满 → `tok_push = token_valid & ~fifo_full` 丢 token**（v24 起已知传输伪影，见 §16.4/§17.4），非 RTL 问题（收到 48 个即全对）。处置：`_v31_board_all.tcl`/`_mk_v31_scripts.py` 重试上限 5→30；复跑 `run_v31_board.ps1` 全绿（本次重试：ROMEO 2 次 n=44/37、zzz 1 次 n=45、sample2 4 次 n=47/44/43/41 后成功；FirstNL 本轮一次通过）。
+- E1/E2（`run_e1e2_v31.ps1 -Port COM11` → `results/hw_measure_v31.{csv,log}`；并入 `hw_measure.csv` +21 行 → 总 170）：TTFT 1.143–9.914 ms（NP 1→32）；TPOT 1.205–1.287 ms/tok；e2e(ItWas,48) 61.583 ms / 779.4 tok/s。
+- 对比 v30（TTFT 1.175–12.924 ms、TPOT 1.333–1.539 ms、e2e ItWas 70.321 ms/682.5 tok/s、NP32 85.275 ms/562.8）：TTFT 1.175–12.924→1.143–9.914 ms；TPOT 1.333–1.539→1.205–1.287 ms；e2e(ItWas,48) 70.321→61.583 ms（682.5→779.4 tok/s）。
+
+### 30.6 结论
+- **v31 = v30 同权重（L4F104）+ attn/SwiGLU 流水 RTL**：精度/语义/golden 完全不变（bit-exact）；prefill(12) **178,152 拍（−15.43%）**、decode **59,082 拍/词（−7.23%）**；实板 TTFT/TPOT 改善见 §30.5；时序仍收敛（WNS +2.944）。
+- 生产 = **v31**（bit `results/bit_v31/tessera_ps_v31.bit` + `mem/`(L4F104) + `rtl/params.svh`(L4F104) + 流水 `rtl/sched.sv`）。
+- L3F176（实验 A）关闭，不部署。
+- 下一步候选：① 再压 attn：54,496 拍中 **S_A_SM2 33,056（60.7%）** 未动（PT0 6,528、V0 5,888、K4/K3 各 2,496 已压）；② prefill 行并行（`docs/50` §9 行 D）；③ 继续形状/容量（L3F176 已闭；更大需搬 KV/ROM 预算）；④ 提频。
+

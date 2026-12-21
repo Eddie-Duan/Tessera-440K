@@ -369,3 +369,17 @@ GEMM 输出上，救不了起点精度；emb 占参数量的 16.6%，留 int8 �
 - 产物：`results/bit_v30/tessera_ps_v30.bit`（4,045,674 B，SHA256 `ADC2D2608E4A07CF646994093407F68E022B8D73EDEF0C39A4CFF19D8453CA2B`）、`tessera_ps_v30.xsa`（1,399,741 B）；副本 `prj/tessera_ps/`。
 - 上板（23:46–23:48，COM11+JTAG）：`_program_v30.tcl` → `_v30_board_all.tcl` → `_v30_verify_board.py`（`results/exp/hw_v30_verify.log`）：**5/5 贪心 48/48**、T1 两次逐位一致、T1/T2=tb RUN1/RUN3；`results/hw_v30_all.log`；E1/E2：`run_e1e2_v30.ps1 -Port COM11` → `results/hw_measure_v30.{csv,log}`（并入 `hw_measure.csv`，总 149 行）：TTFT 1.175/1.175/1.359/1.549/2.158/2.787/4.213/3.847/7.805/12.924 ms、TPOT 1.333–1.539 ms、e2e(ItWas,48) 70.321 ms（682.5 tok/s）。
 - 精度（`eval_bpe_i8` CI）：old **2.64957** [2.6307,2.6676] / 18.078%、new **2.52177** [2.5162,2.5273] / 21.403% → 对 v27 **−0.02969 / −0.04774 bpb**、+0.98 / +1.26 pt（CI 不重叠）→ **v30 为生产**。
+
+---
+
+## 20. v31（L4F104 + attn/SwiGLU 流水）仿真 + 周期 + 构建 + 上板（12/19 10:21–10:37）
+
+- 改法（只改 `rtl/sched.sv`，v30 权重/语义/golden 不变；证据 `_p2_pipe_*` 在 `results/exp/`）：**PT 行重写 50→18 拍/行**（`S_A_PT0` 17 拍循环，fill/first-addr 在 `S_A_PT`）、**score 5→2 拍/key**（K3/K4 偶/奇词到达 + 2 拍读延迟，K0 末 key 写回）、**AV 5→2 拍/key**（`V0` 每拍地址，每 8 key 插 P 读，`tag_d1/d2` 对齐）、**SwiGLU 21→13 拍/字**（`U4` 8 拍循环 1 字节/拍）。状态号复用（K0=34/K3=37/K4=27/PT0=39/V0=49/U4=24），无新增/改名 → `summarize_cycles.py` 不改。
+- 仿真（`results/exp/v31_sim.log`，**10/10 ALL PASS**）：tb_axil 114/114（CYCLES=**153,091**；v30 168,547）；tb_gemm_row 840/840 1715；tb_gemm_simple 16/16 28；tb_kv 4096/4096；tb_lcd_text 16/16；tb_model E2E 8 步 × 512 logits 逐值相等 **591,724**（v30 656,460）；tb_norm 84/84 387；tb_sample PASS（greedy==golden；530,831/540,851/540,851/541,397；v30 575,919/585,939/585,939/586,495）；tb_softmax 16/16 200；tb_uart 5/5。
+- 拍数（`results/exp/v31_cycles_summary.log`）：prefill(12) **178,152**（v30 210,664，−15.43%；per-token 14,846）；decode **59,082 拍/词**（v30 63,685，−7.23%；每步 58,684→59,484）；attn 82,016→54,496、SwiGLU 13,108→8,116。
+- 构建（`results/bd_vivado_v31.log`，10:21–10:37，~16 min，exit 0）：post-synth WNS +6.409；impl **WNS +2.944 / WHS +0.045**（0 违例）；LUT **21163**、FF **7003**、BRAM **116.5**、DSP **74**。
+- 产物：`results/bit_v31/tessera_ps_v31.bit`（4045674 B，SHA256 `CE88C1324E3352BDAA02740CBAB8A29D157680D2AF4FC6D663E82E3E20DA87E8`）、`tessera_ps_v31.xsa`（1393993 B）；副本 `prj/tessera_ps/`。
+- 上板（17:02–17:08，COM11+JTAG）：`_program_v31.tcl` → `_v31_board_all.tcl` → `_v31_verify_board.py`（`results/exp/hw_v31_verify.log`）：**5/5 贪心 48/48**、T1 两次逐位一致、T1/T2=tb RUN1/RUN3；`results/hw_v31_all.log`；E1/E2：`run_e1e2_v31.ps1 -Port COM11` → `results/hw_measure_v31.{csv,log}`（并入 `hw_measure.csv`，总 170 行）：TTFT 1.143–9.914 ms（NP 1→32）、TPOT 1.205–1.287 ms/tok、e2e(ItWas,48) 61.583 ms / 779.4 tok/s；与 v30 对比：TTFT 1.175–12.924→1.143–9.914 ms；TPOT 1.333–1.539→1.205–1.287 ms；e2e(ItWas,48) 70.321→61.583 ms（682.5→779.4 tok/s）。
+- 精度：不变（v30：old 2.64957 / new 2.52177 bpb）；**v31 为生产**。
+- 实验 L3F176（§30.2，未部署）：old 2.64232 / new 2.52864 bpb；new acc 21.05% vs 21.40% → 不优于 v30，关闭。
+
