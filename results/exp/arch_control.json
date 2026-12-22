@@ -1,0 +1,136 @@
+{
+ "group": "C",
+ "variant": "control",
+ "arch": "baseline ProbeTess (L=4,FFN=104; identical to _probe_capacity.py)",
+ "smoke": false,
+ "seed": 20261210,
+ "steps": 15000,
+ "lr": 0.0003,
+ "batch": 32,
+ "seq": 128,
+ "n_boot": 2000,
+ "boot_seed": 20261215,
+ "device": "cuda",
+ "created": "2026-12-22T21:49:19",
+ "params": 390144,
+ "train_seconds": 911.7,
+ "best_val_loss": 3.29559,
+ "best_step": 15000,
+ "lscale": 1.0,
+ "tscale": 2.6993,
+ "ckpt": "results/exp/arch_control.npz",
+ "ckpt_sha256": "5f4d69b148a2538b8b0d67f3c3ec312c767d5224667ac45bb1200e72c8f412cc",
+ "windows_npz": "results/exp/arch_control_windows.npz",
+ "eval": {
+  "old": {
+   "seq": 128,
+   "n_windows": 335,
+   "n_tokens": 42880,
+   "target_bytes": 99912,
+   "avg_bytes_per_token": 2.330037,
+   "sigma_own": 1.3013,
+   "sigma_raw": 1.3013,
+   "acc_pct": 23.615,
+   "acc_ci_pct": [
+    23.16,
+    24.09
+   ],
+   "ce_cal": 4.01007,
+   "ce_cal_ci": [
+    3.9939,
+    4.0255
+   ],
+   "bpb": 2.48292,
+   "bpb_ci": [
+    2.4643,
+    2.5012
+   ],
+   "seconds": 0.35
+  },
+  "new": {
+   "seq": 128,
+   "n_windows": 3350,
+   "n_tokens": 428800,
+   "target_bytes": 999896,
+   "avg_bytes_per_token": 2.331847,
+   "sigma_own": 1.2954,
+   "sigma_raw": 1.2954,
+   "acc_pct": 28.678,
+   "acc_ci_pct": [
+    28.52,
+    28.83
+   ],
+   "ce_cal": 3.73267,
+   "ce_cal_ci": [
+    3.728,
+    3.7376
+   ],
+   "bpb": 2.30937,
+   "bpb_ci": [
+    2.3041,
+    2.3147
+   ],
+   "seconds": 1.6
+  }
+ },
+ "paired_vs_control": null,
+ "baseline_ref": {
+  "source": "results/exp/probe_shapes2.json configs.L4F104",
+  "params": 390144,
+  "steps": 15000,
+  "seconds": 882.2,
+  "best_val_loss": 3.2956,
+  "lscale": 1.0,
+  "tscale": 2.699,
+  "acc_ci_pct": null,
+  "note": "原 baseline JSON 未记录 acc CI；acc_pct/bpb 为 eval_stream(own sigma) 口径",
+  "old": {
+   "n_windows": 335,
+   "n_tokens": 42880,
+   "acc_pct": 23.615,
+   "ce_cal": 4.01007,
+   "bpb": 2.48292,
+   "bpb_ci": [
+    2.4673,
+    2.5027
+   ],
+   "sigma": 1.3013
+  },
+  "new": {
+   "n_windows": 3350,
+   "n_tokens": 428800,
+   "acc_pct": 28.678,
+   "ce_cal": 3.73267,
+   "bpb": 2.30937,
+   "bpb_ci": [
+    2.3044,
+    2.3147
+   ],
+   "sigma": 1.2954
+  }
+ },
+ "delta_vs_ref": {
+  "old": {
+   "delta_bpb": 0.0,
+   "delta_acc_pct": 0.0
+  },
+  "new": {
+   "delta_bpb": 0.0,
+   "delta_acc_pct": 0.0
+  }
+ },
+ "logit_stats": {
+  "val_maxabs_raw": 8.7825,
+  "val_maxabs_centered": 8.362,
+  "val_std_mean": 1.2791,
+  "val_n_logits": 16777216
+ },
+ "deploy_cost": {
+  "verdict_basis": "对照（baseline 已部署）",
+  "rtl_change": "无",
+  "new_rom_lut": "无",
+  "bram_wrom": "无变化",
+  "export_chain": "无变化",
+  "effort": "0"
+ }
+}

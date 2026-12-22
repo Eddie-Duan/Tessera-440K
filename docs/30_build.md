@@ -374,3 +374,9 @@ CONFIG.PCW_UART0_BAUD_RATE {115200}
 - 改 `scripts/bd.tcl` 的 `PCW_FPGA0_PERIPHERAL_FREQMHZ` 50→55（PS7 反算 54.545456 MHz）；`rtl/tess_axil.sv`/`.v` 的 `FREQ_HZ` 改 54545456（否则 `[BD 41-238]` validate 失败）；`_mk_v33_scripts.py` 从新 XSA 解 `ps7_init_v33.tcl` 生成全套脚本。
 - 构建（~24 min，`results/bd_vivado_v33.log`）：post-synth WNS +4.220；impl **WNS +1.256 / WHS +0.067**；LUT 24,739（46.50%）、FF 10,019、BRAM 116.5、DSP 74；bit `results/bit_v33/tessera_ps_v33.bit`（4,045,674 B，SHA256 `AA7B0860…2DDAEF`）；xsa 1,472,467 B。
 - 上板：`_program_v33.tcl`（source `results\exp\ps7_init_v33.tcl`，旧 ps7_init 会把 FCLK 配回 50 MHz）→ `_v33_board_all.tcl` → `_v33_verify_board.py` → 重烧 → `run_e1e2_v33.ps1 -Port COM11` → `_merge_hw_measure_v33.py`；`hw_measure.csv` +21 → 212 行。
+
+## 24. v34（q15 重量化 + 长标定）构建与上板（12/22 15:00–21:28；上板待板卡）
+- `scripts/bd_v34.tcl`（复制 `bd.tcl`，`proj_name tessera_ps_v34`；因 `prj/tessera_ps` 被 Vivado GUI 占用导致 `[Project 1-161]` 无法删 runs 目录）。
+- 实际：20:39 synth；20:54 synth 完（post-synth WNS +3.307，dcp 落盘）；批处理卡 `wait_on_run` 至 21:17 手动重启 → `scripts/bd_v34_impl.tcl`（open_checkpoint → opt/place/route → write_bitstream → write_xsa）21:17:39 → 21:27:15 → 21:28:38。
+- impl **WNS +0.831 / WHS +0.053**（0 违例）；LUT 26,047（48.96%）、FF 10,164（9.55%）、BRAM 116.5、DSP 74；bit `results/bit_v34/tessera_ps_v34.bit`（SHA256 `73D31193…`）；xsa 1,517,296 B（SHA256 `C5067143…`）。
+- 上板（待板卡）：`_program_v34.tcl`（source `results\exp\ps7_init_v34.tcl`，从新 XSA 解出）→ `_v34_board_all.tcl` → `_v34_verify_board.py` → 重烧 → `run_e1e2_v34.ps1 -Port COM11` → `_merge_hw_measure_v34.py`；一键 `run_v34_board.ps1`。

@@ -1,0 +1,200 @@
+==============================================================================
+[C-group arch ablation] variant=softcap30  smoke=False  steps=15000  seed=20261210  n_boot=2000  device=cuda
+[time] 2026-12-22T22:11:45  torch=2.11.0+cu130  cuda=NVIDIA GeForce RTX 5070 Laptop GPU
+[gpu] used=1.08 GiB / 7.93 GiB  free=6.85 GiB
+[arch] Gemma2 logit soft-cap: raw_logits -> 30*tanh(raw/30), applied before centering
+[data] BPE train=28,791,238 tok  val=435,060 tok  V=512
+[teacher] logits 逐 token std=2.699  T=1.0 alpha=0.5
+[config softcap30] arch=Gemma2 logit soft-cap: raw_logits -> 30*tanh(raw/30), applied before centering
+[config softcap30] L=4 FFN=104 params=390,144  steps=15000  lr=0.0003  seed=20261210
+[config softcap30] init lscale(auto)=1.0000  (baseline 1.0)
+  [softcap30] step   100 loss 3.4202   16.3s (6.1 it/s)
+  [softcap30] step   200 loss 3.2233   24.3s (8.2 it/s)
+  [softcap30] step   300 loss 3.0878   32.7s (9.2 it/s)
+  [softcap30] step   400 loss 2.7762   41.3s (9.7 it/s)
+  [softcap30] step   500 loss 2.5768   49.8s (10.0 it/s)
+  [softcap30] val @500 loss 4.6520 acc 10.54% best 4.6520@500  <- best
+  [softcap30] step   600 loss 2.4502   58.3s (10.3 it/s)
+  [softcap30] step   700 loss 2.3590   67.2s (10.4 it/s)
+  [softcap30] step   800 loss 2.2896   77.4s (10.3 it/s)
+  [softcap30] step   900 loss 2.2353   88.3s (10.2 it/s)
+  [softcap30] step  1000 loss 2.1930   96.8s (10.3 it/s)
+  [softcap30] val @1000 loss 4.0159 acc 18.16% best 4.0159@1000  <- best
+  [softcap30] step  1100 loss 2.1572  105.0s (10.5 it/s)
+  [softcap30] step  1200 loss 2.1247  112.5s (10.7 it/s)
+  [softcap30] step  1300 loss 2.0988  121.0s (10.7 it/s)
+  [softcap30] step  1400 loss 2.0806  129.2s (10.8 it/s)
+  [softcap30] step  1500 loss 2.0626  137.2s (10.9 it/s)
+  [softcap30] val @1500 loss 3.7732 acc 21.88% best 3.7732@1500  <- best
+  [softcap30] step  1600 loss 2.0425  145.4s (11.0 it/s)
+  [softcap30] step  1700 loss 2.0270  152.8s (11.1 it/s)
+  [softcap30] step  1800 loss 2.0174  160.0s (11.2 it/s)
+  [softcap30] step  1900 loss 1.9995  167.4s (11.4 it/s)
+  [softcap30] step  2000 loss 1.9893  174.8s (11.4 it/s)
+  [softcap30] val @2000 loss 3.6502 acc 23.93% best 3.6502@2000  <- best
+  [softcap30] step  2100 loss 1.9801  182.2s (11.5 it/s)
+  [softcap30] step  2200 loss 1.9675  189.5s (11.6 it/s)
+  [softcap30] step  2300 loss 1.9639  196.7s (11.7 it/s)
+  [softcap30] step  2400 loss 1.9545  203.9s (11.8 it/s)
+  [softcap30] step  2500 loss 1.9464  210.9s (11.9 it/s)
+  [softcap30] val @2500 loss 3.5780 acc 25.05% best 3.5780@2500  <- best
+  [softcap30] step  2600 loss 1.9412  218.1s (11.9 it/s)
+  [softcap30] step  2700 loss 1.9368  225.2s (12.0 it/s)
+  [softcap30] step  2800 loss 1.9304  232.5s (12.0 it/s)
+  [softcap30] step  2900 loss 1.9230  239.6s (12.1 it/s)
+  [softcap30] step  3000 loss 1.9178  246.8s (12.2 it/s)
+  [softcap30] val @3000 loss 3.5232 acc 25.84% best 3.5232@3000  <- best
+  [softcap30] step  3100 loss 1.9138  254.1s (12.2 it/s)
+  [softcap30] step  3200 loss 1.9099  261.4s (12.2 it/s)
+  [softcap30] step  3300 loss 1.9042  268.5s (12.3 it/s)
+  [softcap30] step  3400 loss 1.9041  275.8s (12.3 it/s)
+  [softcap30] step  3500 loss 1.8997  283.2s (12.4 it/s)
+  [softcap30] val @3500 loss 3.4832 acc 26.22% best 3.4832@3500  <- best
+  [softcap30] step  3600 loss 1.8972  290.6s (12.4 it/s)
+  [softcap30] step  3700 loss 1.8909  298.1s (12.4 it/s)
+  [softcap30] step  3800 loss 1.8938  305.4s (12.4 it/s)
+  [softcap30] step  3900 loss 1.8835  313.4s (12.4 it/s)
+  [softcap30] step  4000 loss 1.8873  320.8s (12.5 it/s)
+  [softcap30] val @4000 loss 3.4659 acc 26.26% best 3.4659@4000  <- best
+  [softcap30] step  4100 loss 1.8789  328.8s (12.5 it/s)
+  [softcap30] step  4200 loss 1.8837  336.5s (12.5 it/s)
+  [softcap30] step  4300 loss 1.8775  344.2s (12.5 it/s)
+  [softcap30] step  4400 loss 1.8724  352.1s (12.5 it/s)
+  [softcap30] step  4500 loss 1.8750  360.2s (12.5 it/s)
+  [softcap30] val @4500 loss 3.4362 acc 26.65% best 3.4362@4500  <- best
+  [softcap30] step  4600 loss 1.8707  368.0s (12.5 it/s)
+  [softcap30] step  4700 loss 1.8696  375.6s (12.5 it/s)
+  [softcap30] step  4800 loss 1.8648  383.1s (12.5 it/s)
+  [softcap30] step  4900 loss 1.8614  390.7s (12.5 it/s)
+  [softcap30] step  5000 loss 1.8609  398.2s (12.6 it/s)
+  [softcap30] val @5000 loss 3.4232 acc 27.23% best 3.4232@5000  <- best
+  [softcap30] step  5100 loss 1.8553  406.2s (12.6 it/s)
+  [softcap30] step  5200 loss 1.8612  413.9s (12.6 it/s)
+  [softcap30] step  5300 loss 1.8549  421.7s (12.6 it/s)
+  [softcap30] step  5400 loss 1.8505  429.1s (12.6 it/s)
+  [softcap30] step  5500 loss 1.8546  436.6s (12.6 it/s)
+  [softcap30] val @5500 loss 3.4070 acc 27.47% best 3.4070@5500  <- best
+  [softcap30] step  5600 loss 1.8489  444.4s (12.6 it/s)
+  [softcap30] step  5700 loss 1.8470  451.8s (12.6 it/s)
+  [softcap30] step  5800 loss 1.8462  459.1s (12.6 it/s)
+  [softcap30] step  5900 loss 1.8426  466.3s (12.7 it/s)
+  [softcap30] step  6000 loss 1.8462  473.5s (12.7 it/s)
+  [softcap30] val @6000 loss 3.3903 acc 27.71% best 3.3903@6000  <- best
+  [softcap30] step  6100 loss 1.8465  480.8s (12.7 it/s)
+  [softcap30] step  6200 loss 1.8403  488.1s (12.7 it/s)
+  [softcap30] step  6300 loss 1.8399  495.4s (12.7 it/s)
+  [softcap30] step  6400 loss 1.8394  502.6s (12.7 it/s)
+  [softcap30] step  6500 loss 1.8396  510.2s (12.7 it/s)
+  [softcap30] val @6500 loss 3.3779 acc 27.89% best 3.3779@6500  <- best
+  [softcap30] step  6600 loss 1.8383  517.6s (12.7 it/s)
+  [softcap30] step  6700 loss 1.8354  525.2s (12.8 it/s)
+  [softcap30] step  6800 loss 1.8398  532.6s (12.8 it/s)
+  [softcap30] step  6900 loss 1.8327  540.1s (12.8 it/s)
+  [softcap30] step  7000 loss 1.8324  547.3s (12.8 it/s)
+  [softcap30] val @7000 loss 3.3676 acc 27.98% best 3.3676@7000  <- best
+  [softcap30] step  7100 loss 1.8343  554.8s (12.8 it/s)
+  [softcap30] step  7200 loss 1.8324  562.4s (12.8 it/s)
+  [softcap30] step  7300 loss 1.8296  570.2s (12.8 it/s)
+  [softcap30] step  7400 loss 1.8306  577.7s (12.8 it/s)
+  [softcap30] step  7500 loss 1.8315  585.8s (12.8 it/s)
+  [softcap30] val @7500 loss 3.3590 acc 28.41% best 3.3590@7500  <- best
+  [softcap30] step  7600 loss 1.8262  593.8s (12.8 it/s)
+  [softcap30] step  7700 loss 1.8244  601.5s (12.8 it/s)
+  [softcap30] step  7800 loss 1.8251  609.0s (12.8 it/s)
+  [softcap30] step  7900 loss 1.8227  616.8s (12.8 it/s)
+  [softcap30] step  8000 loss 1.8265  624.7s (12.8 it/s)
+  [softcap30] val @8000 loss 3.3577 acc 28.37% best 3.3577@8000  <- best
+  [softcap30] step  8100 loss 1.8244  632.4s (12.8 it/s)
+  [softcap30] step  8200 loss 1.8231  639.7s (12.8 it/s)
+  [softcap30] step  8300 loss 1.8233  647.0s (12.8 it/s)
+  [softcap30] step  8400 loss 1.8163  654.6s (12.8 it/s)
+  [softcap30] step  8500 loss 1.8214  663.4s (12.8 it/s)
+  [softcap30] val @8500 loss 3.3445 acc 28.69% best 3.3445@8500  <- best
+  [softcap30] step  8600 loss 1.8195  671.7s (12.8 it/s)
+  [softcap30] step  8700 loss 1.8216  679.9s (12.8 it/s)
+  [softcap30] step  8800 loss 1.8188  688.2s (12.8 it/s)
+  [softcap30] step  8900 loss 1.8135  696.4s (12.8 it/s)
+  [softcap30] step  9000 loss 1.8141  704.4s (12.8 it/s)
+  [softcap30] val @9000 loss 3.3360 acc 28.51% best 3.3360@9000  <- best
+  [softcap30] step  9100 loss 1.8163  712.3s (12.8 it/s)
+  [softcap30] step  9200 loss 1.8133  719.8s (12.8 it/s)
+  [softcap30] step  9300 loss 1.8097  727.8s (12.8 it/s)
+  [softcap30] step  9400 loss 1.8137  735.9s (12.8 it/s)
+  [softcap30] step  9500 loss 1.8141  743.8s (12.8 it/s)
+  [softcap30] val @9500 loss 3.3323 acc 28.67% best 3.3323@9500  <- best
+  [softcap30] step  9600 loss 1.8105  751.7s (12.8 it/s)
+  [softcap30] step  9700 loss 1.8116  759.4s (12.8 it/s)
+  [softcap30] step  9800 loss 1.8099  767.3s (12.8 it/s)
+  [softcap30] step  9900 loss 1.8122  775.3s (12.8 it/s)
+  [softcap30] step 10000 loss 1.8109  783.6s (12.8 it/s)
+  [softcap30] val @10000 loss 3.3227 acc 28.88% best 3.3227@10000  <- best
+  [softcap30] step 10100 loss 1.8070  791.6s (12.8 it/s)
+  [softcap30] step 10200 loss 1.8102  799.5s (12.8 it/s)
+  [softcap30] step 10300 loss 1.8087  807.7s (12.8 it/s)
+  [softcap30] step 10400 loss 1.8052  815.5s (12.8 it/s)
+  [softcap30] step 10500 loss 1.8044  823.1s (12.8 it/s)
+  [softcap30] val @10500 loss 3.3214 acc 29.04% best 3.3214@10500  <- best
+  [softcap30] step 10600 loss 1.8053  830.5s (12.8 it/s)
+  [softcap30] step 10700 loss 1.8031  838.0s (12.8 it/s)
+  [softcap30] step 10800 loss 1.8022  845.9s (12.8 it/s)
+  [softcap30] step 10900 loss 1.8062  853.6s (12.8 it/s)
+  [softcap30] step 11000 loss 1.8046  861.2s (12.8 it/s)
+  [softcap30] val @11000 loss 3.3146 acc 29.03% best 3.3146@11000  <- best
+  [softcap30] step 11100 loss 1.8055  869.2s (12.8 it/s)
+  [softcap30] step 11200 loss 1.8027  877.8s (12.8 it/s)
+  [softcap30] step 11300 loss 1.8051  887.2s (12.7 it/s)
+  [softcap30] step 11400 loss 1.7998  896.5s (12.7 it/s)
+  [softcap30] step 11500 loss 1.8002  905.1s (12.7 it/s)
+  [softcap30] val @11500 loss 3.3064 acc 29.10% best 3.3064@11500  <- best
+  [softcap30] step 11600 loss 1.8008  914.3s (12.7 it/s)
+  [softcap30] step 11700 loss 1.7996  922.9s (12.7 it/s)
+  [softcap30] step 11800 loss 1.7995  931.1s (12.7 it/s)
+  [softcap30] step 11900 loss 1.7971  939.5s (12.7 it/s)
+  [softcap30] step 12000 loss 1.7984  947.7s (12.7 it/s)
+  [softcap30] val @12000 loss 3.3105 acc 28.75% best 3.3064@11500
+  [softcap30] step 12100 loss 1.7999  956.5s (12.7 it/s)
+  [softcap30] step 12200 loss 1.7964  964.6s (12.6 it/s)
+  [softcap30] step 12300 loss 1.7990  972.4s (12.6 it/s)
+  [softcap30] step 12400 loss 1.7976  980.7s (12.6 it/s)
+  [softcap30] step 12500 loss 1.7991  988.7s (12.6 it/s)
+  [softcap30] val @12500 loss 3.3045 acc 29.23% best 3.3045@12500  <- best
+  [softcap30] step 12600 loss 1.7979  996.7s (12.6 it/s)
+  [softcap30] step 12700 loss 1.7981 1004.7s (12.6 it/s)
+  [softcap30] step 12800 loss 1.7979 1012.1s (12.6 it/s)
+  [softcap30] step 12900 loss 1.7993 1019.4s (12.7 it/s)
+  [softcap30] step 13000 loss 1.7948 1026.7s (12.7 it/s)
+  [softcap30] val @13000 loss 3.3009 acc 29.31% best 3.3009@13000  <- best
+  [softcap30] step 13100 loss 1.7993 1037.6s (12.6 it/s)
+  [softcap30] step 13200 loss 1.7958 1047.8s (12.6 it/s)
+  [softcap30] step 13300 loss 1.7968 1056.0s (12.6 it/s)
+  [softcap30] step 13400 loss 1.7968 1066.8s (12.6 it/s)
+  [softcap30] step 13500 loss 1.7950 1078.3s (12.5 it/s)
+  [softcap30] val @13500 loss 3.3006 acc 29.14% best 3.3006@13500  <- best
+  [softcap30] step 13600 loss 1.7932 1087.3s (12.5 it/s)
+  [softcap30] step 13700 loss 1.7938 1095.0s (12.5 it/s)
+  [softcap30] step 13800 loss 1.7946 1102.4s (12.5 it/s)
+  [softcap30] step 13900 loss 1.7927 1109.9s (12.5 it/s)
+  [softcap30] step 14000 loss 1.7942 1117.3s (12.5 it/s)
+  [softcap30] val @14000 loss 3.2971 acc 29.34% best 3.2971@14000  <- best
+  [softcap30] step 14100 loss 1.7921 1125.1s (12.5 it/s)
+  [softcap30] step 14200 loss 1.7939 1132.3s (12.5 it/s)
+  [softcap30] step 14300 loss 1.7942 1139.8s (12.5 it/s)
+  [softcap30] step 14400 loss 1.7917 1147.3s (12.6 it/s)
+  [softcap30] step 14500 loss 1.7918 1154.5s (12.6 it/s)
+  [softcap30] val @14500 loss 3.2970 acc 29.19% best 3.2970@14500  <- best
+  [softcap30] step 14600 loss 1.7958 1161.8s (12.6 it/s)
+  [softcap30] step 14700 loss 1.7932 1169.0s (12.6 it/s)
+  [softcap30] step 14800 loss 1.7929 1176.2s (12.6 it/s)
+  [softcap30] step 14900 loss 1.7954 1183.3s (12.6 it/s)
+  [softcap30] step 15000 loss 1.7925 1190.5s (12.6 it/s)
+  [softcap30] val @15000 loss 3.2971 acc 29.45% best 3.2970@14500
+[train softcap30] done 1190.7s  best_val_loss=3.2970 @step 14500
+[saved] results\exp\arch_softcap30.npz  sha256=e687f952edabe193…
+[eval softcap30] old bpb=2.48293 CI=[2.4642,2.5012] acc=23.526% CI=[23.080,24.000] ce=4.01008 sigma=1.3024 win=335 (0.52s)
+[eval softcap30] new bpb=2.30962 CI=[2.3044,2.3150] acc=28.620% CI=[28.460,28.770] ce=3.73307 sigma=1.2958 win=3350 (1.78s)
+[paired vs control softcap30] old: Δbpb=+0.00001 CI=[-0.00051,+0.00055] p=0.96 sig=False | Δacc=-0.089pp CI=[-0.236,+0.061] p=0.249 sig=False
+[paired vs control softcap30] new: Δbpb=+0.00025 CI=[+0.00005,+0.00044] p=0.016 sig=True | Δacc=-0.058pp CI=[-0.111,-0.005] p=0.032 sig=True
+[delta vs probe_shapes2 L4F104 softcap30] old: Δbpb=+0.00001  Δacc=-0.089pp  (ref 2.48292 / 23.615%)
+[delta vs probe_shapes2 L4F104 softcap30] new: Δbpb=+0.00025  Δacc=-0.058pp  (ref 2.30937 / 28.678%)
+[logit_stats softcap30] {"val_maxabs_raw": 8.5774, "val_maxabs_centered": 8.3982, "val_std_mean": 1.2796, "val_n_logits": 16777216, "frac_abs_gt_cap": 0.0}
+[saved] results/exp/arch_softcap30.json  (variant total 1196s)

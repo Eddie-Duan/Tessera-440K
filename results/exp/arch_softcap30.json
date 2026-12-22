@@ -1,0 +1,178 @@
+{
+ "group": "C",
+ "variant": "softcap30",
+ "arch": "Gemma2 logit soft-cap: raw_logits -> 30*tanh(raw/30), applied before centering",
+ "smoke": false,
+ "seed": 20261210,
+ "steps": 15000,
+ "lr": 0.0003,
+ "batch": 32,
+ "seq": 128,
+ "n_boot": 2000,
+ "boot_seed": 20261215,
+ "device": "cuda",
+ "created": "2026-12-22T22:31:40",
+ "params": 390144,
+ "train_seconds": 1190.7,
+ "best_val_loss": 3.29696,
+ "best_step": 14500,
+ "lscale": 1.0,
+ "tscale": 2.6993,
+ "ckpt": "results/exp/arch_softcap30.npz",
+ "ckpt_sha256": "e687f952edabe193330473936eba38fa66d3ef44a8884818d69915a4e285445f",
+ "windows_npz": "results/exp/arch_softcap30_windows.npz",
+ "eval": {
+  "old": {
+   "seq": 128,
+   "n_windows": 335,
+   "n_tokens": 42880,
+   "target_bytes": 99912,
+   "avg_bytes_per_token": 2.330037,
+   "sigma_own": 1.3024,
+   "sigma_raw": 1.3024,
+   "acc_pct": 23.526,
+   "acc_ci_pct": [
+    23.08,
+    24.0
+   ],
+   "ce_cal": 4.01008,
+   "ce_cal_ci": [
+    3.9938,
+    4.0255
+   ],
+   "bpb": 2.48293,
+   "bpb_ci": [
+    2.4642,
+    2.5012
+   ],
+   "seconds": 0.52
+  },
+  "new": {
+   "seq": 128,
+   "n_windows": 3350,
+   "n_tokens": 428800,
+   "target_bytes": 999896,
+   "avg_bytes_per_token": 2.331847,
+   "sigma_own": 1.2958,
+   "sigma_raw": 1.2958,
+   "acc_pct": 28.62,
+   "acc_ci_pct": [
+    28.46,
+    28.77
+   ],
+   "ce_cal": 3.73307,
+   "ce_cal_ci": [
+    3.7284,
+    3.7381
+   ],
+   "bpb": 2.30962,
+   "bpb_ci": [
+    2.3044,
+    2.315
+   ],
+   "seconds": 1.78
+  }
+ },
+ "paired_vs_control": {
+  "old": {
+   "delta_bpb": {
+    "point": 1e-05,
+    "ci95": [
+     -0.00051,
+     0.00055
+    ],
+    "p_two_sided": 0.96,
+    "sig_95": false
+   },
+   "delta_acc_pct": {
+    "point": -0.089,
+    "ci95": [
+     -0.236,
+     0.061
+    ],
+    "p_two_sided": 0.249,
+    "sig_95": false
+   }
+  },
+  "new": {
+   "delta_bpb": {
+    "point": 0.00025,
+    "ci95": [
+     5e-05,
+     0.00044
+    ],
+    "p_two_sided": 0.016,
+    "sig_95": true
+   },
+   "delta_acc_pct": {
+    "point": -0.058,
+    "ci95": [
+     -0.111,
+     -0.005
+    ],
+    "p_two_sided": 0.032,
+    "sig_95": true
+   }
+  }
+ },
+ "baseline_ref": {
+  "source": "results/exp/probe_shapes2.json configs.L4F104",
+  "params": 390144,
+  "steps": 15000,
+  "seconds": 882.2,
+  "best_val_loss": 3.2956,
+  "lscale": 1.0,
+  "tscale": 2.699,
+  "acc_ci_pct": null,
+  "note": "原 baseline JSON 未记录 acc CI；acc_pct/bpb 为 eval_stream(own sigma) 口径",
+  "old": {
+   "n_windows": 335,
+   "n_tokens": 42880,
+   "acc_pct": 23.615,
+   "ce_cal": 4.01007,
+   "bpb": 2.48292,
+   "bpb_ci": [
+    2.4673,
+    2.5027
+   ],
+   "sigma": 1.3013
+  },
+  "new": {
+   "n_windows": 3350,
+   "n_tokens": 428800,
+   "acc_pct": 28.678,
+   "ce_cal": 3.73267,
+   "bpb": 2.30937,
+   "bpb_ci": [
+    2.3044,
+    2.3147
+   ],
+   "sigma": 1.2954
+  }
+ },
+ "delta_vs_ref": {
+  "old": {
+   "delta_bpb": 1e-05,
+   "delta_acc_pct": -0.089
+  },
+  "new": {
+   "delta_bpb": 0.00025,
+   "delta_acc_pct": -0.058
+  }
+ },
+ "logit_stats": {
+  "val_maxabs_raw": 8.5774,
+  "val_maxabs_centered": 8.3982,
+  "val_std_mean": 1.2796,
+  "val_n_logits": 16777216,
+  "frac_abs_gt_cap": 0.0
+ },
+ "deploy_cost": {
+  "verdict_basis": "见 eval 结果；代理 logit |x|max 远小于 30 时数学上近乎恒等，预期不值得",
+  "rtl_change": "sched.sv LM Head：S_M4B 得到 la 后对每个 logit 做 cap*tanh(la/cap)（Q15 定点，cap=30→约 983k int 单位）。对称 tanh 表 + 1 次乘法/移位；argmax、采样 PB[]、debug lg_data 全部改用 capped 值。若逐 logit 串行处理则 +512 拍/token（decode ≈63,685 拍/token，约 +0.8%）。",
+  "new_rom_lut": "约 1–2 kbit 对称 tanh 表（如 128–256 项×16 bit，分布式 LUT/组合逻辑，可用分段线性压缩）",
+  "bram_wrom": "不进 wrom、不增 BRAM",
+  "export_chain": "golden/ref_int 需按 capped logit 重算；参考实现加一个 tanh 表；int8 权重可沿用（softcap 不改权重）",
+  "effort": "小到中：约 80–150 行 RTL + LUT 生成 + golden/ref_int 更新"
+ }
+}

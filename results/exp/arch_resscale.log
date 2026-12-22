@@ -1,0 +1,202 @@
+==============================================================================
+[C-group arch ablation] variant=resscale  smoke=False  steps=15000  seed=20261210  n_boot=2000  device=cuda
+[time] 2026-12-22T22:32:13  torch=2.11.0+cu130  cuda=NVIDIA GeForce RTX 5070 Laptop GPU
+[gpu] used=1.08 GiB / 7.93 GiB  free=6.85 GiB
+[arch] learnable per-layer residual gates alpha_attn, alpha_ffn (init 1.0); +8 params
+[data] BPE train=28,791,238 tok  val=435,060 tok  V=512
+[teacher] logits 逐 token std=2.699  T=1.0 alpha=0.5
+[config resscale] arch=learnable per-layer residual gates alpha_attn, alpha_ffn (init 1.0); +8 params
+[config resscale] L=4 FFN=104 params=390,152  steps=15000  lr=0.0003  seed=20261210
+[config resscale] alpha init: L0_alpha_a=1.000 L0_alpha_f=1.000 L1_alpha_a=1.000 L1_alpha_f=1.000 L2_alpha_a=1.000 L2_alpha_f=1.000 L3_alpha_a=1.000 L3_alpha_f=1.000
+[config resscale] init lscale(auto)=1.0000  (baseline 1.0)
+  [resscale] step   100 loss 3.4202   14.9s (6.7 it/s)
+  [resscale] step   200 loss 3.2233   22.9s (8.8 it/s)
+  [resscale] step   300 loss 3.0856   30.9s (9.7 it/s)
+  [resscale] step   400 loss 2.7733   39.6s (10.1 it/s)
+  [resscale] step   500 loss 2.5741   47.8s (10.5 it/s)
+  [resscale] val @500 loss 4.6454 acc 10.56% best 4.6454@500  <- best
+  [resscale] step   600 loss 2.4472   56.4s (10.6 it/s)
+  [resscale] step   700 loss 2.3556   64.4s (10.9 it/s)
+  [resscale] step   800 loss 2.2857   74.5s (10.7 it/s)
+  [resscale] step   900 loss 2.2312   82.5s (10.9 it/s)
+  [resscale] step  1000 loss 2.1890   90.4s (11.1 it/s)
+  [resscale] val @1000 loss 4.0081 acc 18.20% best 4.0081@1000  <- best
+  [resscale] step  1100 loss 2.1533   98.0s (11.2 it/s)
+  [resscale] step  1200 loss 2.1210  106.4s (11.3 it/s)
+  [resscale] step  1300 loss 2.0952  115.8s (11.2 it/s)
+  [resscale] step  1400 loss 2.0774  124.6s (11.2 it/s)
+  [resscale] step  1500 loss 2.0593  132.7s (11.3 it/s)
+  [resscale] val @1500 loss 3.7680 acc 21.89% best 3.7680@1500  <- best
+  [resscale] step  1600 loss 2.0396  139.9s (11.4 it/s)
+  [resscale] step  1700 loss 2.0242  147.3s (11.5 it/s)
+  [resscale] step  1800 loss 2.0149  154.2s (11.7 it/s)
+  [resscale] step  1900 loss 1.9971  162.7s (11.7 it/s)
+  [resscale] step  2000 loss 1.9871  169.8s (11.8 it/s)
+  [resscale] val @2000 loss 3.6461 acc 23.93% best 3.6461@2000  <- best
+  [resscale] step  2100 loss 1.9778  176.9s (11.9 it/s)
+  [resscale] step  2200 loss 1.9653  184.3s (11.9 it/s)
+  [resscale] step  2300 loss 1.9619  191.4s (12.0 it/s)
+  [resscale] step  2400 loss 1.9524  198.1s (12.1 it/s)
+  [resscale] step  2500 loss 1.9444  204.9s (12.2 it/s)
+  [resscale] val @2500 loss 3.5738 acc 25.19% best 3.5738@2500  <- best
+  [resscale] step  2600 loss 1.9393  212.2s (12.3 it/s)
+  [resscale] step  2700 loss 1.9347  219.0s (12.3 it/s)
+  [resscale] step  2800 loss 1.9285  226.1s (12.4 it/s)
+  [resscale] step  2900 loss 1.9209  234.0s (12.4 it/s)
+  [resscale] step  3000 loss 1.9161  240.9s (12.5 it/s)
+  [resscale] val @3000 loss 3.5193 acc 25.81% best 3.5193@3000  <- best
+  [resscale] step  3100 loss 1.9120  248.0s (12.5 it/s)
+  [resscale] step  3200 loss 1.9081  255.1s (12.5 it/s)
+  [resscale] step  3300 loss 1.9024  262.6s (12.6 it/s)
+  [resscale] step  3400 loss 1.9024  269.5s (12.6 it/s)
+  [resscale] step  3500 loss 1.8981  276.3s (12.7 it/s)
+  [resscale] val @3500 loss 3.4806 acc 26.32% best 3.4806@3500  <- best
+  [resscale] step  3600 loss 1.8955  283.1s (12.7 it/s)
+  [resscale] step  3700 loss 1.8895  289.5s (12.8 it/s)
+  [resscale] step  3800 loss 1.8922  295.5s (12.9 it/s)
+  [resscale] step  3900 loss 1.8821  301.7s (12.9 it/s)
+  [resscale] step  4000 loss 1.8857  307.9s (13.0 it/s)
+  [resscale] val @4000 loss 3.4633 acc 26.23% best 3.4633@4000  <- best
+  [resscale] step  4100 loss 1.8773  314.2s (13.1 it/s)
+  [resscale] step  4200 loss 1.8822  320.3s (13.1 it/s)
+  [resscale] step  4300 loss 1.8760  326.5s (13.2 it/s)
+  [resscale] step  4400 loss 1.8708  332.7s (13.2 it/s)
+  [resscale] step  4500 loss 1.8737  338.8s (13.3 it/s)
+  [resscale] val @4500 loss 3.4351 acc 26.55% best 3.4351@4500  <- best
+  [resscale] step  4600 loss 1.8693  345.2s (13.3 it/s)
+  [resscale] step  4700 loss 1.8683  352.6s (13.3 it/s)
+  [resscale] step  4800 loss 1.8634  360.3s (13.3 it/s)
+  [resscale] step  4900 loss 1.8600  367.4s (13.3 it/s)
+  [resscale] step  5000 loss 1.8594  374.5s (13.4 it/s)
+  [resscale] val @5000 loss 3.4227 acc 27.10% best 3.4227@5000  <- best
+  [resscale] step  5100 loss 1.8537  381.2s (13.4 it/s)
+  [resscale] step  5200 loss 1.8596  387.9s (13.4 it/s)
+  [resscale] step  5300 loss 1.8537  394.1s (13.4 it/s)
+  [resscale] step  5400 loss 1.8493  400.6s (13.5 it/s)
+  [resscale] step  5500 loss 1.8531  407.5s (13.5 it/s)
+  [resscale] val @5500 loss 3.4091 acc 27.67% best 3.4091@5500  <- best
+  [resscale] step  5600 loss 1.8477  414.4s (13.5 it/s)
+  [resscale] step  5700 loss 1.8455  420.9s (13.5 it/s)
+  [resscale] step  5800 loss 1.8449  427.6s (13.6 it/s)
+  [resscale] step  5900 loss 1.8413  434.3s (13.6 it/s)
+  [resscale] step  6000 loss 1.8453  441.2s (13.6 it/s)
+  [resscale] val @6000 loss 3.3967 acc 27.46% best 3.3967@6000  <- best
+  [resscale] step  6100 loss 1.8455  447.7s (13.6 it/s)
+  [resscale] step  6200 loss 1.8389  454.1s (13.7 it/s)
+  [resscale] step  6300 loss 1.8384  460.4s (13.7 it/s)
+  [resscale] step  6400 loss 1.8380  466.9s (13.7 it/s)
+  [resscale] step  6500 loss 1.8384  473.3s (13.7 it/s)
+  [resscale] val @6500 loss 3.3776 acc 27.92% best 3.3776@6500  <- best
+  [resscale] step  6600 loss 1.8371  479.5s (13.8 it/s)
+  [resscale] step  6700 loss 1.8343  485.9s (13.8 it/s)
+  [resscale] step  6800 loss 1.8387  492.0s (13.8 it/s)
+  [resscale] step  6900 loss 1.8314  498.5s (13.8 it/s)
+  [resscale] step  7000 loss 1.8308  505.2s (13.9 it/s)
+  [resscale] val @7000 loss 3.3675 acc 27.87% best 3.3675@7000  <- best
+  [resscale] step  7100 loss 1.8334  512.4s (13.9 it/s)
+  [resscale] step  7200 loss 1.8309  519.7s (13.9 it/s)
+  [resscale] step  7300 loss 1.8286  526.7s (13.9 it/s)
+  [resscale] step  7400 loss 1.8295  534.1s (13.9 it/s)
+  [resscale] step  7500 loss 1.8303  542.1s (13.8 it/s)
+  [resscale] val @7500 loss 3.3597 acc 28.24% best 3.3597@7500  <- best
+  [resscale] step  7600 loss 1.8248  552.8s (13.7 it/s)
+  [resscale] step  7700 loss 1.8230  563.5s (13.7 it/s)
+  [resscale] step  7800 loss 1.8238  573.2s (13.6 it/s)
+  [resscale] step  7900 loss 1.8218  585.5s (13.5 it/s)
+  [resscale] step  8000 loss 1.8255  592.9s (13.5 it/s)
+  [resscale] val @8000 loss 3.3553 acc 28.37% best 3.3553@8000  <- best
+  [resscale] step  8100 loss 1.8231  600.9s (13.5 it/s)
+  [resscale] step  8200 loss 1.8219  608.4s (13.5 it/s)
+  [resscale] step  8300 loss 1.8222  616.4s (13.5 it/s)
+  [resscale] step  8400 loss 1.8148  623.3s (13.5 it/s)
+  [resscale] step  8500 loss 1.8201  630.8s (13.5 it/s)
+  [resscale] val @8500 loss 3.3455 acc 28.62% best 3.3455@8500  <- best
+  [resscale] step  8600 loss 1.8187  639.4s (13.5 it/s)
+  [resscale] step  8700 loss 1.8204  652.6s (13.3 it/s)
+  [resscale] step  8800 loss 1.8176  661.2s (13.3 it/s)
+  [resscale] step  8900 loss 1.8124  668.8s (13.3 it/s)
+  [resscale] step  9000 loss 1.8128  677.1s (13.3 it/s)
+  [resscale] val @9000 loss 3.3390 acc 28.57% best 3.3390@9000  <- best
+  [resscale] step  9100 loss 1.8152  684.8s (13.3 it/s)
+  [resscale] step  9200 loss 1.8123  693.2s (13.3 it/s)
+  [resscale] step  9300 loss 1.8080  699.8s (13.3 it/s)
+  [resscale] step  9400 loss 1.8126  706.4s (13.3 it/s)
+  [resscale] step  9500 loss 1.8128  713.2s (13.3 it/s)
+  [resscale] val @9500 loss 3.3328 acc 28.71% best 3.3328@9500  <- best
+  [resscale] step  9600 loss 1.8091  719.7s (13.3 it/s)
+  [resscale] step  9700 loss 1.8105  726.2s (13.4 it/s)
+  [resscale] step  9800 loss 1.8086  732.8s (13.4 it/s)
+  [resscale] step  9900 loss 1.8110  739.5s (13.4 it/s)
+  [resscale] step 10000 loss 1.8098  745.8s (13.4 it/s)
+  [resscale] val @10000 loss 3.3233 acc 28.71% best 3.3233@10000  <- best
+  [resscale] step 10100 loss 1.8058  752.4s (13.4 it/s)
+  [resscale] step 10200 loss 1.8092  758.7s (13.4 it/s)
+  [resscale] step 10300 loss 1.8077  765.2s (13.5 it/s)
+  [resscale] step 10400 loss 1.8036  771.7s (13.5 it/s)
+  [resscale] step 10500 loss 1.8036  778.3s (13.5 it/s)
+  [resscale] val @10500 loss 3.3241 acc 29.15% best 3.3233@10000
+  [resscale] step 10600 loss 1.8040  785.0s (13.5 it/s)
+  [resscale] step 10700 loss 1.8020  791.2s (13.5 it/s)
+  [resscale] step 10800 loss 1.8010  797.5s (13.5 it/s)
+  [resscale] step 10900 loss 1.8055  804.0s (13.6 it/s)
+  [resscale] step 11000 loss 1.8036  810.5s (13.6 it/s)
+  [resscale] val @11000 loss 3.3166 acc 29.22% best 3.3166@11000  <- best
+  [resscale] step 11100 loss 1.8048  817.1s (13.6 it/s)
+  [resscale] step 11200 loss 1.8019  823.5s (13.6 it/s)
+  [resscale] step 11300 loss 1.8037  830.2s (13.6 it/s)
+  [resscale] step 11400 loss 1.7989  836.6s (13.6 it/s)
+  [resscale] step 11500 loss 1.7990  843.0s (13.6 it/s)
+  [resscale] val @11500 loss 3.3096 acc 29.14% best 3.3096@11500  <- best
+  [resscale] step 11600 loss 1.7999  849.4s (13.7 it/s)
+  [resscale] step 11700 loss 1.7987  855.7s (13.7 it/s)
+  [resscale] step 11800 loss 1.7985  862.0s (13.7 it/s)
+  [resscale] step 11900 loss 1.7963  868.3s (13.7 it/s)
+  [resscale] step 12000 loss 1.7970  874.7s (13.7 it/s)
+  [resscale] val @12000 loss 3.3099 acc 29.03% best 3.3096@11500
+  [resscale] step 12100 loss 1.7987  881.1s (13.7 it/s)
+  [resscale] step 12200 loss 1.7952  887.1s (13.8 it/s)
+  [resscale] step 12300 loss 1.7979  893.3s (13.8 it/s)
+  [resscale] step 12400 loss 1.7967  899.5s (13.8 it/s)
+  [resscale] step 12500 loss 1.7978  905.6s (13.8 it/s)
+  [resscale] val @12500 loss 3.3069 acc 29.20% best 3.3069@12500  <- best
+  [resscale] step 12600 loss 1.7970  911.9s (13.8 it/s)
+  [resscale] step 12700 loss 1.7971  918.3s (13.8 it/s)
+  [resscale] step 12800 loss 1.7968  924.4s (13.8 it/s)
+  [resscale] step 12900 loss 1.7985  930.8s (13.9 it/s)
+  [resscale] step 13000 loss 1.7935  936.9s (13.9 it/s)
+  [resscale] val @13000 loss 3.3022 acc 29.31% best 3.3022@13000  <- best
+  [resscale] step 13100 loss 1.7983  943.3s (13.9 it/s)
+  [resscale] step 13200 loss 1.7945  949.3s (13.9 it/s)
+  [resscale] step 13300 loss 1.7954  955.4s (13.9 it/s)
+  [resscale] step 13400 loss 1.7961  961.5s (13.9 it/s)
+  [resscale] step 13500 loss 1.7941  967.7s (14.0 it/s)
+  [resscale] val @13500 loss 3.3017 acc 29.05% best 3.3017@13500  <- best
+  [resscale] step 13600 loss 1.7920  973.8s (14.0 it/s)
+  [resscale] step 13700 loss 1.7932  980.1s (14.0 it/s)
+  [resscale] step 13800 loss 1.7934  986.2s (14.0 it/s)
+  [resscale] step 13900 loss 1.7913  992.4s (14.0 it/s)
+  [resscale] step 14000 loss 1.7930  998.6s (14.0 it/s)
+  [resscale] val @14000 loss 3.2982 acc 29.36% best 3.2982@14000  <- best
+  [resscale] step 14100 loss 1.7911 1004.9s (14.0 it/s)
+  [resscale] step 14200 loss 1.7931 1011.1s (14.0 it/s)
+  [resscale] step 14300 loss 1.7932 1017.2s (14.1 it/s)
+  [resscale] step 14400 loss 1.7906 1023.4s (14.1 it/s)
+  [resscale] step 14500 loss 1.7908 1029.6s (14.1 it/s)
+  [resscale] val @14500 loss 3.2984 acc 29.11% best 3.2982@14000
+  [resscale] step 14600 loss 1.7946 1035.9s (14.1 it/s)
+  [resscale] step 14700 loss 1.7922 1042.3s (14.1 it/s)
+  [resscale] step 14800 loss 1.7919 1048.6s (14.1 it/s)
+  [resscale] step 14900 loss 1.7947 1054.8s (14.1 it/s)
+  [resscale] step 15000 loss 1.7914 1061.2s (14.1 it/s)
+  [resscale] val @15000 loss 3.2980 acc 29.48% best 3.2980@15000  <- best
+[train resscale] done 1061.3s  best_val_loss=3.2980 @step 15000
+[resscale] learned alphas: L0_alpha_a=0.63652 L0_alpha_f=1.07995 L1_alpha_a=0.704 L1_alpha_f=1.26833 L2_alpha_a=0.81467 L2_alpha_f=1.51203 L3_alpha_a=0.99792 L3_alpha_f=1.64616
+[saved] results\exp\arch_resscale.npz  sha256=e6c105329fa27d02…
+[eval resscale] old bpb=2.48101 CI=[2.4623,2.4994] acc=23.626% CI=[23.180,24.120] ce=4.00698 sigma=1.3005 win=335 (0.74s)
+[eval resscale] new bpb=2.30707 CI=[2.3018,2.3124] acc=28.716% CI=[28.560,28.870] ce=3.72894 sigma=1.2933 win=3350 (1.75s)
+[paired vs control resscale] old: Δbpb=-0.00191 CI=[-0.00327,-0.00059] p=0.003 sig=True | Δacc=+0.012pp CI=[-0.184,+0.198] p=0.869 sig=False
+[paired vs control resscale] new: Δbpb=-0.00231 CI=[-0.00273,-0.00188] p=0.0 sig=True | Δacc=+0.038pp CI=[-0.031,+0.103] p=0.261 sig=False
+[delta vs probe_shapes2 L4F104 resscale] old: Δbpb=-0.00191  Δacc=+0.011pp  (ref 2.48292 / 23.615%)
+[delta vs probe_shapes2 L4F104 resscale] new: Δbpb=-0.00230  Δacc=+0.038pp  (ref 2.30937 / 28.678%)
+[logit_stats resscale] {"val_maxabs_raw": 8.8591, "val_maxabs_centered": 8.185, "val_std_mean": 1.2779, "val_n_logits": 16777216}
+[saved] results/exp/arch_resscale.json  (variant total 1066s)

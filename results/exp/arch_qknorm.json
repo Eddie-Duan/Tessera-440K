@@ -1,0 +1,177 @@
+{
+ "group": "C",
+ "variant": "qknorm",
+ "arch": "OLMo2-style non-parametric per-head RMSNorm on q and k AFTER RoPE (eps=1e-6); 0 extra params",
+ "smoke": false,
+ "seed": 20261210,
+ "steps": 15000,
+ "lr": 0.0003,
+ "batch": 32,
+ "seq": 128,
+ "n_boot": 2000,
+ "boot_seed": 20261215,
+ "device": "cuda",
+ "created": "2026-12-22T21:50:13",
+ "params": 390144,
+ "train_seconds": 938.3,
+ "best_val_loss": 3.36105,
+ "best_step": 14000,
+ "lscale": 1.0,
+ "tscale": 2.6993,
+ "ckpt": "results/exp/arch_qknorm.npz",
+ "ckpt_sha256": "9a1f0cc96bf9199e29fff1f6a7a901df2d00e6fa0ca755e175bde1622594c40e",
+ "windows_npz": "results/exp/arch_qknorm_windows.npz",
+ "eval": {
+  "old": {
+   "seq": 128,
+   "n_windows": 335,
+   "n_tokens": 42880,
+   "target_bytes": 99912,
+   "avg_bytes_per_token": 2.330037,
+   "sigma_own": 1.3052,
+   "sigma_raw": 1.3052,
+   "acc_pct": 22.621,
+   "acc_ci_pct": [
+    22.16,
+    23.1
+   ],
+   "ce_cal": 4.05976,
+   "ce_cal_ci": [
+    4.0437,
+    4.0757
+   ],
+   "bpb": 2.51369,
+   "bpb_ci": [
+    2.4943,
+    2.5324
+   ],
+   "seconds": 0.28
+  },
+  "new": {
+   "seq": 128,
+   "n_windows": 3350,
+   "n_tokens": 428800,
+   "target_bytes": 999896,
+   "avg_bytes_per_token": 2.331847,
+   "sigma_own": 1.2956,
+   "sigma_raw": 1.2956,
+   "acc_pct": 27.512,
+   "acc_ci_pct": [
+    27.36,
+    27.67
+   ],
+   "ce_cal": 3.7833,
+   "ce_cal_ci": [
+    3.7786,
+    3.7882
+   ],
+   "bpb": 2.3407,
+   "bpb_ci": [
+    2.3352,
+    2.3461
+   ],
+   "seconds": 1.12
+  }
+ },
+ "paired_vs_control": {
+  "old": {
+   "delta_bpb": {
+    "point": 0.03077,
+    "ci95": [
+     0.02834,
+     0.03319
+    ],
+    "p_two_sided": 0.0,
+    "sig_95": true
+   },
+   "delta_acc_pct": {
+    "point": -0.993,
+    "ci95": [
+     -1.294,
+     -0.702
+    ],
+    "p_two_sided": 0.0,
+    "sig_95": true
+   }
+  },
+  "new": {
+   "delta_bpb": {
+    "point": 0.03132,
+    "ci95": [
+     0.03058,
+     0.03206
+    ],
+    "p_two_sided": 0.0,
+    "sig_95": true
+   },
+   "delta_acc_pct": {
+    "point": -1.166,
+    "ci95": [
+     -1.258,
+     -1.076
+    ],
+    "p_two_sided": 0.0,
+    "sig_95": true
+   }
+  }
+ },
+ "baseline_ref": {
+  "source": "results/exp/probe_shapes2.json configs.L4F104",
+  "params": 390144,
+  "steps": 15000,
+  "seconds": 882.2,
+  "best_val_loss": 3.2956,
+  "lscale": 1.0,
+  "tscale": 2.699,
+  "acc_ci_pct": null,
+  "note": "原 baseline JSON 未记录 acc CI；acc_pct/bpb 为 eval_stream(own sigma) 口径",
+  "old": {
+   "n_windows": 335,
+   "n_tokens": 42880,
+   "acc_pct": 23.615,
+   "ce_cal": 4.01007,
+   "bpb": 2.48292,
+   "bpb_ci": [
+    2.4673,
+    2.5027
+   ],
+   "sigma": 1.3013
+  },
+  "new": {
+   "n_windows": 3350,
+   "n_tokens": 428800,
+   "acc_pct": 28.678,
+   "ce_cal": 3.73267,
+   "bpb": 2.30937,
+   "bpb_ci": [
+    2.3044,
+    2.3147
+   ],
+   "sigma": 1.2954
+  }
+ },
+ "delta_vs_ref": {
+  "old": {
+   "delta_bpb": 0.03077,
+   "delta_acc_pct": -0.994
+  },
+  "new": {
+   "delta_bpb": 0.03133,
+   "delta_acc_pct": -1.166
+  }
+ },
+ "logit_stats": {
+  "val_maxabs_raw": 8.8434,
+  "val_maxabs_centered": 8.6127,
+  "val_std_mean": 1.2803,
+  "val_n_logits": 16777216
+ },
+ "deploy_cost": {
+  "verdict_basis": "见 eval 结果；只有 Δ 显著且过 int8 重训才值得动 RTL",
+  "rtl_change": "sched.sv：RoPE 之后、score 之前新增 per-head RMS 状态机（Q 8 head + KVK 2 head，每 head HD=16=2 word）。需 ss=Σx²（2 word）、rsqrt/归一化（复用 norm_rms 的 T≈c/√ss 思路，√16 而非 √128），再把归一化后的 q/k 重新量化回 int8（或扩成更宽定点）写回 amem；随后重标定 SCORE_SH/score 范围（q·k 尺度从任意变成 O(1)，softmax 的 d=clamp(m-s,0..31)/EXP_LUT 量程需重推）与 SH_AV。",
+  "new_rom_lut": "无新权重 ROM（0 参数）；可能复用/新增一个 rsqrt 小表或常数（norm_rms 的 f_rms_T 同族）",
+  "bram_wrom": "wrom 不变；amem 中 Q/KVK 布局不变（仍 int8 原地），但需额外中间态/可能多占少量寄存器",
+  "export_chain": "需改 golden/ref_int/校准（Q/K 语义变了），重训 int8 并复跑 e2e；训练脚本需支持 QK-norm 导出",
+  "effort": "中等偏大：约 150–250 行 RTL + 校准/golden/重训；无新参数"
+ }
+}

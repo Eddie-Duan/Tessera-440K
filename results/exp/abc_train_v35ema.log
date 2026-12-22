@@ -1,0 +1,77 @@
+[data] data\corpus_en.txt 21,501,242 B  EOS(0x02)=44,513 ���ĵ�  �� ASCII=0  alphabet=88
+[abc] mode=v35ema seed=20261210 steps=30000 lr=0.0003 calib_len=128
+[dev] cuda:0 NVIDIA GeForce RTX 5070 Laptop GPU (torch 2.11.0+cu130, TF32=off)
+[data] BPE tokens: train+val = 29,226,298 tok (val=435,060 tok, V=512, EOS id=0)
+[train] avg weights: ema=[0.997] swa_last=[]
+[calib] phase=float SH_ADD extra=1
+[loss] ѧ�� logits �� token std=31876.5���̶��¶ȿھ���CE ��ʼ �� 6.24��
+[teacher] logits �� token std=2.699��T=1.0 alpha=0.5
+  step   100  loss 4.0942  lr 6.0e-05    16.5s (6.1 it/s)
+  step   200  loss 3.1976  lr 1.2e-04    32.5s (6.1 it/s)
+  [recal @ 250] SH_ADD extra=2
+  step   300  loss 3.0610  lr 1.8e-04    51.9s (5.8 it/s)
+  step   400  loss 2.7349  lr 2.4e-04    67.6s (5.9 it/s)
+  step   500  loss 2.5457  lr 3.0e-04    83.4s (6.0 it/s)
+  [recal @ 500] SH_ADD extra=2
+  [val @ 500] loss 5.0849 acc 2.25%  ��� 5.0849  <- best����ס��
+  step   600  loss 2.5047  lr 3.0e-04   102.4s (5.9 it/s)
+  step   700  loss 2.3909  lr 3.0e-04   117.9s (5.9 it/s)
+  [recal @ 750] SH_ADD extra=3
+  step   800  loss 2.5469  lr 3.0e-04   137.0s (5.8 it/s)
+  step   900  loss 2.3606  lr 3.0e-04   152.3s (5.9 it/s)
+  step  1000  loss 2.3057  lr 3.0e-04   167.6s (6.0 it/s)
+  [recal @ 1000] SH_ADD extra=2
+  [val @ 1000] loss 4.6420 acc 8.47%  ��� 4.6420  <- best����ס��
+  step  1100  loss 2.3169  lr 3.0e-04   186.4s (5.9 it/s)
+  step  1200  loss 2.2468  lr 3.0e-04   201.8s (5.9 it/s)
+  [recal @ 1250] SH_ADD extra=2
+  step  1300  loss 2.2374  lr 3.0e-04   220.3s (5.9 it/s)
+  step  1400  loss 2.2025  lr 3.0e-04   235.5s (5.9 it/s)
+  step  1500  loss 2.1768  lr 3.0e-04   251.0s (6.0 it/s)
+  [recal @ 1500] SH_ADD extra=2
+  [val @ 1500] loss 4.1937 acc 15.59%  ��� 4.1937  <- best����ס��
+  step  1600  loss 2.1779  lr 3.0e-04   270.1s (5.9 it/s)
+  step  1700  loss 2.1465  lr 3.0e-04   286.6s (5.9 it/s)
+  [recal @ 1750] SH_ADD extra=2
+  step  1800  loss 2.1560  lr 3.0e-04   306.2s (5.9 it/s)
+  step  1900  loss 2.1332  lr 3.0e-04   322.1s (5.9 it/s)
+  step  2000  loss 2.1208  lr 3.0e-04   338.3s (5.9 it/s)
+  [recal @ 2000] SH_ADD extra=2
+  [val @ 2000] loss 4.1265 acc 16.74%  ��� 4.1265  <- best����ס��
+  step  2100  loss 2.1402  lr 3.0e-04   358.1s (5.9 it/s)
+  step  2200  loss 2.1088  lr 3.0e-04   374.2s (5.9 it/s)
+  [recal @ 2250] SH_ADD extra=2
+  step  2300  loss 2.1208  lr 3.0e-04   393.5s (5.8 it/s)
+  step  2400  loss 2.1030  lr 3.0e-04   409.2s (5.9 it/s)
+  step  2500  loss 2.0886  lr 3.0e-04   425.1s (5.9 it/s)
+  [recal @ 2500] SH_ADD extra=2
+  [val @ 2500] loss 4.0044 acc 18.73%  ��� 4.0044  <- best����ס��
+  step  2600  loss 2.0970  lr 3.0e-04   444.4s (5.9 it/s)
+  step  2700  loss 2.0784  lr 2.9e-04   460.6s (5.9 it/s)
+  [recal @ 2750] SH_ADD extra=2
+  step  2800  loss 2.0922  lr 2.9e-04   479.8s (5.8 it/s)
+  step  2900  loss 2.0818  lr 2.9e-04   496.3s (5.8 it/s)
+  step  3000  loss 2.0695  lr 2.9e-04   512.7s (5.9 it/s)
+  [recal @ 3000] SH_ADD extra=2
+  [val @ 3000] loss 4.0085 acc 19.24%  ��� 4.0044
+  step  3100  loss 2.0807  lr 2.9e-04   532.6s (5.8 it/s)
+  step  3200  loss 2.0609  lr 2.9e-04   548.8s (5.8 it/s)
+  [recal @ 3250] SH_ADD extra=1
+  step  3300  loss 2.1655  lr 2.9e-04   568.2s (5.8 it/s)
+  step  3400  loss 2.1065  lr 2.9e-04   584.3s (5.8 it/s)
+  step  3500  loss 2.0713  lr 2.9e-04   600.7s (5.8 it/s)
+  [recal @ 3500] SH_ADD extra=2
+  [val @ 3500] loss 4.2349 acc 14.15%  ��� 4.0044
+  step  3600  loss 2.0927  lr 2.9e-04   621.2s (5.8 it/s)
+  step  3700  loss 2.0484  lr 2.9e-04   638.1s (5.8 it/s)
+  [recal @ 3750] SH_ADD extra=2
+  step  3800  loss 2.0615  lr 2.9e-04   658.4s (5.8 it/s)
+  step  3900  loss 2.0410  lr 2.9e-04   674.5s (5.8 it/s)
+  step  4000  loss 2.0371  lr 2.9e-04   691.3s (5.8 it/s)
+  [recal @ 4000] SH_ADD extra=2
+  [val @ 4000] loss 4.0297 acc 18.64%  ��� 4.0044
+  step  4100  loss 2.0548  lr 2.9e-04   710.5s (5.8 it/s)
+  step  4200  loss 2.0367  lr 2.9e-04   729.0s (5.8 it/s)
+  [recal @ 4250] SH_ADD extra=2
+  step  4300  loss 2.0495  lr 2.9e-04   749.5s (5.7 it/s)
+  step  4400  loss 2.0344  lr 2.9e-04   767.2s (5.7 it/s)

@@ -577,3 +577,8 @@ int8→int4 的收益与代价（v20 构建、cycles、板级复核）见 `docs/
 - 时钟树：PS7 FCLK_CLK0 → `tess_axil_0/sys_clk`（AXI-Lite 异步桥 `s00_couplers`）→ `tess_axil` → `tess_top`/`sched`/`lcd_text`；v33 把 FCLK0 由 50 → 54.545456 MHz（请求 55，PS7 PLL 反算）；LCD 像素时钟 = sys_clk/2 由此随之 → ~27.3 MHz（800×480 刷新率 ~42 Hz 仍满足）。
 - BD 接口属性 `FREQ_HZ` 与 FCLK 实际值绑定：`tess_axil.{sv,v}` 改 54545456 才能过 validate；`ps7_init` 必须用新 XSA 那份（旧值把 FCLK0 分频写回 50 MHz）。
 - 逻辑/时序路径不变：WNS +1.256 ns @54.545 MHz；见 `docs/90` §32。
+
+## 25. v34：q15 重量化通路与长标定（12/22）
+- 数据通路：`gemm_row` 行尾 `qb[j] = sat8(f_rshmul(acc[j], MUL16, 15+SH))` — 32-bit 累加 × 16-bit MUL = 48-bit 积（`f_rshmul`）；`mul_b/shn_b` 16-bit；`mulrom/mul_b` 7→16 bit；`shrom` 仍 8-bit。
+- 表：`mul_*.mem` 16-bit（Q15，3,136 行），`sh_*.mem` = SH 绝对值（shq+8）；`mem/` 重导（w.mem/emb/gamma 同形；ROM 容量不变）。
+- 拍数/流水不变（q15 不改状态机/流水）：prefill 158,568、decode 58,506 拍/词；WNS +0.831 @54.545 MHz（v33 为 +1.256）；LUT +1,308（16-bit 表/乘法器）。见 `docs/90` §34。

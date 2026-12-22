@@ -398,3 +398,10 @@ GEMM 输出上，救不了起点精度；emb 占参数量的 16.6%，留 int8 �
 - 仿真：`pwsh -File scripts/sim.ps1` → **ALL PASS**（10/10，RTL 逻辑同 v32；`results/exp/v33_sim.log`）；golden `golden_v33_board.json` 与 v32 逐位一致。
 - 构建：`scripts/bd.tcl` 请求 55 MHz → PS7 实际 **54.545456 MHz**；impl **WNS +1.256 / WHS +0.067**（0 违例）；LUT 24,739、FF 10,019、BRAM 116.5、DSP 74；bit `results/bit_v33/tessera_ps_v33.bit`（SHA256 `AA7B0860…2DDAEF`）。
 - 上板：`_program_v33.tcl`（source `ps7_init_v33.tcl`）→ `_v33_board_all.tcl` → `_v33_verify_board.py`：**5/5 贪心 48/48**、T1 两次一致、T1/T2 = tb RUN1/RUN3；E1/E2：TTFT **1.037–8.095 ms**、TPOT **1.094–1.169 ms/tok**、e2e(ItWas,48) **55.596 ms / 863.3 tok/s**（详见 `docs/90` §32）。
+
+## 23. v34（q15 重量化 + 128-token 自然窗标定）仿真 + 构建（12/22 15:00–21:28；上板待板卡接入）
+- 训练/评测：clong 30k 负（old 2.65797 / new 2.53350）；**q15clong 30k**：old **2.58984** [2.5717,2.6075] acc 20.546%、new **2.46594** [2.4604,2.4716] acc 23.526% → 对 v33（2.64957/2.52177）**−0.0597 / −0.0558 bpb、+2.47 / +2.12 pt**，CI 不重叠；固定温度审计亦胜（`docs/90` §34.3）。
+- 工具链/默认：`TESS_Q15=1`（15-bit MUL）、`TESS_CALIB_LONG=1`（`calib_long_128.npy`）设成 `run_all.py` 默认；裸 `run_all.py` exit 0（`results/exp/_default_runall_v34.log`，11/11 PASS）；`trained.npz`/`trained_distill.npz` = q15clong ckpt。
+- 仿真：`pwsh -File scripts/sim.ps1` → **ALL PASS**（10/10，`results/exp/v34_sim.log`）；golden `golden_v34_board.json`；tb_axil 117/117、tb_model 8 步 568,103 拍（不变）；tb_sample golden 换 v34。
+- 构建（`scripts/bd_v34.tcl` 隔离工程 `tessera_ps_v34`，因 `prj/tessera_ps` 被 Vivado GUI 占用）：post-synth **+3.307**；impl **WNS +0.831 / WHS +0.053**（0 违例）；LUT 26,047（48.96%）、FF 10,164、BRAM 116.5、DSP 74；bit `results/bit_v34/tessera_ps_v34.bit`（SHA256 `73D31193…3035`，4,045,674 B）。
+- 上板：⏳ 待板卡接入（12/22 21:30 起 COM11 缺席；`run_v34_board.ps1` 就绪）。

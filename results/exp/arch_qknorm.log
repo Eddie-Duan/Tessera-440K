@@ -1,6 +1,6 @@
 ==============================================================================
 [C-group arch ablation] variant=qknorm  smoke=False  steps=15000  seed=20261210  n_boot=2000  device=cuda
-[time] 2026-12-22T20:29:46  torch=2.11.0+cu130  cuda=NVIDIA GeForce RTX 5070 Laptop GPU
+[time] 2026-12-22T21:34:31  torch=2.11.0+cu130  cuda=NVIDIA GeForce RTX 5070 Laptop GPU
 [gpu] used=1.08 GiB / 7.93 GiB  free=6.85 GiB
 [arch] OLMo2-style non-parametric per-head RMSNorm on q and k AFTER RoPE (eps=1e-6); 0 extra params
 [data] BPE train=28,791,238 tok  val=435,060 tok  V=512
@@ -8,131 +8,193 @@
 [config qknorm] arch=OLMo2-style non-parametric per-head RMSNorm on q and k AFTER RoPE (eps=1e-6); 0 extra params
 [config qknorm] L=4 FFN=104 params=390,144  steps=15000  lr=0.0003  seed=20261210
 [config qknorm] init lscale(auto)=1.0000  (baseline 1.0)
-  [qknorm] step   100 loss 3.4209   17.1s (5.8 it/s)
-  [qknorm] step   200 loss 3.2231   25.6s (7.8 it/s)
-  [qknorm] step   300 loss 3.0784   34.0s (8.8 it/s)
-  [qknorm] step   400 loss 2.7718   42.3s (9.5 it/s)
-  [qknorm] step   500 loss 2.5796   50.6s (9.9 it/s)
+  [qknorm] step   100 loss 3.4209    9.6s (10.4 it/s)
+  [qknorm] step   200 loss 3.2231   15.0s (13.3 it/s)
+  [qknorm] step   300 loss 3.0784   20.4s (14.7 it/s)
+  [qknorm] step   400 loss 2.7718   25.7s (15.5 it/s)
+  [qknorm] step   500 loss 2.5796   31.1s (16.1 it/s)
   [qknorm] val @500 loss 4.6664 acc 10.15% best 4.6664@500  <- best
-  [qknorm] step   600 loss 2.4603   59.6s (10.1 it/s)
-  [qknorm] step   700 loss 2.3753   67.1s (10.4 it/s)
-  [qknorm] step   800 loss 2.3105   75.6s (10.6 it/s)
-  [qknorm] step   900 loss 2.2612   83.5s (10.8 it/s)
-  [qknorm] step  1000 loss 2.2217   91.5s (10.9 it/s)
+  [qknorm] step   600 loss 2.4603   36.7s (16.4 it/s)
+  [qknorm] step   700 loss 2.3753   42.1s (16.6 it/s)
+  [qknorm] step   800 loss 2.3105   47.6s (16.8 it/s)
+  [qknorm] step   900 loss 2.2612   53.1s (17.0 it/s)
+  [qknorm] step  1000 loss 2.2217   58.5s (17.1 it/s)
   [qknorm] val @1000 loss 4.0750 acc 16.85% best 4.0750@1000  <- best
-  [qknorm] step  1100 loss 2.1892  100.4s (11.0 it/s)
-  [qknorm] step  1200 loss 2.1594  108.5s (11.1 it/s)
-  [qknorm] step  1300 loss 2.1358  116.7s (11.1 it/s)
-  [qknorm] step  1400 loss 2.1174  124.8s (11.2 it/s)
-  [qknorm] step  1500 loss 2.1017  133.6s (11.2 it/s)
+  [qknorm] step  1100 loss 2.1892   64.0s (17.2 it/s)
+  [qknorm] step  1200 loss 2.1594   69.3s (17.3 it/s)
+  [qknorm] step  1300 loss 2.1358   74.7s (17.4 it/s)
+  [qknorm] step  1400 loss 2.1174   80.1s (17.5 it/s)
+  [qknorm] step  1500 loss 2.1017   85.5s (17.5 it/s)
   [qknorm] val @1500 loss 3.8531 acc 20.43% best 3.8531@1500  <- best
-  [qknorm] step  1600 loss 2.0822  141.8s (11.3 it/s)
-  [qknorm] step  1700 loss 2.0674  149.9s (11.3 it/s)
-  [qknorm] step  1800 loss 2.0598  157.7s (11.4 it/s)
-  [qknorm] step  1900 loss 2.0413  166.1s (11.4 it/s)
-  [qknorm] step  2000 loss 2.0306  173.9s (11.5 it/s)
+  [qknorm] step  1600 loss 2.0822   90.9s (17.6 it/s)
+  [qknorm] step  1700 loss 2.0674   96.3s (17.7 it/s)
+  [qknorm] step  1800 loss 2.0598  101.7s (17.7 it/s)
+  [qknorm] step  1900 loss 2.0413  107.1s (17.7 it/s)
+  [qknorm] step  2000 loss 2.0306  112.5s (17.8 it/s)
   [qknorm] val @2000 loss 3.7318 acc 21.77% best 3.7318@2000  <- best
-  [qknorm] step  2100 loss 2.0203  181.9s (11.5 it/s)
-  [qknorm] step  2200 loss 2.0073  189.4s (11.6 it/s)
-  [qknorm] step  2300 loss 2.0028  197.6s (11.6 it/s)
-  [qknorm] step  2400 loss 1.9947  205.6s (11.7 it/s)
-  [qknorm] step  2500 loss 1.9862  214.0s (11.7 it/s)
+  [qknorm] step  2100 loss 2.0203  117.8s (17.8 it/s)
+  [qknorm] step  2200 loss 2.0073  123.2s (17.9 it/s)
+  [qknorm] step  2300 loss 2.0028  128.6s (17.9 it/s)
+  [qknorm] step  2400 loss 1.9947  134.0s (17.9 it/s)
+  [qknorm] step  2500 loss 1.9862  139.4s (17.9 it/s)
   [qknorm] val @2500 loss 3.6480 acc 23.49% best 3.6480@2500  <- best
-  [qknorm] step  2600 loss 1.9803  221.9s (11.7 it/s)
-  [qknorm] step  2700 loss 1.9757  229.9s (11.7 it/s)
-  [qknorm] step  2800 loss 1.9703  237.9s (11.8 it/s)
-  [qknorm] step  2900 loss 1.9630  246.1s (11.8 it/s)
-  [qknorm] step  3000 loss 1.9574  255.2s (11.8 it/s)
+  [qknorm] step  2600 loss 1.9803  144.8s (18.0 it/s)
+  [qknorm] step  2700 loss 1.9757  150.2s (18.0 it/s)
+  [qknorm] step  2800 loss 1.9703  155.6s (18.0 it/s)
+  [qknorm] step  2900 loss 1.9630  160.9s (18.0 it/s)
+  [qknorm] step  3000 loss 1.9574  166.3s (18.0 it/s)
   [qknorm] val @3000 loss 3.5994 acc 24.25% best 3.5994@3000  <- best
-  [qknorm] step  3100 loss 1.9530  264.1s (11.7 it/s)
-  [qknorm] step  3200 loss 1.9490  272.3s (11.8 it/s)
-  [qknorm] step  3300 loss 1.9446  280.9s (11.7 it/s)
-  [qknorm] step  3400 loss 1.9432  290.0s (11.7 it/s)
-  [qknorm] step  3500 loss 1.9390  298.0s (11.7 it/s)
+  [qknorm] step  3100 loss 1.9530  171.8s (18.0 it/s)
+  [qknorm] step  3200 loss 1.9490  177.2s (18.1 it/s)
+  [qknorm] step  3300 loss 1.9446  182.6s (18.1 it/s)
+  [qknorm] step  3400 loss 1.9432  187.9s (18.1 it/s)
+  [qknorm] step  3500 loss 1.9390  193.3s (18.1 it/s)
   [qknorm] val @3500 loss 3.5568 acc 24.64% best 3.5568@3500  <- best
-  [qknorm] step  3600 loss 1.9354  305.7s (11.8 it/s)
-  [qknorm] step  3700 loss 1.9293  313.8s (11.8 it/s)
-  [qknorm] step  3800 loss 1.9321  322.0s (11.8 it/s)
-  [qknorm] step  3900 loss 1.9228  330.1s (11.8 it/s)
-  [qknorm] step  4000 loss 1.9258  338.3s (11.8 it/s)
+  [qknorm] step  3600 loss 1.9354  199.0s (18.1 it/s)
+  [qknorm] step  3700 loss 1.9293  205.2s (18.0 it/s)
+  [qknorm] step  3800 loss 1.9321  211.4s (18.0 it/s)
+  [qknorm] step  3900 loss 1.9228  217.2s (18.0 it/s)
+  [qknorm] step  4000 loss 1.9258  222.5s (18.0 it/s)
   [qknorm] val @4000 loss 3.5377 acc 25.15% best 3.5377@4000  <- best
-  [qknorm] step  4100 loss 1.9176  346.3s (11.8 it/s)
-  [qknorm] step  4200 loss 1.9212  354.2s (11.9 it/s)
-  [qknorm] step  4300 loss 1.9151  363.2s (11.8 it/s)
-  [qknorm] step  4400 loss 1.9102  371.3s (11.8 it/s)
-  [qknorm] step  4500 loss 1.9138  380.1s (11.8 it/s)
+  [qknorm] step  4100 loss 1.9176  228.0s (18.0 it/s)
+  [qknorm] step  4200 loss 1.9212  233.5s (18.0 it/s)
+  [qknorm] step  4300 loss 1.9151  239.0s (18.0 it/s)
+  [qknorm] step  4400 loss 1.9102  244.4s (18.0 it/s)
+  [qknorm] step  4500 loss 1.9138  249.8s (18.0 it/s)
   [qknorm] val @4500 loss 3.5064 acc 25.79% best 3.5064@4500  <- best
-  [qknorm] step  4600 loss 1.9087  389.1s (11.8 it/s)
-  [qknorm] step  4700 loss 1.9072  398.2s (11.8 it/s)
-  [qknorm] step  4800 loss 1.9023  406.2s (11.8 it/s)
-  [qknorm] step  4900 loss 1.8991  414.3s (11.8 it/s)
-  [qknorm] step  5000 loss 1.8973  422.1s (11.8 it/s)
+  [qknorm] step  4600 loss 1.9087  255.4s (18.0 it/s)
+  [qknorm] step  4700 loss 1.9072  261.0s (18.0 it/s)
+  [qknorm] step  4800 loss 1.9023  266.6s (18.0 it/s)
+  [qknorm] step  4900 loss 1.8991  272.1s (18.0 it/s)
+  [qknorm] step  5000 loss 1.8973  277.5s (18.0 it/s)
   [qknorm] val @5000 loss 3.4931 acc 26.04% best 3.4931@5000  <- best
-  [qknorm] step  5100 loss 1.8927  430.7s (11.8 it/s)
-  [qknorm] step  5200 loss 1.8981  438.8s (11.9 it/s)
-  [qknorm] step  5300 loss 1.8917  446.7s (11.9 it/s)
-  [qknorm] step  5400 loss 1.8876  455.0s (11.9 it/s)
-  [qknorm] step  5500 loss 1.8915  463.0s (11.9 it/s)
+  [qknorm] step  5100 loss 1.8927  283.0s (18.0 it/s)
+  [qknorm] step  5200 loss 1.8981  288.6s (18.0 it/s)
+  [qknorm] step  5300 loss 1.8917  294.0s (18.0 it/s)
+  [qknorm] step  5400 loss 1.8876  299.5s (18.0 it/s)
+  [qknorm] step  5500 loss 1.8915  304.9s (18.0 it/s)
   [qknorm] val @5500 loss 3.4724 acc 26.33% best 3.4724@5500  <- best
-  [qknorm] step  5600 loss 1.8859  471.0s (11.9 it/s)
-  [qknorm] step  5700 loss 1.8835  479.0s (11.9 it/s)
-  [qknorm] step  5800 loss 1.8837  487.1s (11.9 it/s)
-  [qknorm] step  5900 loss 1.8794  495.0s (11.9 it/s)
-  [qknorm] step  6000 loss 1.8830  502.8s (11.9 it/s)
+  [qknorm] step  5600 loss 1.8859  310.4s (18.0 it/s)
+  [qknorm] step  5700 loss 1.8835  315.9s (18.0 it/s)
+  [qknorm] step  5800 loss 1.8837  321.3s (18.1 it/s)
+  [qknorm] step  5900 loss 1.8794  326.8s (18.1 it/s)
+  [qknorm] step  6000 loss 1.8830  332.2s (18.1 it/s)
   [qknorm] val @6000 loss 3.4620 acc 26.59% best 3.4620@6000  <- best
-  [qknorm] step  6100 loss 1.8825  511.5s (11.9 it/s)
-  [qknorm] step  6200 loss 1.8771  520.3s (11.9 it/s)
-  [qknorm] step  6300 loss 1.8762  528.5s (11.9 it/s)
-  [qknorm] step  6400 loss 1.8761  536.5s (11.9 it/s)
-  [qknorm] step  6500 loss 1.8764  544.8s (11.9 it/s)
+  [qknorm] step  6100 loss 1.8825  337.7s (18.1 it/s)
+  [qknorm] step  6200 loss 1.8771  343.1s (18.1 it/s)
+  [qknorm] step  6300 loss 1.8762  348.5s (18.1 it/s)
+  [qknorm] step  6400 loss 1.8761  354.0s (18.1 it/s)
+  [qknorm] step  6500 loss 1.8764  359.5s (18.1 it/s)
   [qknorm] val @6500 loss 3.4427 acc 26.84% best 3.4427@6500  <- best
-  [qknorm] step  6600 loss 1.8754  554.2s (11.9 it/s)
-  [qknorm] step  6700 loss 1.8720  562.2s (11.9 it/s)
-  [qknorm] step  6800 loss 1.8756  570.1s (11.9 it/s)
-[ERROR qknorm] AcceleratorError: CUDA error: out of memory
-Search for `cudaErrorMemoryAllocation' in https://docs.nvidia.com/cuda/cuda-runtime-api/group__CUDART__TYPES.html for more information.
-CUDA kernel errors might be asynchronously reported at some other API call, so the stacktrace below might be incorrect.
-For debugging consider passing CUDA_LAUNCH_BLOCKING=1
-Compile with `TORCH_USE_CUDA_DSA` to enable device-side assertions.
-
-Traceback (most recent call last):
-  File "C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\exp\_probe_arch.py", line 618, in main
-    run_variant(name, a, dev, a.smoke)
-    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
-  File "C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\exp\_probe_arch.py", line 496, in run_variant
-    net, best_w, info = train_one(name, steps, a.seed, a.lr, dev, smoke)
-                        ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\exp\_probe_arch.py", line 299, in train_one
-    loss.backward()
-    ~~~~~~~~~~~~~^^
-  File "C:\Users\DUANboyang\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\torch\_tensor.py", line 631, in backward
-    torch.autograd.backward(
-    ~~~~~~~~~~~~~~~~~~~~~~~^
-        self, gradient, retain_graph, create_graph, inputs=inputs
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-    )
-    ^
-  File "C:\Users\DUANboyang\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\torch\autograd\__init__.py", line 381, in backward
-    _engine_run_backward(
-    ~~~~~~~~~~~~~~~~~~~~^
-        tensors,
-        ^^^^^^^^
-    ...<5 lines>...
-        accumulate_grad=True,
-        ^^^^^^^^^^^^^^^^^^^^^
-    )
-    ^
-  File "C:\Users\DUANboyang\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\torch\autograd\graph.py", line 869, in _engine_run_backward
-    return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
-           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-        t_outputs, *args, **kwargs
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^
-    )  # Calls into the C++ engine to run the backward pass
-    ^
-torch.AcceleratorError: CUDA error: out of memory
-Search for `cudaErrorMemoryAllocation' in https://docs.nvidia.com/cuda/cuda-runtime-api/group__CUDART__TYPES.html for more information.
-CUDA kernel errors might be asynchronously reported at some other API call, so the stacktrace below might be incorrect.
-For debugging consider passing CUDA_LAUNCH_BLOCKING=1
-Compile with `TORCH_USE_CUDA_DSA` to enable device-side assertions.
-
-
+  [qknorm] step  6600 loss 1.8754  365.1s (18.1 it/s)
+  [qknorm] step  6700 loss 1.8720  370.7s (18.1 it/s)
+  [qknorm] step  6800 loss 1.8756  376.3s (18.1 it/s)
+  [qknorm] step  6900 loss 1.8690  382.0s (18.1 it/s)
+  [qknorm] step  7000 loss 1.8682  387.5s (18.1 it/s)
+  [qknorm] val @7000 loss 3.4322 acc 26.89% best 3.4322@7000  <- best
+  [qknorm] step  7100 loss 1.8709  393.1s (18.1 it/s)
+  [qknorm] step  7200 loss 1.8679  398.7s (18.1 it/s)
+  [qknorm] step  7300 loss 1.8655  404.6s (18.0 it/s)
+  [qknorm] step  7400 loss 1.8664  411.9s (18.0 it/s)
+  [qknorm] step  7500 loss 1.8673  419.2s (17.9 it/s)
+  [qknorm] val @7500 loss 3.4248 acc 27.23% best 3.4248@7500  <- best
+  [qknorm] step  7600 loss 1.8620  426.5s (17.8 it/s)
+  [qknorm] step  7700 loss 1.8603  433.9s (17.7 it/s)
+  [qknorm] step  7800 loss 1.8607  441.1s (17.7 it/s)
+  [qknorm] step  7900 loss 1.8584  448.5s (17.6 it/s)
+  [qknorm] step  8000 loss 1.8618  455.6s (17.6 it/s)
+  [qknorm] val @8000 loss 3.4194 acc 27.26% best 3.4194@8000  <- best
+  [qknorm] step  8100 loss 1.8597  463.3s (17.5 it/s)
+  [qknorm] step  8200 loss 1.8594  470.5s (17.4 it/s)
+  [qknorm] step  8300 loss 1.8586  477.6s (17.4 it/s)
+  [qknorm] step  8400 loss 1.8514  484.9s (17.3 it/s)
+  [qknorm] step  8500 loss 1.8569  492.3s (17.3 it/s)
+  [qknorm] val @8500 loss 3.4092 acc 27.66% best 3.4092@8500  <- best
+  [qknorm] step  8600 loss 1.8549  499.6s (17.2 it/s)
+  [qknorm] step  8700 loss 1.8570  506.8s (17.2 it/s)
+  [qknorm] step  8800 loss 1.8535  514.0s (17.1 it/s)
+  [qknorm] step  8900 loss 1.8488  521.3s (17.1 it/s)
+  [qknorm] step  9000 loss 1.8489  528.6s (17.0 it/s)
+  [qknorm] val @9000 loss 3.4000 acc 27.70% best 3.4000@9000  <- best
+  [qknorm] step  9100 loss 1.8513  536.0s (17.0 it/s)
+  [qknorm] step  9200 loss 1.8484  543.3s (16.9 it/s)
+  [qknorm] step  9300 loss 1.8442  550.5s (16.9 it/s)
+  [qknorm] step  9400 loss 1.8485  557.8s (16.9 it/s)
+  [qknorm] step  9500 loss 1.8488  565.1s (16.8 it/s)
+  [qknorm] val @9500 loss 3.3975 acc 27.66% best 3.3975@9500  <- best
+  [qknorm] step  9600 loss 1.8450  572.7s (16.8 it/s)
+  [qknorm] step  9700 loss 1.8462  580.0s (16.7 it/s)
+  [qknorm] step  9800 loss 1.8441  587.2s (16.7 it/s)
+  [qknorm] step  9900 loss 1.8469  594.4s (16.7 it/s)
+  [qknorm] step 10000 loss 1.8454  601.7s (16.6 it/s)
+  [qknorm] val @10000 loss 3.3929 acc 27.73% best 3.3929@10000  <- best
+  [qknorm] step 10100 loss 1.8409  609.1s (16.6 it/s)
+  [qknorm] step 10200 loss 1.8438  616.5s (16.5 it/s)
+  [qknorm] step 10300 loss 1.8433  623.8s (16.5 it/s)
+  [qknorm] step 10400 loss 1.8392  631.2s (16.5 it/s)
+  [qknorm] step 10500 loss 1.8389  638.5s (16.4 it/s)
+  [qknorm] val @10500 loss 3.3827 acc 28.16% best 3.3827@10500  <- best
+  [qknorm] step 10600 loss 1.8399  645.8s (16.4 it/s)
+  [qknorm] step 10700 loss 1.8374  653.3s (16.4 it/s)
+  [qknorm] step 10800 loss 1.8361  660.7s (16.3 it/s)
+  [qknorm] step 10900 loss 1.8400  668.1s (16.3 it/s)
+  [qknorm] step 11000 loss 1.8391  675.4s (16.3 it/s)
+  [qknorm] val @11000 loss 3.3806 acc 28.07% best 3.3806@11000  <- best
+  [qknorm] step 11100 loss 1.8396  682.9s (16.3 it/s)
+  [qknorm] step 11200 loss 1.8366  690.3s (16.2 it/s)
+  [qknorm] step 11300 loss 1.8390  697.7s (16.2 it/s)
+  [qknorm] step 11400 loss 1.8348  705.1s (16.2 it/s)
+  [qknorm] step 11500 loss 1.8344  712.4s (16.1 it/s)
+  [qknorm] val @11500 loss 3.3715 acc 28.15% best 3.3715@11500  <- best
+  [qknorm] step 11600 loss 1.8356  719.8s (16.1 it/s)
+  [qknorm] step 11700 loss 1.8332  727.0s (16.1 it/s)
+  [qknorm] step 11800 loss 1.8338  734.4s (16.1 it/s)
+  [qknorm] step 11900 loss 1.8315  741.8s (16.0 it/s)
+  [qknorm] step 12000 loss 1.8318  749.0s (16.0 it/s)
+  [qknorm] val @12000 loss 3.3738 acc 27.95% best 3.3715@11500
+  [qknorm] step 12100 loss 1.8336  756.4s (16.0 it/s)
+  [qknorm] step 12200 loss 1.8310  763.7s (16.0 it/s)
+  [qknorm] step 12300 loss 1.8326  770.9s (16.0 it/s)
+  [qknorm] step 12400 loss 1.8311  778.1s (15.9 it/s)
+  [qknorm] step 12500 loss 1.8325  785.3s (15.9 it/s)
+  [qknorm] val @12500 loss 3.3701 acc 28.24% best 3.3701@12500  <- best
+  [qknorm] step 12600 loss 1.8318  792.7s (15.9 it/s)
+  [qknorm] step 12700 loss 1.8319  800.0s (15.9 it/s)
+  [qknorm] step 12800 loss 1.8311  807.3s (15.9 it/s)
+  [qknorm] step 12900 loss 1.8333  814.5s (15.8 it/s)
+  [qknorm] step 13000 loss 1.8291  821.5s (15.8 it/s)
+  [qknorm] val @13000 loss 3.3694 acc 28.41% best 3.3694@13000  <- best
+  [qknorm] step 13100 loss 1.8329  828.9s (15.8 it/s)
+  [qknorm] step 13200 loss 1.8294  836.1s (15.8 it/s)
+  [qknorm] step 13300 loss 1.8299  843.5s (15.8 it/s)
+  [qknorm] step 13400 loss 1.8304  850.8s (15.8 it/s)
+  [qknorm] step 13500 loss 1.8285  858.0s (15.7 it/s)
+  [qknorm] val @13500 loss 3.3660 acc 28.27% best 3.3660@13500  <- best
+  [qknorm] step 13600 loss 1.8266  865.4s (15.7 it/s)
+  [qknorm] step 13700 loss 1.8275  872.6s (15.7 it/s)
+  [qknorm] step 13800 loss 1.8279  879.7s (15.7 it/s)
+  [qknorm] step 13900 loss 1.8260  886.1s (15.7 it/s)
+  [qknorm] step 14000 loss 1.8272  890.8s (15.7 it/s)
+  [qknorm] val @14000 loss 3.3610 acc 28.39% best 3.3610@14000  <- best
+  [qknorm] step 14100 loss 1.8257  895.5s (15.7 it/s)
+  [qknorm] step 14200 loss 1.8276  900.4s (15.8 it/s)
+  [qknorm] step 14300 loss 1.8275  905.1s (15.8 it/s)
+  [qknorm] step 14400 loss 1.8251  909.8s (15.8 it/s)
+  [qknorm] step 14500 loss 1.8247  914.5s (15.9 it/s)
+  [qknorm] val @14500 loss 3.3635 acc 28.38% best 3.3610@14000
+  [qknorm] step 14600 loss 1.8293  919.1s (15.9 it/s)
+  [qknorm] step 14700 loss 1.8264  924.0s (15.9 it/s)
+  [qknorm] step 14800 loss 1.8258  928.8s (15.9 it/s)
+  [qknorm] step 14900 loss 1.8286  933.6s (16.0 it/s)
+  [qknorm] step 15000 loss 1.8262  938.2s (16.0 it/s)
+  [qknorm] val @15000 loss 3.3617 acc 28.47% best 3.3610@14000
+[train qknorm] done 938.3s  best_val_loss=3.3610 @step 14000
+[saved] results\exp\arch_qknorm.npz  sha256=9a1f0cc96bf9199e…
+[eval qknorm] old bpb=2.51369 CI=[2.4943,2.5324] acc=22.621% CI=[22.160,23.100] ce=4.05976 sigma=1.3052 win=335 (0.28s)
+[eval qknorm] new bpb=2.34070 CI=[2.3352,2.3461] acc=27.512% CI=[27.360,27.670] ce=3.78330 sigma=1.2956 win=3350 (1.12s)
+[paired vs control qknorm] old: Δbpb=+0.03077 CI=[+0.02834,+0.03319] p=0.0 sig=True | Δacc=-0.993pp CI=[-1.294,-0.702] p=0.0 sig=True
+[paired vs control qknorm] new: Δbpb=+0.03132 CI=[+0.03058,+0.03206] p=0.0 sig=True | Δacc=-1.166pp CI=[-1.258,-1.076] p=0.0 sig=True
+[delta vs probe_shapes2 L4F104 qknorm] old: Δbpb=+0.03077  Δacc=-0.994pp  (ref 2.48292 / 23.615%)
+[delta vs probe_shapes2 L4F104 qknorm] new: Δbpb=+0.03133  Δacc=-1.166pp  (ref 2.30937 / 28.678%)
+[logit_stats qknorm] {"val_maxabs_raw": 8.8434, "val_maxabs_centered": 8.6127, "val_std_mean": 1.2803, "val_n_logits": 16777216}
+[saved] results/exp/arch_qknorm.json  (variant total 941s)

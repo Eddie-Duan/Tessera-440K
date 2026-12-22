@@ -1,0 +1,32 @@
+[data] data\corpus_en.txt 21,501,242 B  EOS(0x02)=44,513 个文档  非 ASCII=0  alphabet=88
+[dev] cuda:0 NVIDIA GeForce RTX 5070 Laptop GPU (torch 2.11.0+cu130, TF32=off)
+[audit] v33: loaded trained_bpe_i8_l4f104.npz (0.9s) calib_len=5
+[audit] v33 ev=old: sigma_own=38106.7 sigma_raw=38106.7 windows=335
+[audit] v33 ev=old: acc=18.078% best_tau=1.10 best_bpb=2.58146 own_bpb=2.64957
+[audit] v33 ev=new: sigma_own=37951.1 sigma_raw=37951.1 windows=3350
+[audit] v33 ev=new: acc=21.403% best_tau=1.10 best_bpb=2.44307 own_bpb=2.52177
+[audit] wrote C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\exp\audit_temp_v33.json
+[data] data\corpus_en.txt 21,501,242 B  EOS(0x02)=44,513 个文档  非 ASCII=0  alphabet=88
+[dev] cuda:0 NVIDIA GeForce RTX 5070 Laptop GPU (torch 2.11.0+cu130, TF32=off)
+[audit] v34: loaded trained_bpe_i8_q15clong.npz (0.6s) calib_len=128
+[audit] v34 ev=old: sigma_own=34458.2 sigma_raw=34458.2 windows=335
+[audit] v34 ev=old: acc=8.361% best_tau=1.10 best_bpb=3.00517 own_bpb=3.04048
+[audit] v34 ev=new: sigma_own=34144.1 sigma_raw=34144.1 windows=3350
+[audit] v34 ev=new: acc=8.782% best_tau=1.10 best_bpb=2.94320 own_bpb=2.98326
+[audit] wrote C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\exp\audit_temp_v34.json
+tau    old_v33   old_v34   Δold      new_v33   new_v34   Δnew
+0.55   3.08892   3.31366   +0.22474   3.01529   3.28020   +0.26491
+0.60   3.03030   3.27469   +0.24439   2.95032   3.23846   +0.28814
+0.65   2.97394   3.23775   +0.26381   2.88765   3.19878   +0.31113
+0.70   2.91993   3.20290   +0.28297   2.82740   3.16120   +0.33380
+0.75   2.86835   3.17018   +0.30183   2.76966   3.12579   +0.35613
+0.80   2.81928   3.13966   +0.32038   2.71451   3.09261   +0.37810
+0.85   2.77279   3.11138   +0.33859   2.66207   3.06172   +0.39965
+0.90   2.72897   3.08540   +0.35643   2.61241   3.03316   +0.42075
+0.95   2.68788   3.06176   +0.37388   2.56562   3.00700   +0.44138
+1.00   2.64957   3.04048   +0.39091   2.52177   2.98326   +0.46149
+1.05   2.61409   3.02161   +0.40752   2.48091   2.96199   +0.48108
+1.10   2.58146   3.00517   +0.42371   2.44307   2.94320   +0.50013
+sigma_own: {'old': {'v33': 38106.7188, 'v34': 34458.2031}, 'new': {'v33': 37951.125, 'v34': 34144.1016}}
+acc: {'old': {'v33': 18.078, 'v34': 8.361}, 'new': {'v33': 21.403, 'v34': 8.782}}
+wrote C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\exp\audit_temp.json

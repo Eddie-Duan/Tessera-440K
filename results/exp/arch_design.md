@@ -99,3 +99,45 @@ _head_rms(x) = x / sqrt(mean(x²)+1e-6)  # 按 head 的 16 维取 RMS
 - **口径自检**：`arch_smoke_control.json` 中 `eval_full` 与 `eval_bpe.eval_stream` 的 old/new bpb、bpb CI、acc、sigma **逐位一致**（`xcheck_eval_stream.match=true`）；`arch_report.py --fix-pairs` 用 `*_windows.npz` 独立重算的 paired Δ 与 `_probe_arch.py` 写入值一致（18:27 实测：0 个 JSON 需更新）。
 - **部分轨迹核对**：18:11–18:21 的 control 全量（因显存争用被 lead 于 ~7100 步叫停，随后 `--all` 会从 0 重跑覆盖）在已核对点 `@500 4.6504/10.56%`、`@6500 3.3776/27.83%`、`@7000 3.3669/27.93%` 与 `probe_shapes2.log` 的 `[L4F104]` **逐位相同** → 代理 harness 与基线训练轨迹同口径。全量完成后 `arch_report.py` 会逐点比对全部 30 个 val 点。
 - **离线脚本**：`arch_report.py` 只依赖 stdlib+numpy（已加 `OPENBLAS_NUM_THREADS=1` 默认值，页面文件紧张时也能跑），不加载 torch/ckpt/GPU；`_probe_arch.py` 经 `py_compile` 语法检查（加了显存闸门后的版本待恢复后首次运行验证）。
+
+## 6. 终章：全量结果与最终结论（22:12–23:05 完成）
+
+> 最终报告见 `arch_REPORT.md`（自动生成，含 TL;DR / 方法 / 全量结果 / 逐变体 / §5 校准诊断 / §6 部署 / 局限 / 产物）；本节只记结论与对设计预期的修正。所有数字为 15k 步、seed 20261210、fp32 代理 `ProbeTess` 单次 run，paired bootstrap 2000 次（vs 同 seed control；control 与 `probe_shapes2.json` 基线 old 2.48292 / new 2.30937 **逐位一致**，30/30 val 点相同）。
+
+### 6.1 结果总表（paired Δ vs control，`*`=95% CI 不跨 0）
+
+| 变体 | best val @step（train s） | old bpb / acc% | new bpb / acc% | Δbpb old / new | Δacc pp old / new | 判定 |
+|---|---|---|---|---|---|---|
+| control | 3.29559 @15000（911.7） | 2.48292 / 23.615 | 2.30937 / 28.678 | — | — | 复现基线 |
+| qknorm | 3.36105 @14000（938.3） | 2.51369 / 22.621 | 2.34070 / 27.512 | +0.03077* / +0.03132* | −0.993* / −1.166* | **显著负 → 否决** |
+| softcap10 | 3.29295 @14500（1119.2） | 2.46220 / 23.661 | 2.28511 / 28.528 | −0.02072* / −0.02426* | +0.047 / −0.150* | own-σ bpb 正，但为 σ/口径效应（见 6.2）→ **不作架构候选** |
+| softcap30 | 3.29696 @14500（1190.7） | 2.48293 / 23.526 | 2.30962 / 28.620 | +0.00001 / +0.00025*（量级 3e-4） | −0.089 / −0.058* | 等效（cap 不触发，恒等对照；new 的“显著”仅 0.00025/0.058pp，无实际意义）；不做 |
+| resscale | 3.29796 @15000（1061.3） | 2.48101 / 23.626 | 2.30707 / 28.716 | −0.00191* / −0.00231* | +0.012 / +0.038 | 等效（|Δ|<0.003；可折叠 → 重参数化，非架构收益）；不做 |
+
+（CI 与各变体 logit_stats、capbind 统计、逐窗口 wce/wacc 见 `arch_REPORT.md` §3–§4 与 `arch_<variant>.json` / `arch_<variant>_windows.npz`。）
+
+### 6.2 关键修正：`softcap10` 的 own-σ bpb 正收益不是架构收益
+
+- **现象**：softcap10 是唯一 own-σ 口径下 old/new bpb 都显著变好的变体（−0.0207/−0.0243；train 1119 s，仍慢于 control 的 912 s），new acc 还 −0.15 pp。
+- **诊断**（`arch_posthoc.py`，纯 CPU，`arch_posthoc.json`；详见 `arch_REPORT.md` §5）：
+  1. 不重训，仅在 **control 权重**的 logits 上做严格单增校准（shifted tanh / z-score），argmax/acc 完全不变，own-σ bpb 却大幅下降：`5·tanh((z−2.33)/5)` old −0.120 / new −0.137；`10·tanh((z−5)/10)` −0.131 / −0.157；`z-score` −0.049/−0.064。即 own-σ bpb 对 logit 形状/方差极敏感。
+  2. **固定温度扫描** `bpb(t)=CE((z−mean)/t)`（t 为 raw-logit 绝对温度；t=1.0 为原生温度）：control bpb 随 t 减小单调降到 **t\*=0.75(old)/0.70(new)**，之后回升：control t\* = 2.17842/1.91844；softcap10 t\* = 2.17791/1.92010。
+  3. **固定温度下 softcap10 ≈ control**：T=1.00 时 old −0.00178 / new −0.00068；t\* 时 −0.00051 / +0.00166（new 略差）。own-σ（≈1.30/1.295）是过度压平的温度；softcap10 的 σ 更小（1.2724/1.2654 vs 1.3013/1.2954），在 bpb(t) 随 t 减小而下降的区间里“σ 更小 ⇒ 有效温度更锐 ⇒ bpb 更低”——**收益几乎全部来自 σ 缩小**。
+  4. resscale 同样：fixed-T 下 −0.00170/−0.00075（T=1.0）、−0.00222/−0.00047（t\*），与 own-σ 的 −0.00191/−0.00231 同量级 → 确为微弱/重参数化效应。
+- **建议口径**：评测同时报一个固定温度口径（T=1.0 或 val 选 T，或至少 t=0.75 的 bpb）作对照；只看 own-σ bpb 会把“σ 变小”误读为“模型更好”。已把温度换算给 lead 的 int8 温度审计：`t = σ_own / τ`（τ 为相对 σ_own 的倍率）→ 代理 old τ\*≈0.75/1.3013→**1.74**，new τ\*≈0.70/1.2954→**1.85**；等价地 **T\* ≈ 0.54–0.58 × σ_own**（最优 per-token logit std ≈1.74/1.85）。lead 的 int8 审计 τ 网格 0.55–1.10 停留在“越锐越好”的边界，应扩到 ~1.9–2.0；int8 模型需用各自 σ_own 重算（T\*=τ\*·σ_own）。
+- **若只要 own-σ bpb**：不重训的 LM-head 单调校准（如 `5·tanh((z−2.33)/5)`，−0.12/−0.14）是 softcap10 重训收益的 5–8 倍、argmax/acc 不变；但属**校准/后处理**而非架构，且 int8 域的 tanh 阈值需按部署 logit 量纲（golden std≈33.6k int 单位）重推并复测。是否计入成绩由 lead 定；C 组不把它当架构收益上报。若 lead 决定做校准项：RTL 小（LM-head 后 tanh 查表 + 常量，约 80–150 行、+0.8% 周期、不进 wrom/不增 BRAM），无需重训、不改权重导出。
+
+### 6.3 各变体结论与部署代价（最终）
+
+- **qknorm（否决）**：无参数 per-head RMSNorm（RoPE 之后，q/k 各自 per-head RMS，eps=1e-6）；负收益大（old/new Δbpb +0.031、acc −1.0/−1.2 pp，≈seed 噪声 6–8 倍，best val 差 +0.065）→ 假设“归一化 Q/K 改善泛化”在 fp32 代理上被否；带 learnable γ 版未测（多 256 参数、多 RTL），在无 γ 版已大幅负收益下不建议追。部署代价（若做）：中等偏大（约 150–250 行 RTL：8 Q head + 2 K head 的 per-head RMS 归约 + rsqrt 近似/LUT + 再量化 + softmax 量程校准；0 新权重、不增 wrom/BRAM，但改 golden/ref_int/校准并需 int8 重训）。**→ 不做，直接关闭。**
+- **softcap30（等效对照）**：30·tanh(raw/30) 在代理 raw 最大值 8.8（std 1.28）下只命中 |raw|>30 的 0%（>0.8·cap 也 0%，最大压缩 0.25 个 logit 单位）→ 与 control 无差异，符合恒等对照预期。**→ 不做。** 若作为后处理项：cap 值需在 int8 域按部署 logit 量纲（std≈2^15 int 单位）换算，且不重训对部署模型几乎不触发。
+- **softcap10（不作架构候选）**：cap 确实剪到（control 权重上 cap10：>cap 0.060%、>0.8cap 0.401%；softcap10 自身 raw max|·|=12.84、mean −2.83、cap 后 std 1.248），但收益归因于 σ 缩小/口径（6.2）；fixed-T 下等价、new acc −0.15 pp、train 更慢。**→ 不排 int8 重训、不改 RTL。**
+- **resscale（等效，零 RTL 可折叠）**：α 大幅偏离 1（α_attn 0.637–0.998，α_ffn 1.080–1.646），但 per-layer 标量残差门控**可完全折进 wo/down 输出行**：`x + α_a·(o·Wo) ≡ x + o·(α_a·Wo)`（FFN 的 `down` 同理）→ 函数类与基线相同、不增表达力，α 只是优化动力学重参数化（Adam 逐参数自适应 + 全局 grad-clip 非重参数化不变）；Δbpb 仅 −0.0019/−0.0023（<0.003 门槛、≈seed 噪声量级），acc 不显著。**→ 不做；若有人要复用该训练配方：折叠 α 后推理端与基线完全同构（0 行 RTL、0 新参数、不改导出链/golden）；保留运行时 α 才需 ~20–50 行 + 8 常数。**
+- **未跑的备选**：`logitscale`（可学习温度）——eval 的 own-σ 会吸收全局尺度、既有 L2F320 温度实验略差；`embscale`——tied emb 幅度被首层 RMSNorm 吃掉 / 输出侧乘常数被 own-σ 吸收 → 预期 Δ=0，信息量低，未排期。
+
+### 6.4 最终建议（给 lead）
+
+1. 本轮 C 组 **没有任何变体值得做架构 RTL 改动**；`qknorm`、`softcap30`、`softcap10`、`resscale` 全部关闭（负结果/等效，fp32 代理证据方向明确；只有正收益才需 int8 重训验证，而本组没有“固定温度/架构意义上”的正收益）。
+2. **口径建议**：后续变体（含其他组）若改动了 logit 尺度/形状，own-σ bpb 变化应配 fixed-T（T=1.0 + val 选 T 或 t≈0.75）复算确认，避免把 σ 效应当收益（模板：`arch_posthoc.py` 的 `temp_sweep`；温度换算 t=σ_own/τ、T\*≈0.54–0.58σ_own）。
+3. **可选校准项**（非架构、由 lead 定是否做）：LM-head 后处理单调 tanh 校准可把 own-σ bpb 再降 0.12–0.16（5·tanh((z−2.33)/5)），argmax 不变；风险是 int8 域阈值换算/部署复测，以及“own-σ 口径本身偏乐观”的争议。
+4. 产物：`arch_REPORT.md`（最终报告）、`arch_summary.md`、本文件、`_probe_arch.py`、`arch_<variant>.json/.log/.npz/_windows.npz`、`arch_capbind.*`、`arch_posthoc.*`、`arch_report.py`；复现命令见 `arch_REPORT.md` §8。

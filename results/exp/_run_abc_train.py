@@ -38,14 +38,18 @@ def main():
     ap.add_argument("--lr", type=float, default=3e-4)
     ap.add_argument("--out", default="")
     ap.add_argument("--json", default="")
+    ap.add_argument("--tag", default="", help="输出 tag（默认 = mode）")
+    ap.add_argument("--ema", default="", help="EMA 衰减（如 0.997）")
+    ap.add_argument("--swa-last", default="", help="SWA 最后 n 步（如 1500）")
+    ap.add_argument("--save-last", type=int, default=0)
     a = ap.parse_args()
 
-    tag = a.mode
+    tag = a.tag or a.mode
     ckpt = pathlib.Path(a.out) if a.out else BPE / f"trained_bpe_i8_{tag}.npz"
     out_json = pathlib.Path(a.json) if a.json else EXP / f"abc_train_{tag}.json"
 
     long_toks = TD.load_tokens()[100000:100128].tolist()
-    if tag == "q15clong":
+    if "q15" in a.mode:
         import quantize as Q
         Q.row_tables = AF._q15_row_tables
     calib = AF.M.pin_calib(long_toks)
@@ -56,6 +60,9 @@ def main():
                       recal=250, val_every=500, init="", out=str(ckpt),
                       teacher=str(BPE / "teacher_bpe.npz"), T=1.0, alpha=0.5,
                       phase="float", sanitize=1, seed=a.seed, device="cuda")
+    ns.ema = a.ema
+    ns.swa_last = a.swa_last
+    ns.save_last = a.save_last
     t0 = time.perf_counter()
     meta, net = TD.run_distill(ns)
     meta = dict(meta) if isinstance(meta, dict) else {"meta": str(meta)}
@@ -67,9 +74,17 @@ def main():
 
     dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     ev = AF.eval_ckpt(ckpt, dev, n_boot=2000)
+    avg_evals = {}
+    for it in (meta.get("avg_ckpts") or []):
+        p = pathlib.Path(it["path"])
+        if p.exists():
+            k = f"{it['kind']}:{it['param']}"
+            print(f"[abc] eval avg {k} ({p.name}) ...", flush=True)
+            avg_evals[k] = AF.eval_ckpt(p, dev, n_boot=2000)
     rec = {"mode": tag, "seed": a.seed, "steps": a.steps, "lr": a.lr,
            "calib_len": len(calib), "ckpt": str(ckpt), "ckpt_sha256": AF._sha(ckpt),
-           "meta": meta, "eval": ev, "created": time.strftime("%Y-%m-%d %H:%M:%S")}
+           "meta": meta, "eval": ev, "avg_evals": avg_evals,
+           "created": time.strftime("%Y-%m-%d %H:%M:%S")}
     out_json.write_text(json.dumps(rec, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"[abc] wrote {out_json.name}", flush=True)
 

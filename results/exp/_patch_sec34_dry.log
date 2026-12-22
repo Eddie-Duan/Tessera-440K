@@ -1,0 +1,10 @@
+C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\exp\_patch_sec34.py:4: SyntaxWarning: "\e" is an invalid escape sequence. Such sequences will not work in the future. Did you mean "\\e"? A raw string is also an option.
+  用法：python -X utf8 results\exp\_patch_sec34.py
+README OK 172 lines
+docs/90 OK 2136 lines
+docs/20 OK 411 lines
+docs/30 OK 384 lines
+docs/66 OK 325 lines
+docs/70 OK 587 lines
+docs/50 OK 226 lines
+PATCH_OK

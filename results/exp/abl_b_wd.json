@@ -1,0 +1,268 @@
+{
+ "variant": "wd",
+ "base_variant": "wd",
+ "seed": 20261210,
+ "steps": 15000,
+ "lr": 0.0003,
+ "config": {
+  "wd": 0.01
+ },
+ "recipe": {
+  "seq": 128,
+  "batch": 32,
+  "warmup": 500,
+  "recal": 250,
+  "val_every": 500,
+  "T": 1.0,
+  "alpha": 0.5,
+  "phase": "float",
+  "sanitize": 1,
+  "teacher": "teacher_bpe.npz",
+  "init": "fresh",
+  "calib_tokens": [
+   80,
+   388,
+   96,
+   61,
+   3
+  ]
+ },
+ "ckpt": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\bpe\\abl_b_wd.npz",
+ "ckpt_sha256": "80321b99ce52af111569ce62ca777fa0f4f827b7d18b94be90f2c1b219841948",
+ "meta": {
+  "role": "student_distill",
+  "out": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\bpe\\abl_b_wd.npz",
+  "data": "",
+  "data_bytes": 29226298,
+  "steps": 15000,
+  "seconds": 3049.0,
+  "seq": 128,
+  "batch": 32,
+  "lr": 0.0003,
+  "warmup": 500,
+  "recal": 250,
+  "T": 1.0,
+  "alpha": 0.5,
+  "teacher": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\bpe\\teacher_bpe.npz",
+  "lscale": 31859.1,
+  "tscale": 2.699347,
+  "val_loss": 3.8469,
+  "val_acc": 0.2131,
+  "val_acc_t1": 0.2131,
+  "calib": {
+   "sh": {
+    "SH_WQ_L0": 10,
+    "SH_WK_L0": 10,
+    "SH_WV_L0": 10,
+    "SH_WO_L0": 8,
+    "SH_GATE_L0": 10,
+    "SH_UP_L0": 11,
+    "SH_DOWN_L0": 5,
+    "SH_WQ_L1": 10,
+    "SH_WK_L1": 10,
+    "SH_WV_L1": 10,
+    "SH_WO_L1": 9,
+    "SH_GATE_L1": 10,
+    "SH_UP_L1": 11,
+    "SH_DOWN_L1": 5,
+    "SH_WQ_L2": 10,
+    "SH_WK_L2": 10,
+    "SH_WV_L2": 10,
+    "SH_WO_L2": 8,
+    "SH_GATE_L2": 10,
+    "SH_UP_L2": 10,
+    "SH_DOWN_L2": 6,
+    "SH_WQ_L3": 11,
+    "SH_WK_L3": 10,
+    "SH_WV_L3": 10,
+    "SH_WO_L3": 8,
+    "SH_GATE_L3": 10,
+    "SH_UP_L3": 10,
+    "SH_DOWN_L3": 6,
+    "SH_AV_L0": 7,
+    "SH_AV_L1": 7,
+    "SH_AV_L2": 7,
+    "SH_AV_L3": 7,
+    "SH_ADD_L0": 2,
+    "SH_ADD_L1": 2,
+    "SH_ADD_L2": 2,
+    "SH_ADD_L3": 2
+   },
+   "extra": 2,
+   "passes": 8,
+   "maxabs": {
+    "SH_WQ_L0": 124749,
+    "SH_WK_L0": 82797,
+    "SH_WV_L0": 112631,
+    "SH_AV_L0": 16129,
+    "SH_WO_L0": 84457,
+    "SH_ADD_L0": 127,
+    "SH_GATE_L0": 118668,
+    "SH_UP_L0": 144311,
+    "SH_DOWN_L0": 26460,
+    "SH_WQ_L1": 112632,
+    "SH_WK_L1": 93935,
+    "SH_WV_L1": 130367,
+    "SH_AV_L1": 16129,
+    "SH_WO_L1": 53929,
+    "SH_ADD_L1": 127,
+    "SH_GATE_L1": 97844,
+    "SH_UP_L1": 125799,
+    "SH_DOWN_L1": 23373,
+    "SH_WQ_L2": 99733,
+    "SH_WK_L2": 91943,
+    "SH_WV_L2": 94310,
+    "SH_AV_L2": 16129,
+    "SH_WO_L2": 53234,
+    "SH_ADD_L2": 127,
+    "SH_GATE_L2": 101916,
+    "SH_UP_L2": 101482,
+    "SH_DOWN_L2": 31543,
+    "SH_WQ_L3": 103646,
+    "SH_WK_L3": 84940,
+    "SH_WV_L3": 106160,
+    "SH_AV_L3": 16129,
+    "SH_WO_L3": 60809,
+    "SH_ADD_L3": 127,
+    "SH_GATE_L3": 96471,
+    "SH_UP_L3": 98351,
+    "SH_DOWN_L3": 23312
+   }
+  },
+  "wd": 0.01,
+  "seconds_this_run": 3059.7
+ },
+ "eval": {
+  "load_s": 0.4,
+  "old": {
+   "acc_pct": 17.418,
+   "acc_ci_pct": [
+    17.02,
+    17.83
+   ],
+   "bpb": 2.66271,
+   "bpb_ci": [
+    2.6439,
+    2.6809
+   ],
+   "sigma": 38342.0,
+   "ce_cal": 4.30043,
+   "seconds": 3.7
+  },
+  "new": {
+   "acc_pct": 20.898,
+   "acc_ci_pct": [
+    20.76,
+    21.04
+   ],
+   "bpb": 2.54323,
+   "bpb_ci": [
+    2.5376,
+    2.5488
+   ],
+   "sigma": 38304.9,
+   "ce_cal": 4.11066,
+   "seconds": 30.0
+  }
+ },
+ "base": {
+  "ckpt": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\bpe\\abl_fp_base.npz",
+  "ckpt_sha256": "dba6709028ebc40c529638c100a50a9e3449858db8268f2efe97860127482c89",
+  "json": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\results\\exp\\abl_fp_base.json",
+  "eval": {
+   "load_s": 0.4,
+   "old": {
+    "acc_pct": 17.959,
+    "acc_ci_pct": [
+     17.57,
+     18.38
+    ],
+    "bpb": 2.66522,
+    "bpb_ci": [
+     2.6466,
+     2.6833
+    ],
+    "sigma": 38951.7,
+    "ce_cal": 4.30449,
+    "seconds": 3.9
+   },
+   "new": {
+    "acc_pct": 20.828,
+    "acc_ci_pct": [
+     20.69,
+     20.97
+    ],
+    "bpb": 2.54962,
+    "bpb_ci": [
+     2.544,
+     2.5553
+    ],
+    "sigma": 38844.1,
+    "ce_cal": 4.12099,
+    "seconds": 30.3
+   }
+  },
+  "window_arrays": "in-memory only (paired bootstrap)",
+  "matches_stored_json": {
+   "old": {
+    "bpb_equal": true,
+    "acc_equal": true,
+    "ci_equal": true,
+    "stored_bpb": 2.66522,
+    "stored_acc_pct": 17.959
+   },
+   "new": {
+    "bpb_equal": true,
+    "acc_equal": true,
+    "ci_equal": true,
+    "stored_bpb": 2.54962,
+    "stored_acc_pct": 20.828
+   }
+  },
+  "stored_ckpt_sha256": "dba6709028ebc40c529638c100a50a9e3449858db8268f2efe97860127482c89"
+ },
+ "delta_vs_base": {
+  "old": {
+   "dbpb": -0.00251,
+   "dbpb_ci": [
+    -0.00534,
+    0.00014
+   ],
+   "dacc_pct": -0.541,
+   "dacc_ci_pct": [
+    -0.816,
+    -0.266
+   ],
+   "p_dbpb_lt_0": 0.966,
+   "p_dbpb_le_0": 0.966,
+   "check_vs_eval": {
+    "dbpb_round_diff": -0.0
+   },
+   "n_boot": 2000,
+   "method": "paired bootstrap: same window resample indices for base & variant; bpb = total CE/(ln2*total bytes) ratio estimator; seed=20261215"
+  },
+  "new": {
+   "dbpb": -0.00639,
+   "dbpb_ci": [
+    -0.00733,
+    -0.00551
+   ],
+   "dacc_pct": 0.07,
+   "dacc_ci_pct": [
+    -0.029,
+    0.17
+   ],
+   "p_dbpb_lt_0": 1.0,
+   "p_dbpb_le_0": 1.0,
+   "check_vs_eval": {
+    "dbpb_round_diff": 1e-06
+   },
+   "n_boot": 2000,
+   "method": "paired bootstrap: same window resample indices for base & variant; bpb = total CE/(ln2*total bytes) ratio estimator; seed=20261215"
+  }
+ },
+ "avg_runs": [],
+ "created": "2026-12-22 22:42:27",
+ "delta_note": "Δ = 变体 - 基线（负 Δbpb = 变体更好）；paired bootstrap 同一批窗口索引；CI 不含 0 才显著。base ckpt = tools/tessera/bpe/abl_fp_base.npz",
+ "finished": "2026-12-22 22:43:39"
+}
