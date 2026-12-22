@@ -1,44 +1,45 @@
 // Tessera-440K 量化参数 —— 由 tools/tessera/quantize.py 自动生成，勿手改
 `ifndef TESS_PARAMS_SVH
 `define TESS_PARAMS_SVH
-// 训练权重 trained.npz, 标定 prompt='tessera!' (BPE [80, 388, 96, 61, 3], 5 token), 标定前向 8 趟
+// 训练权重 trained.npz, 标定 prompt='calib_long_128: natural-text 128-token window (train corpus bytes [100000:100128])' (128 token (calib_long_128)), 标定前向 8 趟
 // 语义（有 per-channel 表时）：y_q[n] = sat8(rs(y32[n]*MUL[n], 7+SH[n]))
+// per-channel MUL：16-bit Q15 尾数（TESS_Q15=1）
 // 语义（无表 / 兜底）：y_q = sat8(rs(y32, SH))；SH = max(0, bitlen(max|y32|) - 7)
 // 残差：r = sat8(x + rs(y_q, SH_ADD))，加数就是上一步的 y_q
 
-localparam int SH_WQ_L0      = 11;   // max|y32| = 196440
-localparam int SH_WK_L0      = 11;   // max|y32| = 185557
-localparam int SH_WV_L0      = 10;   // max|y32| = 109356
-localparam int SH_WO_L0      = 11;   // max|y32| = 593335
-localparam int SH_GATE_L0    = 11;   // max|y32| = 101773
-localparam int SH_UP_L0      = 10;   // max|y32| = 77646
-localparam int SH_DOWN_L0    =  6;   // max|y32| = 37631
-localparam int SH_WQ_L1      = 12;   // max|y32| = 427477
-localparam int SH_WK_L1      = 12;   // max|y32| = 495051
-localparam int SH_WV_L1      = 13;   // max|y32| = 694302
-localparam int SH_WO_L1      = 13;   // max|y32| = 1155570
-localparam int SH_GATE_L1    = 10;   // max|y32| = 245595
-localparam int SH_UP_L1      = 10;   // max|y32| = 114430
-localparam int SH_DOWN_L1    =  7;   // max|y32| = 53606
-localparam int SH_WQ_L2      = 11;   // max|y32| = 339092
-localparam int SH_WK_L2      = 10;   // max|y32| = 123886
-localparam int SH_WV_L2      = 10;   // max|y32| = 121398
-localparam int SH_WO_L2      =  9;   // max|y32| = 182203
-localparam int SH_GATE_L2    = 11;   // max|y32| = 168702
-localparam int SH_UP_L2      = 11;   // max|y32| = 215563
-localparam int SH_DOWN_L2    =  5;   // max|y32| = 44159
-localparam int SH_WQ_L3      = 11;   // max|y32| = 378208
-localparam int SH_WK_L3      = 11;   // max|y32| = 143711
-localparam int SH_WV_L3      = 10;   // max|y32| = 117267
-localparam int SH_WO_L3      =  9;   // max|y32| = 158435
-localparam int SH_GATE_L3    = 11;   // max|y32| = 237910
-localparam int SH_UP_L3      = 11;   // max|y32| = 208103
-localparam int SH_DOWN_L3    =  6;   // max|y32| = 70137
+localparam int SH_WQ_L0      = 11;   // max|y32| = 209232
+localparam int SH_WK_L0      = 11;   // max|y32| = 216821
+localparam int SH_WV_L0      = 11;   // max|y32| = 237098
+localparam int SH_WO_L0      = 11;   // max|y32| = 1400848
+localparam int SH_GATE_L0    = 10;   // max|y32| = 107983
+localparam int SH_UP_L0      = 10;   // max|y32| = 120549
+localparam int SH_DOWN_L0    =  8;   // max|y32| = 62688
+localparam int SH_WQ_L1      = 13;   // max|y32| = 760542
+localparam int SH_WK_L1      = 11;   // max|y32| = 224172
+localparam int SH_WV_L1      =  9;   // max|y32| = 49541
+localparam int SH_WO_L1      = 10;   // max|y32| = 173944
+localparam int SH_GATE_L1    = 11;   // max|y32| = 205974
+localparam int SH_UP_L1      = 11;   // max|y32| = 193060
+localparam int SH_DOWN_L1    =  5;   // max|y32| = 35808
+localparam int SH_WQ_L2      = 12;   // max|y32| = 398340
+localparam int SH_WK_L2      = 11;   // max|y32| = 211940
+localparam int SH_WV_L2      = 10;   // max|y32| = 181215
+localparam int SH_WO_L2      = 11;   // max|y32| = 332104
+localparam int SH_GATE_L2    = 11;   // max|y32| = 319522
+localparam int SH_UP_L2      = 11;   // max|y32| = 373389
+localparam int SH_DOWN_L2    =  5;   // max|y32| = 53499
+localparam int SH_WQ_L3      = 11;   // max|y32| = 341548
+localparam int SH_WK_L3      = 12;   // max|y32| = 366054
+localparam int SH_WV_L3      = 11;   // max|y32| = 142146
+localparam int SH_WO_L3      =  9;   // max|y32| = 134363
+localparam int SH_GATE_L3    = 12;   // max|y32| = 462665
+localparam int SH_UP_L3      = 12;   // max|y32| = 544543
+localparam int SH_DOWN_L3    =  6;   // max|y32| = 87840
 
-localparam int SH_AV_L0      =  7;   // max|AV y32| = 16256
-localparam int SH_AV_L1      =  7;   // max|AV y32| = 14097
-localparam int SH_AV_L2      =  7;   // max|AV y32| = 16129
-localparam int SH_AV_L3      =  7;   // max|AV y32| = 16256
+localparam int SH_AV_L0      =  6;   // max|AV y32| = 16129
+localparam int SH_AV_L1      =  6;   // max|AV y32| = 16129
+localparam int SH_AV_L2      =  6;   // max|AV y32| = 16129
+localparam int SH_AV_L3      =  6;   // max|AV y32| = 16129
 localparam int SH_ADD_L0     =  2;   // 公式值 0 + 残差分辨率修正 2（加数 max|y_q| = 127）
 localparam int SH_ADD_L1     =  2;   // 公式值 0 + 残差分辨率修正 2（加数 max|y_q| = 127）
 localparam int SH_ADD_L2     =  2;   // 公式值 0 + 残差分辨率修正 2（加数 max|y_q| = 127）
@@ -157,7 +158,7 @@ localparam int T_L3_GATE   =  2288;   // +104 行
 localparam int T_L3_UP     =  2392;   // +104 行
 localparam int T_L3_DOWN   =  2496;   // +128 行
 localparam int T_LM        =  2624;   // +512 行
-localparam int T_TOTAL   = 3136;   // 表行数（MUL/SH 各这么多字节）
+localparam int T_TOTAL   = 3136;   // 表行数（MUL/SH 各这么多行；MUL 16-bit 时 hex 每行 4 hex）
 // LM Head 不用 per-channel（logits 跨行必须可比，逐行缩放会改 argmax）；T_LM 那 512 行在表里恒为 (MUL=127, SH=0)，RTL 不消费。
 
 `endif  // TESS_PARAMS_SVH

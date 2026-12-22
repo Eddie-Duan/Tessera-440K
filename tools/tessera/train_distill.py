@@ -270,6 +270,29 @@ def save_student(net, path) -> None:
     np.savez(path, **out)
 
 
+def save_student_sd(sd, path) -> None:
+    """把 state_dict 形态的权重（含 "emb"/"w.*"）按 save_student 的 ckpt 格式落盘。
+
+    12/22 B 组：用于 EMA / SWA / last-step 权重快照（权重来自训练中的 state_dict，不必重建
+    net）；输出键与 save_student 完全一致（"emb" + R.LAYOUT 名字）。
+    """
+    out = {"emb": sd["emb"].detach().float().cpu().numpy()}
+    for name, _o, _r, _c in R.LAYOUT:
+        if name == "emb":
+            continue
+        out[name] = sd["w." + name.replace(".", "_")].detach().float().cpu().numpy()
+    np.savez(path, **out)
+
+
+def _sha256_file(path) -> str:
+    import hashlib
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
 def load_student(path, device, hard=True):
     net = T.TessNet(hard=hard, seed=0)
     sd = np.load(path)
@@ -369,6 +392,25 @@ def run_distill(args, teacher=None, quiet=False):
     va_b = list(batches(va, args.seq, 32, 24, 1234))
     hard = args.phase == "qat"
     net = T.TessNet(hard=hard, seed=args.seed).to(dev)
+    # 12/22 B 组训练侧便宜实验：全部 getattr 取默认 → 老 Namespace / 默认 CLI 行为逐位不变
+    wd = float(getattr(args, "wd", 0.0) or 0.0)
+    drop_p = float(getattr(args, "dropout", 0.0) or 0.0)
+    res_drop_p = float(getattr(args, "res_dropout", 0.0) or 0.0)
+    lr_sched = getattr(args, "lr_sched", "cosine") or "cosine"
+    cosine_frac = float(getattr(args, "cosine_frac", 1.0) or 1.0)
+    ema_list = [float(x) for x in str(getattr(args, "ema", "") or "").split(",") if x.strip()]
+    swa_list = [int(x) for x in str(getattr(args, "swa_last", "") or "").split(",") if x.strip()]
+    save_last = int(getattr(args, "save_last", 0) or 0)
+    net.drop_p = drop_p
+    net.res_drop_p = res_drop_p
+    if drop_p > 0.0 or res_drop_p > 0.0:
+        log(f"[train] dropout emb={drop_p} res={res_drop_p}（仅训练前向）")
+    if wd > 0.0:
+        log(f"[train] weight_decay={wd}（仅非 emb/非 γ 矩阵；emb 与 γ 的 wd=0）")
+    if lr_sched != "cosine":
+        log(f"[train] lr_sched={lr_sched} cosine_frac={cosine_frac}（默认 cosine 为原行为）")
+    if ema_list or swa_list:
+        log(f"[train] avg weights: ema={ema_list} swa_last={swa_list}")
     if args.init:
         sd = np.load(args.init)
         with torch.no_grad():
@@ -395,14 +437,51 @@ def run_distill(args, teacher=None, quiet=False):
         log(f"[teacher] logits 逐 token std={tscale:.3f}；"
             f"T={args.T} alpha={args.alpha}")
 
-    opt = torch.optim.AdamW(net.parameters(), lr=args.lr, betas=(0.9, 0.95),
-                            weight_decay=0.0)
+    if wd > 0.0:
+        # 12/22 B 组：decoupled weight decay，只作用于非 emb / 非 γ 的权重矩阵
+        decay, nodecay = [], []
+        for n_, p_ in net.named_parameters():
+            if n_ == "emb" or R.is_gamma(n_):
+                nodecay.append(p_)
+            else:
+                decay.append(p_)
+        opt = torch.optim.AdamW([
+            {"params": decay, "weight_decay": wd},
+            {"params": nodecay, "weight_decay": 0.0},
+        ], lr=args.lr, betas=(0.9, 0.95), weight_decay=0.0)
+        log(f"[train] wd 分组: decay={len(decay)} 张量({sum(p.numel() for p in decay):,} 参) "
+            f"nodecay={len(nodecay)} 张量({sum(p.numel() for p in nodecay):,} 参)")
+    else:
+        opt = torch.optim.AdamW(net.parameters(), lr=args.lr, betas=(0.9, 0.95),
+                                weight_decay=0.0)
     steps, t0 = args.steps, time.perf_counter()
 
     def sched(step):
         w = min(1.0, (step + 1) / max(args.warmup, 1))
+        if lr_sched == "const_then_cosine":
+            # 12/22 B 组：前 (1-cosine_frac) 平台段保持 lr，再余弦衰减到 0.1×lr
+            s0 = steps * (1.0 - cosine_frac)
+            if step <= s0:
+                c = 1.0
+            else:
+                c = 0.5 * (1 + math.cos(math.pi * min(1.0, (step - s0) / max(steps - s0, 1e-9))))
+            return w * (0.1 + 0.9 * c)
+        if lr_sched == "constant":
+            return w
         c = 0.5 * (1 + math.cos(math.pi * min(1.0, step / steps)))
         return w * (0.1 + 0.9 * c)
+
+    # 12/22 B 组：EMA / SWA 影子权重（空列表时不分配、循环内零开销）
+    ema_shadow = {}
+    swa_sums, swa_starts = {}, {}
+    for d in ema_list:
+        if not (0.0 < d < 1.0):
+            raise SystemExit(f"bad --ema decay {d}")
+        ema_shadow[d] = {k: v.detach().clone() for k, v in net.state_dict().items()}
+    swa_lens = [n for n in swa_list if 0 < n <= steps]
+    for n in swa_lens:
+        swa_starts[n] = steps - n          # 第一个被平均的 step（0-based，含）
+        swa_sums[n] = [{k: torch.zeros_like(v) for k, v in net.state_dict().items()}, 0]
 
     best, best_w, run, run_n = 1e9, None, 0.0, 0
     for step, (x, y) in enumerate(batches(tr, args.seq, args.batch, steps, args.seed)):
@@ -432,6 +511,19 @@ def run_distill(args, teacher=None, quiet=False):
                 log(f"  [grad] 清零非有限梯度 {nbad} 个 @ step {step + 1}")
         torch.nn.utils.clip_grad_norm_(net.parameters(), 1.0)
         opt.step()
+        if ema_shadow or swa_sums:
+            # 12/22 B 组：在 step 之后取权重（EMA 含当前步；SWA 累加最后 n 步）
+            cur_sd = net.state_dict()
+            for d, sh in ema_shadow.items():
+                for k in sh:
+                    sh[k].mul_(d).add_(cur_sd[k].detach(), alpha=1.0 - d)
+            if swa_sums and step >= min(swa_starts.values()):
+                for n, st in swa_starts.items():
+                    if step >= st:
+                        acc, _cnt = swa_sums[n]
+                        for k in acc:
+                            acc[k].add_(cur_sd[k].detach())
+                        swa_sums[n][1] += 1
         run += float(loss.detach())
         run_n += 1
         if not quiet and (step + 1) % 100 == 0:
@@ -458,6 +550,41 @@ def run_distill(args, teacher=None, quiet=False):
                 log(f"  [val @ {step + 1}] loss {vl:.4f} acc {vacc * 100:.2f}%  "
                     f"最好 {best:.4f}{tag}")
     dt = time.perf_counter() - t0
+    # 12/22 B 组：在恢复 best 权重之前落盘 EMA / SWA / last-step 权重快照
+    # （取的是训练最后一步时的权重路径；输出 ckpt 格式与 save_student 一致）
+    avg_ckpts = []
+    if (ema_shadow or swa_sums or save_last) and not quiet and args.out:
+        base = Path(args.out)
+
+        def _snap_from(avg_sd):
+            cur = net.state_dict()
+            return {k: (avg_sd[k].clone() if k in avg_sd else v.detach().clone())
+                    for k, v in cur.items()}
+
+        for d, sh in ema_shadow.items():
+            tag = ("%g" % d).replace("0.", "")
+            p = base.with_name(f"{base.stem}_{tag}{base.suffix}")
+            save_student_sd(_snap_from(sh), p)
+            avg_ckpts.append({"kind": "ema", "param": d, "path": str(p),
+                              "sha256": _sha256_file(p)})
+            log(f"[avg] EMA decay={d} -> {p.name}")
+        for n in swa_lens:
+            acc, cnt = swa_sums[n]
+            if cnt != n:
+                log(f"[avg] SWA last={n} 实际只累计 {cnt} 步，跳过")
+                continue
+            sd = {k: v / float(cnt) for k, v in acc.items()}
+            p = base.with_name(f"{base.stem}_swa{n}{base.suffix}")
+            save_student_sd(_snap_from(sd), p)
+            avg_ckpts.append({"kind": "swa", "param": n, "path": str(p),
+                              "sha256": _sha256_file(p)})
+            log(f"[avg] SWA last={n} -> {p.name}")
+        if save_last:
+            p = base.with_name(f"{base.stem}_last{base.suffix}")
+            save_student_sd(_snap_from({}), p)
+            avg_ckpts.append({"kind": "last", "param": 0, "path": str(p),
+                              "sha256": _sha256_file(p)})
+            log(f"[avg] last-step weights -> {p.name}")
     if best_w is not None:
         net.load_state_dict(best_w)
         # 12/15 修：state_dict 不含 SH/per-row 表（set_calib 设的是普通属性），恢复 best 权重后
@@ -475,6 +602,22 @@ def run_distill(args, teacher=None, quiet=False):
             "lscale": round(lscale, 1), "tscale": round(tscale, 6),
             "val_loss": round(vl, 4), "val_acc": round(vacc, 4),
             "val_acc_t1": round(vacc1, 4), "calib": calib}
+    # 12/22 B 组：只有非默认实验配置才往 meta 追加字段（默认 meta 逐键不变）
+    if wd > 0.0:
+        meta["wd"] = wd
+    if drop_p > 0.0:
+        meta["dropout"] = drop_p
+    if res_drop_p > 0.0:
+        meta["res_dropout"] = res_drop_p
+    if lr_sched != "cosine":
+        meta["lr_sched"] = lr_sched
+        meta["cosine_frac"] = cosine_frac
+    if ema_list:
+        meta["ema"] = ema_list
+    if swa_list:
+        meta["swa_last"] = swa_list
+    if avg_ckpts:
+        meta["avg_ckpts"] = avg_ckpts
     if not quiet:
         save_student(net, args.out)
         log(f"[save] {args.out}")
@@ -549,6 +692,21 @@ def main():
                          "qat = 部署口径（所有激活边界取整，需要 --sanitize）")
     ap.add_argument("--sanitize", type=int, default=1,
                     help="1 = 反向把非有限梯度清零（QAT 必需，float 无害）")
+    # 12/22 B 组训练侧便宜实验（默认值均 = 原行为）
+    ap.add_argument("--wd", type=float, default=0.0,
+                    help="decoupled weight decay，仅作用非 emb/非 γ 矩阵（默认 0）")
+    ap.add_argument("--dropout", type=float, default=0.0,
+                    help="embedding dropout p（默认 0）")
+    ap.add_argument("--res-dropout", type=float, default=0.0,
+                    help="residual dropout p，作用在 wo/down 输出（默认 0）")
+    ap.add_argument("--lr-sched", choices=["cosine", "const_then_cosine", "constant"],
+                    default="cosine", help="cosine=原行为；const_then_cosine=前段平台后段余弦")
+    ap.add_argument("--cosine-frac", type=float, default=1.0,
+                    help="const_then_cosine 的余弦段占全程比例（0.5 = 后半程衰减）")
+    ap.add_argument("--ema", default="", help="逗号分隔 EMA decay 列表，如 0.997,0.999")
+    ap.add_argument("--swa-last", default="", help="逗号分隔 SWA 平均步数列表，如 1500,3000")
+    ap.add_argument("--save-last", type=int, default=0,
+                    help="1 = 另存最后一步权重 <out stem>_last.npz")
     a = ap.parse_args()
 
     if a.cmd == "teacher":

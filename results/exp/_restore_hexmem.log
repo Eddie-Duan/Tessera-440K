@@ -1,0 +1,15 @@
+[hexmem] w0.mem      16384 行 × 8 hex（32-bit 小端；pair=0 lo）
+[hexmem] w1.mem      16384 行 × 8 hex（32-bit 小端；pair=0 hi）
+[hexmem] w2.mem      16384 行 × 8 hex（32-bit 小端；pair=1 lo）
+[hexmem] w3.mem      16384 行 × 8 hex（32-bit 小端；pair=1 hi）
+[hexmem] w4.mem      16384 行 × 8 hex（32-bit 小端；pair=2 lo）
+[hexmem] w5.mem      16384 行 × 8 hex（32-bit 小端；pair=2 hi）
+[hexmem] gram.mem    128 行 × 16 hex（64-bit 小端；8 行 γ × 16 字）
+[hexmem] rope_cos.mem 256 字（4 × 16 bit/字）
+[hexmem] rope_sin.mem 256 字（4 × 16 bit/字）
+[hexmem] silu_lut.mem 32 字（8 × 8 bit/字）
+[hexmem] mul.mem    3136 行（每行 2 hex，8-bit）；sh.mem 3136 行
+[bpe_rtl] detok.mem    512 行 × 16 hex（64-bit：{b6..b0,len}；id0 len=0）
+[bpe_rtl] prompt.mem   12 项（9-bit，3 hex/行）：[39, 93, 162, 121, 62, 409, 149, 287, 355, 170, 83, 135]
+[hexmem] prompt.mem  12 项（9-bit：[39, 93, 162, 121, 62, 409, 149, 287, 355, 170, 83, 135]）；detok.mem 512 行 × 16 hex
+[hexmem] 输出目录：C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\mem\hex

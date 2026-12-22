@@ -1,0 +1,178 @@
+{
+ "group": "C",
+ "variant": "softcap10",
+ "arch": "Gemma2 logit soft-cap: raw_logits -> 10*tanh(raw/10), applied before centering",
+ "smoke": true,
+ "seed": 20261210,
+ "steps": 300,
+ "lr": 0.0003,
+ "batch": 32,
+ "seq": 128,
+ "n_boot": 200,
+ "boot_seed": 20261215,
+ "device": "cuda",
+ "created": "2026-12-22T18:08:27",
+ "params": 390144,
+ "train_seconds": 32.5,
+ "best_val_loss": 5.75479,
+ "best_step": 300,
+ "lscale": 1.0,
+ "tscale": 2.6993,
+ "ckpt": null,
+ "ckpt_sha256": null,
+ "windows_npz": "results/exp/arch_smoke_softcap10_windows.npz",
+ "eval": {
+  "old": {
+   "seq": 128,
+   "n_windows": 335,
+   "n_tokens": 42880,
+   "target_bytes": 99912,
+   "avg_bytes_per_token": 2.330037,
+   "sigma_own": 1.0,
+   "sigma_raw": 0.5954,
+   "acc_pct": 1.472,
+   "acc_ci_pct": [
+    1.34,
+    1.63
+   ],
+   "ce_cal": 5.75458,
+   "ce_cal_ci": [
+    5.7474,
+    5.761
+   ],
+   "bpb": 3.56307,
+   "bpb_ci": [
+    3.547,
+    3.5826
+   ],
+   "seconds": 0.36
+  },
+  "new": {
+   "seq": 128,
+   "n_windows": 3350,
+   "n_tokens": 428800,
+   "target_bytes": 999896,
+   "avg_bytes_per_token": 2.331847,
+   "sigma_own": 1.0,
+   "sigma_raw": 0.5954,
+   "acc_pct": 1.772,
+   "acc_ci_pct": [
+    1.72,
+    1.81
+   ],
+   "ce_cal": 5.76383,
+   "ce_cal_ci": [
+    5.7612,
+    5.7659
+   ],
+   "bpb": 3.56604,
+   "bpb_ci": [
+    3.5594,
+    3.5717
+   ],
+   "seconds": 1.5
+  }
+ },
+ "paired_vs_control": {
+  "old": {
+   "delta_bpb": {
+    "point": 0.00027,
+    "ci95": [
+     0.00026,
+     0.00028
+    ],
+    "p_two_sided": 0.0,
+    "sig_95": true
+   },
+   "delta_acc_pct": {
+    "point": -0.005,
+    "ci95": [
+     -0.014,
+     0.0
+    ],
+    "p_two_sided": 0.37,
+    "sig_95": false
+   }
+  },
+  "new": {
+   "delta_bpb": {
+    "point": 0.0003,
+    "ci95": [
+     0.0003,
+     0.0003
+    ],
+    "p_two_sided": 0.0,
+    "sig_95": true
+   },
+   "delta_acc_pct": {
+    "point": -0.008,
+    "ci95": [
+     -0.011,
+     -0.004
+    ],
+    "p_two_sided": 0.0,
+    "sig_95": true
+   }
+  }
+ },
+ "baseline_ref": {
+  "source": "results/exp/probe_shapes2.json configs.L4F104",
+  "params": 390144,
+  "steps": 15000,
+  "seconds": 882.2,
+  "best_val_loss": 3.2956,
+  "lscale": 1.0,
+  "tscale": 2.699,
+  "acc_ci_pct": null,
+  "note": "原 baseline JSON 未记录 acc CI；acc_pct/bpb 为 eval_stream(own sigma) 口径",
+  "old": {
+   "n_windows": 335,
+   "n_tokens": 42880,
+   "acc_pct": 23.615,
+   "ce_cal": 4.01007,
+   "bpb": 2.48292,
+   "bpb_ci": [
+    2.4673,
+    2.5027
+   ],
+   "sigma": 1.3013
+  },
+  "new": {
+   "n_windows": 3350,
+   "n_tokens": 428800,
+   "acc_pct": 28.678,
+   "ce_cal": 3.73267,
+   "bpb": 2.30937,
+   "bpb_ci": [
+    2.3044,
+    2.3147
+   ],
+   "sigma": 1.2954
+  }
+ },
+ "delta_vs_ref": {
+  "old": {
+   "delta_bpb": 1.08015,
+   "delta_acc_pct": -22.143
+  },
+  "new": {
+   "delta_bpb": 1.25667,
+   "delta_acc_pct": -26.906
+  }
+ },
+ "logit_stats": {
+  "val_maxabs_raw": 2.1111,
+  "val_maxabs_centered": 2.3066,
+  "val_std_mean": 0.5931,
+  "val_n_logits": 16777216,
+  "frac_abs_gt_cap": 0.0
+ },
+ "deploy_cost": {
+  "verdict_basis": "与 softcap30 同一 RTL 价格（只改 cap 常量）",
+  "rtl_change": "同 softcap30（cap=10→约 327,680 int 单位；|x|>~5 开始明显压缩，表量程可缩小）",
+  "new_rom_lut": "同 softcap30（更小量程的 tanh 表）",
+  "bram_wrom": "不进 wrom、不增 BRAM",
+  "export_chain": "同 softcap30（golden/ref_int 更新）",
+  "effort": "小到中：约 80–150 行 RTL"
+ }
+}

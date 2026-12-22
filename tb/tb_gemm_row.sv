@@ -125,7 +125,8 @@ module tb_gemm_row;
   always #5 clk = ~clk;
 
   // per-channel 表：tb 自己灌（MUL/SH），参考模型用同一份数值
-  logic [7:0] tmul [0:TROWS-1], tsh [0:TROWS-1];
+  logic [15:0] tmul [0:TROWS-1];
+  logic [7:0]  tsh  [0:TROWS-1];
 
   integer m, n, k, i, q, errs, checks, cyc, seed;
   logic signed [31:0] sacc;
@@ -163,13 +164,16 @@ module tb_gemm_row;
     end
   endfunction
 
-  // 选定向相位的 trow：找 16 行连续且全部 SH<=10 的表行（MUL∈[64,127] → 正/负向必饱和）。
+  // 选定向相位的 trow：找 16 行连续、且满足饱和条件 |sacc|·MUL/2^(7+SH) ≥ 127 的表行
+  // （sacc 幅度 325,120；Q7 时等价于 SH≤10，Q15 时等价于表值 tsh≤18）。
   // 表重训后 LM 恒等行（MUL=127/SH=0）若仍在尾部，这里会选到它们；找不到则回退 0。
   function automatic int pick_dir_trow();
     int b, j, ok;
     for (b = 0; b + 16 <= TROWS; b++) begin
       ok = 1;
-      for (j = 0; j < 16; j++) if (tsh[b + j] > 8'd10) ok = 0;
+      for (j = 0; j < 16; j++)
+        if (longint'(tmul[b + j]) * 44'sd325120 <
+            44'sd127 * (44'sd1 << (7 + int'(tsh[b + j])))) ok = 0;
       if (ok) return b;
     end
     return 0;
@@ -214,7 +218,7 @@ module tb_gemm_row;
           sacc = sacc + av * wv;
         end
         // per-channel 表：DUT 用 mulrom[trow + n]/shrom[trow + n]（行基址 trow），参考同源
-        exp = f_sat8(f_rsh(sacc * $signed({1'b0, tmul[trow + n]}), 7 + int'(tsh[trow + n])));
+        exp = f_sat8(f_rshmul(sacc, tmul[trow + n], 7 + int'(tsh[trow + n])));
         got = amem[ybase + m*ystride + n/8][(n%8)*8 +: 8];
         checks++;
         if (got !== exp) begin
@@ -249,7 +253,7 @@ module tb_gemm_row;
     int trow_dir;
     errs = 0; checks = 0; seed = 32'h1234_5678;
     // 默认恒等行（MUL=127, SH=0）：表文件比 TROWS 短时（例如 L4F104 RTL 跑旧 L2F320 hex 表）尾部不会留 X
-    for (int ti = 0; ti < TROWS; ti++) begin tmul[ti] = 8'd127; tsh[ti] = 8'd0; end
+    for (int ti = 0; ti < TROWS; ti++) begin tmul[ti] = 16'd127; tsh[ti] = 8'd0; end
     $readmemh("mem/hex/mul.mem", tmul);
     $readmemh("mem/hex/sh.mem", tsh);
     trow_dir = pick_dir_trow();

@@ -37,8 +37,9 @@
 // 首字在 start 拍（S_IDLE）预取；amem 读仍是 1 拍（araddr 流水：t 发、t+2 到），
 // 乘在 t>=2、树+累加在 t>=3，与原版逐值相同。
 //
-// per-channel 表：本模块内两张 8 位 ROM（行数 TROWS），第 n 行就是矩阵第 n 行的
-// (MUL, SH)；trow 是本矩阵第 0 行在表里的行基址（sched 按矩阵/分块给）。
+// per-channel 表：本模块内两张 ROM（行数 TROWS），第 n 行就是矩阵第 n 行的
+// (MUL, SH)；MUL 16 位（Q7 表只有低 8 位；Q15 表满 16 位），SH 为 8 位表值（语义 shift=7+SH）；
+// trow 是本矩阵第 0 行在表里的行基址（sched 按矩阵/分块给）。
 `include "tess_pkg.svh"
 module gemm_row #(
   parameter int KMAXW = 64,           // 单行缓冲条目数上限（每条目 8 个 int8；每 slot 2*KMAXW 条目 = 双缓冲）
@@ -77,8 +78,8 @@ module gemm_row #(
                          S_RUN  = 4'd4,          // 流水化点积：每拍发 1 个激活字地址（8 行共享）
                          S_WR   = 4'd7, S_DONE = 4'd8;
 
-  // ---- per-channel 表（MUL：Q7 尾数 64..127；SH：右移量 0..15）
-  (* rom_style = "block" *) logic [7:0] mulrom [0:TROWS-1];
+  // ---- per-channel 表（MUL：16-bit 装 Q7/ Q15 尾数；SH：表值，语义 shift=7+SH）
+  (* rom_style = "block" *) logic [15:0] mulrom [0:TROWS-1];
   (* rom_style = "block" *) logic [7:0] shrom  [0:TROWS-1];
   initial begin
     `ifndef NO_ROM
@@ -110,7 +111,7 @@ module gemm_row #(
   logic [15:0] wbase_r;
   logic [11:0] trow_r;
   logic [4:0]  sh_r;
-  logic [7:0]  mul_b [0:15];          // per-channel 系数 ×16（行低 4 位；{oct奇偶, slot}）
+  logic [15:0] mul_b [0:15];          // per-channel 系数 ×16（16-bit 兼容 Q7/Q15；{oct奇偶, slot}）
   logic [7:0]  shn_b [0:15];
 
   // ---- 行载入器（与 runner 并行；每 slot 双缓冲）
@@ -163,8 +164,8 @@ module gemm_row #(
   end
   always_comb begin
     for (int j = 0; j < 8; j++)
-      qb[j] = f_sat8(f_rsh(acc[j] * $signed({1'b0, mul_b[(n[3] ? 8 : 0) + j]}),
-                           7 + int'(shn_b[(n[3] ? 8 : 0) + j])));
+      qb[j] = f_sat8(f_rshmul(acc[j], mul_b[(n[3] ? 8 : 0) + j],
+                              7 + int'(shn_b[(n[3] ? 8 : 0) + j])));
     q_wsel = 8'd0;
     for (int j = 0; j < 8; j++)
       if (q_rem > j) q_wsel[j] = 1'b1;
@@ -200,7 +201,7 @@ module gemm_row #(
       kw8    <= '0;
       trow_r <= '0;
       for (int i = 0; i < 16; i++) begin
-        mul_b[i] <= 8'd127;                    // 缺省 127/128 ≈ 1（表未覆盖时也不会崩）
+        mul_b[i] <= 16'd127;                   // 缺省 127/128 ≈ 1（表未覆盖时也不会崩）
         shn_b[i] <= 8'd0;
       end
       sh_r   <= '0;

@@ -1,0 +1,187 @@
+{
+ "group": "C",
+ "variant": "resscale",
+ "arch": "learnable per-layer residual gates alpha_attn, alpha_ffn (init 1.0); +8 params",
+ "smoke": true,
+ "seed": 20261210,
+ "steps": 300,
+ "lr": 0.0003,
+ "batch": 32,
+ "seq": 128,
+ "n_boot": 200,
+ "boot_seed": 20261215,
+ "device": "cuda",
+ "created": "2026-12-22T18:09:24",
+ "params": 390152,
+ "train_seconds": 36.8,
+ "best_val_loss": 5.75418,
+ "best_step": 300,
+ "lscale": 1.0,
+ "tscale": 2.6993,
+ "ckpt": null,
+ "ckpt_sha256": null,
+ "windows_npz": "results/exp/arch_smoke_resscale_windows.npz",
+ "eval": {
+  "old": {
+   "seq": 128,
+   "n_windows": 335,
+   "n_tokens": 42880,
+   "target_bytes": 99912,
+   "avg_bytes_per_token": 2.330037,
+   "sigma_own": 1.0,
+   "sigma_raw": 0.5965,
+   "acc_pct": 1.486,
+   "acc_ci_pct": [
+    1.35,
+    1.64
+   ],
+   "ce_cal": 5.75406,
+   "ce_cal_ci": [
+    5.7469,
+    5.7605
+   ],
+   "bpb": 3.56275,
+   "bpb_ci": [
+    3.5467,
+    3.5822
+   ],
+   "seconds": 0.47
+  },
+  "new": {
+   "seq": 128,
+   "n_windows": 3350,
+   "n_tokens": 428800,
+   "target_bytes": 999896,
+   "avg_bytes_per_token": 2.331847,
+   "sigma_own": 1.0,
+   "sigma_raw": 0.5965,
+   "acc_pct": 1.782,
+   "acc_ci_pct": [
+    1.73,
+    1.82
+   ],
+   "ce_cal": 5.76324,
+   "ce_cal_ci": [
+    5.7606,
+    5.7653
+   ],
+   "bpb": 3.56567,
+   "bpb_ci": [
+    3.559,
+    3.5714
+   ],
+   "seconds": 1.65
+  }
+ },
+ "paired_vs_control": {
+  "old": {
+   "delta_bpb": {
+    "point": -5e-05,
+    "ci95": [
+     -5e-05,
+     -5e-05
+    ],
+    "p_two_sided": 0.0,
+    "sig_95": true
+   },
+   "delta_acc_pct": {
+    "point": 0.009,
+    "ci95": [
+     0.0,
+     0.021
+    ],
+    "p_two_sided": 0.1,
+    "sig_95": false
+   }
+  },
+  "new": {
+   "delta_bpb": {
+    "point": -6e-05,
+    "ci95": [
+     -7e-05,
+     -6e-05
+    ],
+    "p_two_sided": 0.0,
+    "sig_95": true
+   },
+   "delta_acc_pct": {
+    "point": 0.002,
+    "ci95": [
+     -0.0,
+     0.004
+    ],
+    "p_two_sided": 0.11,
+    "sig_95": false
+   }
+  }
+ },
+ "baseline_ref": {
+  "source": "results/exp/probe_shapes2.json configs.L4F104",
+  "params": 390144,
+  "steps": 15000,
+  "seconds": 882.2,
+  "best_val_loss": 3.2956,
+  "lscale": 1.0,
+  "tscale": 2.699,
+  "acc_ci_pct": null,
+  "note": "原 baseline JSON 未记录 acc CI；acc_pct/bpb 为 eval_stream(own sigma) 口径",
+  "old": {
+   "n_windows": 335,
+   "n_tokens": 42880,
+   "acc_pct": 23.615,
+   "ce_cal": 4.01007,
+   "bpb": 2.48292,
+   "bpb_ci": [
+    2.4673,
+    2.5027
+   ],
+   "sigma": 1.3013
+  },
+  "new": {
+   "n_windows": 3350,
+   "n_tokens": 428800,
+   "acc_pct": 28.678,
+   "ce_cal": 3.73267,
+   "bpb": 2.30937,
+   "bpb_ci": [
+    2.3044,
+    2.3147
+   ],
+   "sigma": 1.2954
+  }
+ },
+ "delta_vs_ref": {
+  "old": {
+   "delta_bpb": 1.07983,
+   "delta_acc_pct": -22.129
+  },
+  "new": {
+   "delta_bpb": 1.2563,
+   "delta_acc_pct": -26.896
+  }
+ },
+ "logit_stats": {
+  "val_maxabs_raw": 2.142,
+  "val_maxabs_centered": 2.3351,
+  "val_std_mean": 0.5942,
+  "val_n_logits": 16777216
+ },
+ "deploy_cost": {
+  "verdict_basis": "见 eval 结果",
+  "rtl_change": "sched.sv 两处残差加（attn: X += rs(o,SH_ADD)；FFN: X += rs(ffn,SH_ADD)）：每层乘一个常数 α 再累加，α 为 8 个标量常数（每层 2 个，init 1.0）；需在 128 维残差通路上加定点乘/移位或并入 sh_add 前级",
+  "new_rom_lut": "8 个标量常数（可放配置寄存器/sched 内 LUT，非 wrom）",
+  "bram_wrom": "wrom 不变、不增 BRAM",
+  "export_chain": "golden/ref_int 需带上 α；训练导出需多写 8 个常数；int8 权重需重训/微调验证",
+  "effort": "小：约 20–50 行 RTL + 8 常数导出"
+ },
+ "alphas": {
+  "L0_alpha_a": 0.99238,
+  "L0_alpha_f": 1.00875,
+  "L1_alpha_a": 0.99288,
+  "L1_alpha_f": 1.00872,
+  "L2_alpha_a": 1.00134,
+  "L2_alpha_f": 1.00624,
+  "L3_alpha_a": 1.00253,
+  "L3_alpha_f": 1.00463
+ }
+}

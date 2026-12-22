@@ -32,12 +32,15 @@ int8 之后（docs/66 §2；**v28 起 64-bit 权重口**，docs/90 §23）：
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
 import numpy as np
 
 import ref_int as R
+
+Q15 = os.environ.get("TESS_Q15", "0") == "1"
 
 ROOT = Path(__file__).resolve().parents[2]
 MEM = ROOT / "mem"
@@ -95,12 +98,12 @@ def write_hex32(path, words):
     return int(np.asarray(words).size)
 
 
-def write_byte_hex(path, vals):
-    """per-channel 表：每行 1 个字节（2 位十六进制），RTL 用 $readmemh 按行索引"""
+def write_byte_hex(path, vals, wide=False):
+    """per-channel 表：每行 1 个数（默认 2 位 hex=8-bit；Q15 的 MUL 用 4 位 hex=16-bit），RTL 用 $readmemh 按行索引"""
     vals = np.asarray(vals, dtype=np.int64).reshape(-1)
     with path.open("w", encoding="ascii") as f:
         for v in vals:
-            f.write(f"{int(v) & 0xFF:02x}\n")
+            f.write(f"{int(v) & 0xFFFF:04x}\n" if wide else f"{int(v) & 0xFF:02x}\n")
     return int(vals.size)
 
 
@@ -164,9 +167,9 @@ def main():
     for name, rows in R.table_rows():
         mul.append(load_dec(f"mul_{name.replace('.', '_')}.mem"))
         shq.append(load_dec(f"sh_{name.replace('.', '_')}.mem"))
-    nm = write_byte_hex(OUT / "mul.mem", np.concatenate(mul))
+    nm = write_byte_hex(OUT / "mul.mem", np.concatenate(mul), wide=Q15)
     ns = write_byte_hex(OUT / "sh.mem", np.concatenate(shq))
-    print(f"[hexmem] mul.mem    {nm} 行（{nm} 字节）；sh.mem {ns} 行")
+    print(f"[hexmem] mul.mem    {nm} 行（每行 {'4' if Q15 else '2'} hex，{'16' if Q15 else '8'}-bit）；sh.mem {ns} 行")
 
     # ---- prompt.mem（9-bit，3 hex/行）+ detok.mem（512×64-bit）：由 BPE 表生成器统一写
     # 数据源头是 mem/prompt.mem（gen_vectors.py 写）；先核对它与 tokenizer 默认 prompt 一致。

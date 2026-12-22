@@ -1,0 +1,43 @@
+[b] variant=ema tag=ema_smoke steps=300 seed=20261210 lr=0.0003 device=cuda extra={'ema': '0.997,0.999', 'swa_last': '150,300', 'save_last': 1} paired=False n_boot=200 evals=('old',)
+[b] started 2026-12-22 18:19:43
+[dev] cuda:0 NVIDIA GeForce RTX 5070 Laptop GPU (torch 2.11.0+cu130, TF32=off)
+[data] BPE tokens: train+val = 29,226,298 tok (val=435,060 tok, V=512, EOS id=0)
+[train] avg weights: ema=[0.997, 0.999] swa_last=[150, 300]
+[calib] phase=float SH_ADD extra=2
+[loss] 学生 logits 逐 token std=31859.1（固定温度口径，CE 起始 ≈ 6.24）
+[teacher] logits 逐 token std=2.699；T=1.0 alpha=0.5
+  step   100  loss 4.2658  lr 4.7e-05    20.5s (4.9 it/s)
+  step   200  loss 3.6779  lr 3.9e-05    38.8s (5.2 it/s)
+  [recal @ 250] SH_ADD extra=3
+  step   300  loss 3.5659  lr 1.8e-05    58.0s (5.2 it/s)
+  [val @ 300] loss 5.8907 acc 0.60%  最好 5.8907  <- best（记住）
+[avg] EMA decay=0.997 -> abl_b_ema_smoke_997.npz
+[avg] EMA decay=0.999 -> abl_b_ema_smoke_999.npz
+[avg] SWA last=150 -> abl_b_ema_smoke_swa150.npz
+[avg] SWA last=300 -> abl_b_ema_smoke_swa300.npz
+[avg] last-step weights -> abl_b_ema_smoke_last.npz
+[distill] best val loss 6.6831  acc 0.63%  （T=1 裸 logits acc 0.63%）  300 步 / 58s
+[save] C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\tools\tessera\bpe\abl_b_ema_smoke.npz
+[b] train done wall=68.6s ckpt=C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\tools\tessera\bpe\abl_b_ema_smoke.npz
+[b] === eval main abl_b_ema_smoke.npz (sha=4c236db53152cb63…) ===
+[eval] abl_b_ema_smoke.npz old: acc=0.415% CI=[0.32, 0.53] bpb=4.35108 CI=[4.3324, 4.3757] sigma=28812.9 (3.6s)
+[b] === eval ema 0.997 abl_b_ema_smoke_997.npz ===
+[eval] abl_b_ema_smoke_997.npz old: acc=0.415% CI=[0.32, 0.53] bpb=4.19817 CI=[4.1792, 4.2226] sigma=30926.0 (3.0s)
+[b] === eval ema 0.999 abl_b_ema_smoke_999.npz ===
+[eval] abl_b_ema_smoke_999.npz old: acc=0.413% CI=[0.31, 0.52] bpb=4.37583 CI=[4.3549, 4.4021] sigma=31666.1 (2.9s)
+[b] === eval swa 150 abl_b_ema_smoke_swa150.npz ===
+[eval] abl_b_ema_smoke_swa150.npz old: acc=0.415% CI=[0.32, 0.53] bpb=4.86175 CI=[4.842, 4.8882] sigma=30414.5 (2.9s)
+[b] === eval swa 300 abl_b_ema_smoke_swa300.npz ===
+[eval] abl_b_ema_smoke_swa300.npz old: acc=0.415% CI=[0.32, 0.53] bpb=4.13066 CI=[4.1111, 4.154] sigma=30429.3 (2.9s)
+[b] === eval last 0 abl_b_ema_smoke_last.npz ===
+[eval] abl_b_ema_smoke_last.npz old: acc=0.415% CI=[0.32, 0.53] bpb=4.35108 CI=[4.3324, 4.3757] sigma=28812.9 (2.9s)
+[b] wrote C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\exp\abl_b_ema_smoke.json
+[b] wrote C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\exp\abl_b_ema_smoke_swa.json
+[b] ===== SUMMARY =====
+[b] main(best-val)   | old: bpb=4.35108[4.3324, 4.3757] acc=0.415%[0.32, 0.53]
+[b] ema:0.997        | old: bpb=4.19817[4.1792, 4.2226] acc=0.415%[0.32, 0.53]
+[b] ema:0.999        | old: bpb=4.37583[4.3549, 4.4021] acc=0.413%[0.31, 0.52]
+[b] swa:150          | old: bpb=4.86175[4.842, 4.8882] acc=0.415%[0.32, 0.53]
+[b] swa:300          | old: bpb=4.13066[4.1111, 4.154] acc=0.415%[0.32, 0.53]
+[b] last:0           | old: bpb=4.35108[4.3324, 4.3757] acc=0.415%[0.32, 0.53]
+[b] finished 2026-12-22 18:21:12

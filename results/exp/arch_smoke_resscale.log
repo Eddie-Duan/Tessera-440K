@@ -1,0 +1,25 @@
+==============================================================================
+[C-group arch ablation] variant=resscale  smoke=True  steps=300  seed=20261210  n_boot=200  device=cuda
+[time] 2026-12-22T18:08:42  torch=2.11.0+cu130  cuda=NVIDIA GeForce RTX 5070 Laptop GPU
+[gpu] used=1.08 GiB / 7.93 GiB  free=6.85 GiB
+[arch] learnable per-layer residual gates alpha_attn, alpha_ffn (init 1.0); +8 params
+[data] BPE train=28,791,238 tok  val=435,060 tok  V=512
+[teacher] logits 逐 token std=2.699  T=1.0 alpha=0.5
+[config resscale] arch=learnable per-layer residual gates alpha_attn, alpha_ffn (init 1.0); +8 params
+[config resscale] L=4 FFN=104 params=390,152  steps=300  lr=0.0003  seed=20261210
+[config resscale] alpha init: L0_alpha_a=1.000 L0_alpha_f=1.000 L1_alpha_a=1.000 L1_alpha_f=1.000 L2_alpha_a=1.000 L2_alpha_f=1.000 L3_alpha_a=1.000 L3_alpha_f=1.000
+[config resscale] init lscale(auto)=1.0000  (baseline 1.0)
+  [resscale] step   100 loss 3.4237   19.9s (5.0 it/s)
+  [resscale] step   200 loss 3.2466   28.1s (7.1 it/s)
+  [resscale] step   300 loss 3.1927   36.5s (8.2 it/s)
+  [resscale] val @300 loss 5.7542 acc 1.64% best 5.7542@300  <- best
+[train resscale] done 36.8s  best_val_loss=5.7542 @step 300
+[resscale] learned alphas: L0_alpha_a=0.99238 L0_alpha_f=1.00875 L1_alpha_a=0.99288 L1_alpha_f=1.00872 L2_alpha_a=1.00134 L2_alpha_f=1.00624 L3_alpha_a=1.00253 L3_alpha_f=1.00463
+[eval resscale] old bpb=3.56275 CI=[3.5467,3.5822] acc=1.486% CI=[1.350,1.640] ce=5.75406 sigma=1.0 win=335 (0.47s)
+[eval resscale] new bpb=3.56567 CI=[3.5590,3.5714] acc=1.782% CI=[1.730,1.820] ce=5.76324 sigma=1.0 win=3350 (1.65s)
+[paired vs control resscale] old: Δbpb=-0.00005 CI=[-0.00005,-0.00005] p=0.0 sig=True | Δacc=+0.009pp CI=[+0.000,+0.021] p=0.1 sig=False
+[paired vs control resscale] new: Δbpb=-0.00006 CI=[-0.00007,-0.00006] p=0.0 sig=True | Δacc=+0.002pp CI=[-0.000,+0.004] p=0.11 sig=False
+[delta vs probe_shapes2 L4F104 resscale] old: Δbpb=+1.07983  Δacc=-22.129pp  (ref 2.48292 / 23.615%)
+[delta vs probe_shapes2 L4F104 resscale] new: Δbpb=+1.25630  Δacc=-26.896pp  (ref 2.30937 / 28.678%)
+[logit_stats resscale] {"val_maxabs_raw": 2.142, "val_maxabs_centered": 2.3351, "val_std_mean": 0.5942, "val_n_logits": 16777216}
+[saved] results/exp/arch_smoke_resscale.json  (variant total 42s)

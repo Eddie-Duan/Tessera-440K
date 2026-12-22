@@ -1,0 +1,23 @@
+==============================================================================
+[C-group arch ablation] variant=softcap10  smoke=True  steps=300  seed=20261210  n_boot=200  device=cuda
+[time] 2026-12-22T18:07:50  torch=2.11.0+cu130  cuda=NVIDIA GeForce RTX 5070 Laptop GPU
+[gpu] used=1.08 GiB / 7.93 GiB  free=6.85 GiB
+[arch] Gemma2 logit soft-cap: raw_logits -> 10*tanh(raw/10), applied before centering
+[data] BPE train=28,791,238 tok  val=435,060 tok  V=512
+[teacher] logits 逐 token std=2.699  T=1.0 alpha=0.5
+[config softcap10] arch=Gemma2 logit soft-cap: raw_logits -> 10*tanh(raw/10), applied before centering
+[config softcap10] L=4 FFN=104 params=390,144  steps=300  lr=0.0003  seed=20261210
+[config softcap10] init lscale(auto)=1.0000  (baseline 1.0)
+  [softcap10] step   100 loss 3.4238   16.7s (6.0 it/s)
+  [softcap10] step   200 loss 3.2469   24.5s (8.2 it/s)
+  [softcap10] step   300 loss 3.1930   32.2s (9.3 it/s)
+  [softcap10] val @300 loss 5.7548 acc 1.64% best 5.7548@300  <- best
+[train softcap10] done 32.5s  best_val_loss=5.7548 @step 300
+[eval softcap10] old bpb=3.56307 CI=[3.5470,3.5826] acc=1.472% CI=[1.340,1.630] ce=5.75458 sigma=1.0 win=335 (0.36s)
+[eval softcap10] new bpb=3.56604 CI=[3.5594,3.5717] acc=1.772% CI=[1.720,1.810] ce=5.76383 sigma=1.0 win=3350 (1.5s)
+[paired vs control softcap10] old: Δbpb=+0.00027 CI=[+0.00026,+0.00028] p=0.0 sig=True | Δacc=-0.005pp CI=[-0.014,+0.000] p=0.37 sig=False
+[paired vs control softcap10] new: Δbpb=+0.00030 CI=[+0.00030,+0.00030] p=0.0 sig=True | Δacc=-0.008pp CI=[-0.011,-0.004] p=0.0 sig=True
+[delta vs probe_shapes2 L4F104 softcap10] old: Δbpb=+1.08015  Δacc=-22.143pp  (ref 2.48292 / 23.615%)
+[delta vs probe_shapes2 L4F104 softcap10] new: Δbpb=+1.25667  Δacc=-26.906pp  (ref 2.30937 / 28.678%)
+[logit_stats softcap10] {"val_maxabs_raw": 2.1111, "val_maxabs_centered": 2.3066, "val_std_mean": 0.5931, "val_n_logits": 16777216, "frac_abs_gt_cap": 0.0}
+[saved] results/exp/arch_smoke_softcap10.json  (variant total 37s)

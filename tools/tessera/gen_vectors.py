@@ -75,7 +75,7 @@ def build(weights, luts, sh, tables=None, trace=True):
             "vocab": BPE.V,
             "eos_id": BPE.EOS_ID,
             "calib_tokens": list(quantize.CALIB_PROMPT),
-            "calib_text": BPE.CALIB_TEXT,
+        "calib_text": quantize.CALIB_TEXT,
             "说明": f"step0 的 logits 来自 prefill 的第 {len(PROMPT) - 1} 位"
                     f"（预测第 {len(PROMPT) + 1} 个 token）；"
                     "step s 的输入是 step s-1 的 argmax。logits 为 int32；token 为 9-bit（0..511，0=EOS）。",

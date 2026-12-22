@@ -160,6 +160,11 @@ class TessNet(torch.nn.Module):
         self.sh, self.mul, self.shq = {}, {}, {}
         self.rec = None                      # 非 None 时记录诊断量（见 --diag）
         self.stats = None                    # 非 None 时累计饱和率/norm 电平统计
+        # 12/22 B 组训练侧便宜实验：dropout 概率（默认 0.0 = 不启用，原行为逐位不变）。
+        # 由 train_distill.run_distill 按 args.dropout / args.res_dropout 设置，只作用于训练
+        # 前向（self.training 为 True）；eval/val/load_student 的 net 处于 eval() 模式不受影响。
+        self.drop_p = 0.0                    # embedding dropout p（作用在 sat8(emb[tokens]) 上）
+        self.res_drop_p = 0.0                # residual dropout p（作用在 wo / down 输出上）
 
     # ---- 参数名
     def W(self, name: str) -> torch.Tensor:
@@ -307,6 +312,9 @@ class TessNet(torch.nn.Module):
     def forward(self, tokens: torch.Tensor) -> torch.Tensor:
         emb = self.int_emb()
         X = self.rs.sat8(emb[tokens])                                # (B,T,D)
+        if self.training and self.drop_p > 0.0:
+            # 12/22 B 组：embedding dropout（inverted scaling，p=0 时该分支不执行）
+            X = F.dropout(X, p=self.drop_p, training=True)
         for layer in range(R.L):
             p = f"L{layer}"
             xn = self.norm(X, q_gamma(self.W(f"{p}.g1")), tag=f"1_L{layer}")
@@ -315,6 +323,9 @@ class TessNet(torch.nn.Module):
             v = self.lin(xn, f"{p}.wv", f"SH_WV_L{layer}")
             att = self.attn(q, k, v, layer)
             o = self.lin(att, f"{p}.wo", f"SH_WO_L{layer}")
+            if self.training and self.res_drop_p > 0.0:
+                # 12/22 B 组：residual dropout（inverted scaling，p=0 时该分支不执行）
+                o = F.dropout(o, p=self.res_drop_p, training=True)
             X = self.rs.sat8(X + self.rs.shift(o, int(self.sh[f"SH_ADD_L{layer}"])))
             if self.stats is not None:
                 self.stats.setdefault(f"res_a_L{layer}", []).append(
@@ -324,6 +335,8 @@ class TessNet(torch.nn.Module):
             u = self.lin(xn2, f"{p}.up", f"SH_UP_L{layer}")
             h = self.swiglu(g, u)
             d = self.lin(h, f"{p}.down", f"SH_DOWN_L{layer}")
+            if self.training and self.res_drop_p > 0.0:
+                d = F.dropout(d, p=self.res_drop_p, training=True)
             X = self.rs.sat8(X + self.rs.shift(d, int(self.sh[f"SH_ADD_L{layer}"])))
             if self.stats is not None:
                 self.stats.setdefault(f"res_f_L{layer}", []).append(

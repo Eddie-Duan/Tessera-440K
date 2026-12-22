@@ -300,10 +300,10 @@ module tb_axil;
   localparam logic [8:0] GOLD_ROMEO0 = 9'd0;
   localparam logic [8:0] GOLD_ROMEO1 = 9'd0;
 `else
-  // L4F104 真实权重（v30/v31 默认）：golden 来自 results/vectors/golden_v30_board.json（2026-12-18 导出）
+  // L4F104 默认权重（v34：q15 尾数 + 长标定）：golden 来自 results/vectors/golden_v34_board.json
   localparam bit         GOLD_READY  = 1'b1;
   localparam logic [8:0] GOLD_FIRST0 = 9'd39;
-  localparam logic [8:0] GOLD_FIRST1 = 9'd117;
+  localparam logic [8:0] GOLD_FIRST1 = 9'd119;
   localparam logic [8:0] GOLD_ROMEO0 = 9'd2;
   localparam logic [8:0] GOLD_ROMEO1 = 9'd39;
 `endif

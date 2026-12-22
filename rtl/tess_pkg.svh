@@ -65,6 +65,18 @@ function automatic logic signed [31:0] f_rsh(input logic signed [31:0] x, input 
   else        f_rsh = (x + (32'sd1 <<< (s-1))) >>> s;
 endfunction
 
+// 48-bit 宽乘 + 舍入右移（Q15 per-channel 表：acc32 × MUL16 → 48 位；s = 7+SH 仍适用）。
+// 结果保证落在 int32（|acc|≤5.2e6、MUL≤65535、s≥7 ⇒ |值| < 2^31），取低 32 位即可。
+function automatic logic signed [31:0] f_rshmul(input logic signed [31:0] a,
+                                                input logic [15:0] m, input int s);
+  logic signed [47:0] p;
+  p = $signed({{16{a[31]}}, a}) * $signed({32'd0, m});
+  if (s <= 0) p = p;
+  else        p = p + (48'sd1 <<< (s-1));
+  p = p >>> s;
+  f_rshmul = p[31:0];
+endfunction
+
 // 饱和到 [-127,127]。位级实现（不依赖有符号比较/负常量）：在板上实测发现原
 // 有符号比较写法在综合后对负向溢出失效（回绕成低 8 位），正向饱和正常。
 // 语义等价：x[31:7] 全 0 或全 1 ⇒ x ∈ [-128,127]；-128 再钳到 -127；否则按符号给 ±127。

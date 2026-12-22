@@ -1,0 +1,635 @@
+{
+ "title": "BPE-int8 (v21) vs byte-int8 (v20 baseline) -- same-scale deploy-protocol bpb",
+ "created": "2026-12-22 20:22:21",
+ "quant": {
+  "wqmax": 127,
+  "grid": "int8",
+  "hard": true,
+  "q_ste_patch": "lower bound -8 -> -127 when denom=127 (diag_i8.py convention)",
+  "calib_tokens_bpe": [
+   32,
+   119,
+   97,
+   115,
+   32,
+   114,
+   101,
+   97,
+   108,
+   108,
+   121,
+   32,
+   98,
+   101,
+   99,
+   97,
+   117,
+   115,
+   101,
+   32,
+   104,
+   101,
+   32,
+   107,
+   110,
+   101,
+   119,
+   32,
+   102,
+   97,
+   105,
+   114,
+   105,
+   101,
+   115,
+   46,
+   10,
+   87,
+   101,
+   110,
+   100,
+   121,
+   32,
+   104,
+   97,
+   100,
+   32,
+   108,
+   105,
+   118,
+   101,
+   100,
+   32,
+   115,
+   117,
+   99,
+   104,
+   32,
+   97,
+   32,
+   104,
+   111,
+   109,
+   101,
+   32,
+   108,
+   105,
+   102,
+   101,
+   32,
+   116,
+   104,
+   97,
+   116,
+   32,
+   116,
+   111,
+   32,
+   107,
+   110,
+   111,
+   119,
+   32,
+   102,
+   97,
+   105,
+   114,
+   105,
+   101,
+   115,
+   32,
+   115,
+   116,
+   114,
+   117,
+   99,
+   107,
+   32,
+   104,
+   101,
+   114,
+   32,
+   97,
+   115,
+   10,
+   113,
+   117,
+   105,
+   116,
+   101,
+   32,
+   100,
+   101,
+   108,
+   105,
+   103,
+   104,
+   116,
+   102,
+   117,
+   108,
+   46,
+   32,
+   83,
+   104,
+   101,
+   32,
+   112
+  ],
+  "calib_tokens_byte_native": [
+   116,
+   101,
+   115,
+   115,
+   101,
+   114,
+   97,
+   33
+  ],
+  "calib_tokens_old_byte_prompt": [
+   116,
+   101,
+   115,
+   115,
+   101,
+   114,
+   97,
+   33
+  ],
+  "quantize_calib_prompt_at_import": [
+   32,
+   119,
+   97,
+   115,
+   32,
+   114,
+   101,
+   97,
+   108,
+   108,
+   121,
+   32,
+   98,
+   101,
+   99,
+   97,
+   117,
+   115,
+   101,
+   32,
+   104,
+   101,
+   32,
+   107,
+   110,
+   101,
+   119,
+   32,
+   102,
+   97,
+   105,
+   114,
+   105,
+   101,
+   115,
+   46,
+   10,
+   87,
+   101,
+   110,
+   100,
+   121,
+   32,
+   104,
+   97,
+   100,
+   32,
+   108,
+   105,
+   118,
+   101,
+   100,
+   32,
+   115,
+   117,
+   99,
+   104,
+   32,
+   97,
+   32,
+   104,
+   111,
+   109,
+   101,
+   32,
+   108,
+   105,
+   102,
+   101,
+   32,
+   116,
+   104,
+   97,
+   116,
+   32,
+   116,
+   111,
+   32,
+   107,
+   110,
+   111,
+   119,
+   32,
+   102,
+   97,
+   105,
+   114,
+   105,
+   101,
+   115,
+   32,
+   115,
+   116,
+   114,
+   117,
+   99,
+   107,
+   32,
+   104,
+   101,
+   114,
+   32,
+   97,
+   115,
+   10,
+   113,
+   117,
+   105,
+   116,
+   101,
+   32,
+   100,
+   101,
+   108,
+   105,
+   103,
+   104,
+   116,
+   102,
+   117,
+   108,
+   46,
+   32,
+   83,
+   104,
+   101,
+   32,
+   112
+  ],
+  "note": "each ckpt loaded via train_distill.load_student(..., hard=True) and recalibrated on ITS OWN tokenization of the same prompt text ('tessera!'): BPE [80,388,96,61,3], byte [116,101,115,115,101,114,97,33]. Same-scale = same eval protocol/windows/sigma rule, NOT the same calibration id sequence (byte model given BPE ids hits untrained emb rows >=256 and collapses to ~21%; see sensitivity.byte_under_bpe_calib)"
+ },
+ "ckpts": {
+  "bpe": {
+   "path": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\bpe\\trained_bpe_i8_q15clong.npz",
+   "sha256": "15f83ddfc68285037f9c6b8c576f861ea4c728cb1e64e9e13a32eb1f124c1d6e"
+  },
+  "byte": {
+   "path": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\trained_i8.npz",
+   "sha256": "2eaa3e4b8f219d54726ffea49f74549530cec96f3696ba64b9ac8aac6771ca33"
+  }
+ },
+ "protocol": {
+  "windows": "x=tok[i:i+seq], y=tok[i+1:i+seq+1], i=0,seq,...; n_win=(N-1)//seq",
+  "ce": "mean F.cross_entropy(z/sigma_own, y); sigma_own on first 32 windows",
+  "bpb": "byte: CE/ln2 ; BPE: CE/(ln2*avg_bytes_per_token)",
+  "avg_bytes_per_token": "sum(len(token_bytes[y]))/n_tokens on the same byte text",
+  "bootstrap": "resample windows, n_boot=2000"
+ },
+ "byte_seqs": [],
+ "bpe_seqs": [
+  128,
+  64,
+  56,
+  28
+ ],
+ "footnote": "Main-table byte baseline uses the byte model's NATIVE calibration ids (b\"tessera!\" = [116,101,115,115,101,114,97,33]); BPE student uses the v21 pin [80,388,96,61,3]. 'Same scale' = same eval protocol/windows/sigma rule, not the same calibration id sequence. byte_under_bpe_calib (byte model fed BPE ids) is a documented caution ONLY (old 21.36% / new 23.60% acc, bpb 4.50/4.41) and is NOT a main-table baseline.",
+ "evals": {
+  "old": {
+   "source": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\data\\eval_old_100k.bin",
+   "sha256": "8be97b618c91b921ccbfa58fdbfb7a6800ad5329fe546fec6cf1e3a45db17901",
+   "bytes": 100000,
+   "bpe_tokens": 42919,
+   "avg_bytes_per_token": 2.32997,
+   "byte": {},
+   "bpe": {
+    "128": {
+     "seq": 128,
+     "n_windows": 335,
+     "n_tokens": 42880,
+     "target_bytes": 99912,
+     "avg_bytes_per_token": 2.330037,
+     "sigma_own": 36803.9375,
+     "sigma_raw": 36803.9375,
+     "acc": 0.20546,
+     "acc_ci": [
+      0.2009,
+      0.2101
+     ],
+     "acc_pct": 20.546,
+     "acc_ci_pct": [
+      20.09,
+      21.01
+     ],
+     "seconds": 4.37,
+     "own": {
+      "ce_cal": 4.18274,
+      "ce_cal_ci": [
+       4.1671,
+       4.1974
+      ],
+      "bpb_cal": 2.58984,
+      "bpb_cal_ci": [
+       2.5717,
+       2.6075
+      ],
+      "sigma": 36803.9375
+     }
+    },
+    "64": {
+     "seq": 64,
+     "n_windows": 670,
+     "n_tokens": 42880,
+     "target_bytes": 99912,
+     "avg_bytes_per_token": 2.330037,
+     "sigma_own": 36904.1836,
+     "sigma_raw": 36904.1836,
+     "acc": 0.20294,
+     "acc_ci": [
+      0.1991,
+      0.207
+     ],
+     "acc_pct": 20.294,
+     "acc_ci_pct": [
+      19.91,
+      20.7
+     ],
+     "seconds": 3.42,
+     "own": {
+      "ce_cal": 4.19933,
+      "ce_cal_ci": [
+       4.1851,
+       4.2134
+      ],
+      "bpb_cal": 2.60011,
+      "bpb_cal_ci": [
+       2.5837,
+       2.6166
+      ],
+      "sigma": 36904.1836
+     }
+    },
+    "56": {
+     "seq": 56,
+     "n_windows": 766,
+     "n_tokens": 42896,
+     "target_bytes": 99949,
+     "avg_bytes_per_token": 2.330031,
+     "sigma_own": 36864.0469,
+     "sigma_raw": 36864.0469,
+     "acc": 0.20233,
+     "acc_ci": [
+      0.1982,
+      0.2066
+     ],
+     "acc_pct": 20.233,
+     "acc_ci_pct": [
+      19.82,
+      20.66
+     ],
+     "seconds": 3.99,
+     "own": {
+      "ce_cal": 4.20084,
+      "ce_cal_ci": [
+       4.186,
+       4.2156
+      ],
+      "bpb_cal": 2.60105,
+      "bpb_cal_ci": [
+       2.585,
+       2.6167
+      ],
+      "sigma": 36864.0469
+     }
+    },
+    "28": {
+     "seq": 28,
+     "n_windows": 1532,
+     "n_tokens": 42896,
+     "target_bytes": 99949,
+     "avg_bytes_per_token": 2.330031,
+     "sigma_own": 36963.1289,
+     "sigma_raw": 36963.1289,
+     "acc": 0.19398,
+     "acc_ci": [
+      0.1902,
+      0.1978
+     ],
+     "acc_pct": 19.398,
+     "acc_ci_pct": [
+      19.02,
+      19.78
+     ],
+     "seconds": 4.1,
+     "own": {
+      "ce_cal": 4.23619,
+      "ce_cal_ci": [
+       4.2219,
+       4.2497
+      ],
+      "bpb_cal": 2.62294,
+      "bpb_cal_ci": [
+       2.6085,
+       2.6384
+      ],
+      "sigma": 36963.1289
+     }
+    }
+   },
+   "deltas": {}
+  },
+  "new": {
+   "source": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\data\\eval_new_1m.bin",
+   "sha256": "ea5ee5f1b92098a6916ec203abbd64659b0c236347bb774eb6233137b9a3a7b7",
+   "bytes": 1000133,
+   "bpe_tokens": 428894,
+   "avg_bytes_per_token": 2.331889,
+   "byte": {},
+   "bpe": {
+    "128": {
+     "seq": 128,
+     "n_windows": 3350,
+     "n_tokens": 428800,
+     "target_bytes": 999896,
+     "avg_bytes_per_token": 2.331847,
+     "sigma_own": 36752.8828,
+     "sigma_raw": 36752.8828,
+     "acc": 0.23526,
+     "acc_ci": [
+      0.2338,
+      0.2368
+     ],
+     "acc_pct": 23.526,
+     "acc_ci_pct": [
+      23.38,
+      23.68
+     ],
+     "seconds": 30.44,
+     "own": {
+      "ce_cal": 3.98573,
+      "ce_cal_ci": [
+       3.981,
+       3.9907
+      ],
+      "bpb_cal": 2.46594,
+      "bpb_cal_ci": [
+       2.4604,
+       2.4716
+      ],
+      "sigma": 36752.8828
+     }
+    },
+    "64": {
+     "seq": 64,
+     "n_windows": 6701,
+     "n_tokens": 428864,
+     "target_bytes": 1000055,
+     "avg_bytes_per_token": 2.33187,
+     "sigma_own": 36627.3281,
+     "sigma_raw": 36627.3281,
+     "acc": 0.23187,
+     "acc_ci": [
+      0.2305,
+      0.2332
+     ],
+     "acc_pct": 23.187,
+     "acc_ci_pct": [
+      23.05,
+      23.32
+     ],
+     "seconds": 39.18,
+     "own": {
+      "ce_cal": 3.99599,
+      "ce_cal_ci": [
+       3.9917,
+       4.0003
+      ],
+      "bpb_cal": 2.47226,
+      "bpb_cal_ci": [
+       2.4671,
+       2.4776
+      ],
+      "sigma": 36627.3281
+     }
+    },
+    "56": {
+     "seq": 56,
+     "n_windows": 7658,
+     "n_tokens": 428848,
+     "target_bytes": 1000015,
+     "avg_bytes_per_token": 2.331864,
+     "sigma_own": 36585.8477,
+     "sigma_raw": 36585.8477,
+     "acc": 0.23102,
+     "acc_ci": [
+      0.2297,
+      0.2324
+     ],
+     "acc_pct": 23.102,
+     "acc_ci_pct": [
+      22.97,
+      23.24
+     ],
+     "seconds": 40.91,
+     "own": {
+      "ce_cal": 3.99902,
+      "ce_cal_ci": [
+       3.9944,
+       4.0033
+      ],
+      "bpb_cal": 2.47415,
+      "bpb_cal_ci": [
+       2.4691,
+       2.4793
+      ],
+      "sigma": 36585.8477
+     }
+    },
+    "28": {
+     "seq": 28,
+     "n_windows": 15317,
+     "n_tokens": 428876,
+     "target_bytes": 1000085,
+     "avg_bytes_per_token": 2.331874,
+     "sigma_own": 36392.7109,
+     "sigma_raw": 36392.7109,
+     "acc": 0.22315,
+     "acc_ci": [
+      0.2219,
+      0.2244
+     ],
+     "acc_pct": 22.315,
+     "acc_ci_pct": [
+      22.19,
+      22.44
+     ],
+     "seconds": 48.08,
+     "own": {
+      "ce_cal": 4.02722,
+      "ce_cal_ci": [
+       4.023,
+       4.0313
+      ],
+      "bpb_cal": 2.49158,
+      "bpb_cal_ci": [
+       2.4869,
+       2.4963
+      ],
+      "sigma": 36392.7109
+     }
+    }
+   },
+   "deltas": {}
+  }
+ },
+ "int4_reference": {
+  "old": {
+   "bpe_int4_128": {
+    "acc_pct": 12.215,
+    "ce_cal": 4.63194,
+    "bpb_cal": 2.86797
+   },
+   "byte_v16_128": {
+    "acc_pct": 42.784,
+    "ce_cal": 2.54312,
+    "bpb_cal": 3.66894
+   },
+   "delta_bpb": -0.80097,
+   "note": "12/15 reference (script v1): BPE-int4 student (trained_bpe.npz) vs byte v16 (trained_distill.npz), int4 grid + byte-prompt calibration, own sigma"
+  },
+  "new": {
+   "bpe_int4_128": {
+    "acc_pct": 14.409,
+    "ce_cal": 4.51701,
+    "bpb_cal": 2.79464
+   },
+   "byte_v16_128": {
+    "acc_pct": 43.264,
+    "ce_cal": 2.50587,
+    "bpb_cal": 3.61521
+   },
+   "delta_bpb": -0.82057,
+   "note": "12/15 reference (script v1): BPE-int4 student (trained_bpe.npz) vs byte v16 (trained_distill.npz), int4 grid + byte-prompt calibration, own sigma"
+  }
+ },
+ "summary": {}
+}

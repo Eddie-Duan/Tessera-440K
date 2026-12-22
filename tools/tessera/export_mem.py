@@ -131,7 +131,7 @@ def main(weights=None, scales=None, luts=None, sh=None, tables=None):
     write_mem(MEM / "exp_lut.mem", luts["exp"])
     write_mem(MEM / "silu_lut.mem", luts["silu"])
 
-    # ---- per-channel 重量化表（MUL：Q7 尾数；SH：右移量）
+    # ---- per-channel 重量化表（MUL：Q7 尾数或 Q15 16-bit；SH：右移量，Q15 时存 SH+8）
     tables = tables or {}
     per_row, mul_all, sh_all = {}, [], []
     for name, rows in R.table_rows():
@@ -203,7 +203,10 @@ def main(weights=None, scales=None, luts=None, sh=None, tables=None):
         "packing": "int8 平铺：1 字节/权重；w.mem = emb + 全部 linears（行主序无 padding）+ 尾部零填充到 ROM 容量；"
                    "γ 单独 gamma.mem；每 4 字节 = 1 个 32-bit 小端字",
         "offset_unit": "字节（A_* = w.mem 行号）；AN_* = byte/4（32-bit 字偏移）",
-        "table_unit": "行（每行一组 MUL/SH，MUL∈[64,127] Q7，SH∈[0,15]）",
+        "table_unit": ("行（每行一组 MUL/SH；MUL 为 16-bit Q15 尾数，SH 存 SH+8 —— 语义仍是 shift=7+SH，即 15+SH_raw）"
+                       if getattr(quantize, "Q15", False) else
+                       "行（每行一组 MUL/SH，MUL∈[64,127] Q7，SH∈[0,15]）"),
+        "q15": bool(getattr(quantize, "Q15", False)),
         "seed": quantize.SEED,
         "layout": [_layout_entry(nm, off, bo, r, c)
                    for nm, off, bo, r, c in R.an_layout()],
@@ -224,7 +227,7 @@ def main(weights=None, scales=None, luts=None, sh=None, tables=None):
             "detok_format": "word={b6..b0,len}: len=bits[7:0] (0..7), byte i=bits[8*(i+1)+:8]; id0=EOS len=0",
         },
         "calib": {
-            "prompt_text": BPE.CALIB_TEXT,
+            "prompt_text": quantize.CALIB_TEXT,
             "tokens": list(quantize.CALIB_PROMPT),
             "n": len(quantize.CALIB_PROMPT),
         },

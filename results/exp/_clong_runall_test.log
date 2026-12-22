@@ -1,0 +1,79 @@
+[quantize] 权重来源=训练权重 abl_calib_long.npz；参数量=393728 标定前向=7 趟（SH_ADD 额外 +1）-> C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\rtl\params.svh
+[quantize] SH: SH_WQ_L0=10 SH_WK_L0=12 SH_WV_L0=10 SH_WO_L0=9 SH_GATE_L0=11 SH_UP_L0=12 SH_DOWN_L0=7 SH_WQ_L1=12 SH_WK_L1=12 SH_WV_L1=11 SH_WO_L1=9 SH_GATE_L1=11 SH_UP_L1=11 SH_DOWN_L1=6 SH_AV_L0=6 SH_AV_L1=6 SH_ADD_L0=1 SH_ADD_L1=1
+[quantize] per-channel 表行数=2176，MUL 范围 64..127
+[export] mem/w.mem = 393216 行（98304 个 32-bit 字）；mem/gamma.mem = 512 行；张量文件 19 个；LUT 4 个；per-row 表 15 张 / 2688 行
+[vectors] prompt=[39, 93, 162, 121, 62, 409, 149, 287, 355, 170, 83, 135]（12 token，BPE 9-bit） 8 步 argmax=[98, 121, 73, 138, 183, 108, 107, 79] -> C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\vectors
+[hexmem] w0.mem      16384 行 × 8 hex（32-bit 小端；pair=0 lo）
+[hexmem] w1.mem      16384 行 × 8 hex（32-bit 小端；pair=0 hi）
+[hexmem] w2.mem      16384 行 × 8 hex（32-bit 小端；pair=1 lo）
+[hexmem] w3.mem      16384 行 × 8 hex（32-bit 小端；pair=1 hi）
+[hexmem] w4.mem      16384 行 × 8 hex（32-bit 小端；pair=2 lo）
+[hexmem] w5.mem      16384 行 × 8 hex（32-bit 小端；pair=2 hi）
+[hexmem] gram.mem    64 行 × 16 hex（64-bit 小端；4 行 γ × 16 字）
+[hexmem] rope_cos.mem 256 字（4 × 16 bit/字）
+[hexmem] rope_sin.mem 256 字（4 × 16 bit/字）
+[hexmem] silu_lut.mem 32 字（8 × 8 bit/字）
+[hexmem] mul.mem    2688 行（每行 2 hex，8-bit）；sh.mem 2688 行
+[bpe_rtl] detok.mem    512 行 × 16 hex（64-bit：{b6..b0,len}；id0 len=0）
+[bpe_rtl] prompt.mem   12 项（9-bit，3 hex/行）：[39, 93, 162, 121, 62, 409, 149, 287, 355, 170, 83, 135]
+[hexmem] prompt.mem  12 项（9-bit：[39, 93, 162, 121, 62, 409, 149, 287, 355, 170, 83, 135]）；detok.mem 512 行 × 16 hex
+[hexmem] 输出目录：C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\mem\hex
+[board_prompts] zzzzzzzz: [108, 95, 104, 116, 117, 80, 109, 69] ... text='ed into a staries and still\nin\nstill of his hands of startings of circumsted to a startings of his '
+[board_prompts] First:\n\n: [121, 73, 138, 183, 98, 121, 73, 100] ... text='the matter, the mone.  Indiance was a friends of his hands of closed into a staries to be still insis'
+[board_prompts] ROMEO:: [2, 33, 38, 35, 48, 2, 33, 35] ... text=' CHER CER AN CER CER CAR CARRER CAR CARRER CAR C'
+[board_prompts] -> C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\vectors\golden_board_prompts.json
+Tessera-440K · Python 整数参考模型自检（v21：int8 权重 + BPE 9-bit 协议）
+生成时间 2026-12-22 18:38:14
+CONTRACT: V=512 D=128 L=2 H=8 HD=16 KVH=2 F=320 TMAX=128；参数量 393,728；int8 权重平铺 w.mem 393,216 B（数据 393,216 B + 零填充 0 B） + gamma.mem 512 B
+
+SH 标定（7 趟前向，标定 prompt='calib_long_128: natural-text 128-token window (train corpus bytes [100000:100128])' → 128 token (calib_long_128)；与 bpe 训练 recal 同尺）：
+  SH_WQ_L0=10 SH_WK_L0=12 SH_WV_L0=10 SH_WO_L0=9 SH_GATE_L0=11 SH_UP_L0=12 SH_DOWN_L0=7 SH_WQ_L1=12 SH_WK_L1=12 SH_WV_L1=11 SH_WO_L1=9 SH_GATE_L1=11 SH_UP_L1=11 SH_DOWN_L1=6 SH_AV_L0=6 SH_AV_L1=6 SH_ADD_L0=1 SH_ADD_L1=1
+
+[PASS] 参数量：参数量 = 393,728（L=2, FFN=320；w.mem 数据 393,216 B + γ 512 B = 393,728；ROM 容量 393,216 B）
+[PASS] BFP 量化往返：BFP 往返相对误差 max = 1.076% (< 2%)；normal×1000: k=5, rel=1.076%；uniform×200: k=1, rel=0.650%；int8 输入恒等 = True
+[PASS] 确定性：两次运行 logits 完全一致 = True（md5 e4ea39ec6676），权重一致 = True
+[PASS] fp32 对照：末位余弦：实数口径 0.9989、同网格口径 0.9980（阈值 0.98，达标）；逐位最小余弦 0.9986；逐位 argmax 与 fp32 一致 12/12
+[PASS] prefill/decode 等价：prefill(12) 与 prefill(4)+decode×8 的末位 logits 完全一致 = True，pos=12/12
+[PASS] int32 不溢出：标定 max|y32| 上界 = 989,354（int32 上限 2,147,483,647）
+[PASS] mem 回读一致：mem/（w.mem+gamma.mem）回读后 logits/SH/per-channel 表与内存模型完全一致 = True
+[PASS] int8 数据契约：✓总字节 = w.mem 393,216 B（数据 393,216 B + 零填充 0 B） + γ 512 B（gamma.mem 512 行）= 数据 393,728 B = 参数量 393,728；✓AN_TOTAL = 98,304 = A_TOTAL/4 = 393,216/4（每字 4 个 int8）；✓数组 6×16,384 字 = 98,304 字 = AN_TOTAL（字下标 k → pair=k>>14∈{0,1,2}、addr=k&0x3fff∈[0,16384)；v28+ 同址拼 64-bit）；✓布局紧排连续无重叠：w.mem 0..393,216、gamma.mem 0..512；权重块 15 + γ 块 4；w.mem 尾部零填充 0 B 到 393,216 B；✓每个权重块 byte_off 与 size 均为 4 的倍数（天然 32-bit 字对齐）；✓数组边界：全部权重字区间 ⊂ [0, 98,304)，无块越界/跨到第 7 数组；✓A_*/AN_* 逐块对齐：params.svh 的 A_*=byte_off、AN_*=byte_off/4、A_TOTAL/AN_TOTAL/G_TOTAL/GN_TOTAL 全部正确；✓params.json 的 offset/an_word/words 与 LAYOUT 一致，且 an_word*4 == offset；✓params.json 的 sh 与标定 SH 一致；✓per-tensor 文件 19 个与 w.mem/gamma.mem 字节逐位自洽（有符号 -127..127）；✓mem/w.mem 393,216 行（0..255；数据 393,216 B + 尾部零填充 0 B）、mem/gamma.mem 512 行，与 pack() 字节流一致；✓hexmem 自洽：w0..w5 各 16,384 行×8 hex（32-bit 小端；同址拼 64-bit 字）、gram 64 行×16 hex（64-bit 小端），还原字节流 == w.mem/gamma.mem；旧 hex/w.mem 已删
+[PASS] golden 重算：golden.json 与重算逐 logit/argmax 一致 = True（meta 一致 = True）；from_mem 回读复现 8 步 logits = True；board 三 prompt 48-token 贪心与 golden_board_prompts.json 一致 = True（First:\n\n tokens[0]=121、ROMEO: tokens[0]=2、zzzzzzzz tokens[0..7]=[108, 95, 104, 116, 117, 80, 109, 69]）
+[PASS] BPE 9-bit 协议：✓tokenizer：V=512、EOS=0；6 条契约 prompt 的 BPE 编码/解码往返一致；✓默认 prompt = 12 个 BPE 9-bit token：[39, 93, 162, 121, 62, 409, 149, 287, 355, 170, 83, 135]（'It was the best of times, it was'）；✓标定 token = 128 token (calib_long_128)（'calib_long_128: natural-text 128-token window (train corpus bytes [100000:100128])'）；✓golden.json meta：prompt=原文本、tokens=12 个 BPE token、token_bits=9、vocab=512、eos_id=0、calib_tokens=标定 128 token；✓params.json：protocol（9-bit/V=512/EOS=0/默认 12 token/detok 512 行）、calib（128 token）与标定结果一致；✓prompt.mem：mem/hex/prompt.mem = 12 行 × 3 hex（9-bit）；mem/prompt.mem 与 results/vectors/prompt.mem 各 12 行十进制；三处同值 [39, 93, 162, 121, 62, 409, 149, 287, 355, 170, 83, 135]；✓detok.mem：512 行 × 16 hex（64-bit：word={b6..b0,len}）；id0=EOS → len=0；其余 511 个 id 的 len/bytes 与 tokenizer.json 逐字节一致；✓golden_board_prompts.json：三 prompt 键齐全、prompt=BPE 编码、48 token ∈ [0,511]、text=detok 解码；✓golden 8 步 argmax = [98, 121, 73, 138, 183, 108, 107, 79]（全在 0..511，9-bit）
+[PASS] Torch int8 对拍：ref_int vs Torch(hard=True,int8) ckpt=abl_calib_long.npz，prompt 12 token（BPE 9-bit [39, 93, 162, 121, 62, 409, 149, 287, 355, 170, 83, 135]）：prefill 12×512=一致，后 8 步 logits 逐 logit 相等=True；比较 10240 个 logits，不等 0 个，max|diff|=0；argmax 8/8 一致=True；int 权重一致=True，SH 一致=True，per-channel 表一致=True；argmax=[98, 121, 73, 138, 183, 108, 107, 79]（11.1s）
+
+备注 1（SH_ADD 的取值）：CONTRACT §2.3 的加数是 §2.2 已经 sat8 的 y_q，按 max|y| 套同一公式必然得到 SH_ADD=0（等价写法：加数取 y32 则得到 max(SH_WO,SH_DOWN)，算术结果相同）。本次在公式值之上按“残差 rms ≤ 64”的准则再加 1 位，理由是下面备注 2 的量化有效位问题；把 quantize.RMS_TARGET 置 None 可退回纯公式标定。
+备注 2（SH_ADD=0 时的量化有效位，这是 fp32 余弦的诊断数据）：
+  SH_ADD=0（公式值）：残差 rms 85.3、L1 norm 输出 rms 98.54、残差饱和 22.7%、末位余弦 0.9983
+  SH_ADD=1（本次采用）：残差 rms 56.5、L1 norm 输出 rms 94.39、残差饱和 1.4%、末位余弦 0.9989
+  原因：Pow2-RMSNorm 的 k=max(0,bitlen(ss)-7) 等效于除以 r²，输出幅度 ≈ γ/r；残差 r 越大，后一层 norm 输出越少 bit，1 LSB 的相对误差就越大。
+备注 3（int8 契约与布局，docs/66 §2）：
+  * 全部权重（emb + 线性层 + γ）int8；w.mem = emb + linears 紧排 393,216 B（每元素 1 字节、行主序无 padding），γ 4×128=512 B 单独放 gamma.mem；393,216 + 512 = 393,728 = 参数量。
+  * 64-bit 权重口（v28+）：w0..w5 六个 16,384×32 数组，同址读 w_{2p}/w_{2p+1} 拼 64-bit 字（低 32 = w_{2p}、高 32 = w_{2p+1}），共 49,152 个 64-bit 字 = 393,216 B；64-bit 字下标 k → pair=k>>14（0/1/2）、off=k&0x3fff；A_*=字节偏移、AN_*=A_*/4。
+  * gram ROM：γ 4 行 × 128 B → 64 个 64-bit 字（每行 16 字，小端）；gram[r*16+q]，r=0..3 → L0.g1,L0.g2,L1.g1,L1.g2。
+  * 权重量化：per-tensor 对称 int8，scale=max|w|/127、q=clamp(round(w/scale),-127,127)（float32 口径，与 Torch q_ste 逐位一致）；γ = round+clamp(-127,127) 不缩放。
+  * 标定：SH 8 趟前向（+2 趟 SH_ADD），per-channel 表 2,688 行不变；SH_* 是 int8 权重下的重标定值（见上）。
+  * 旧的 int4 权重布局（L1.wq 0x36000 重叠等）已废弃；int4 产物备份在 results/mem_v16_backup/、results/mem_v18_backup/。
+  * per-tensor 文件 mem/<tensor>.mem 仍保留（有符号十进制、未打包，tb 可用）；ROM 真源为 mem/w.mem、mem/gamma.mem、mem/hex/w0..w2.mem、mem/hex/gram.mem。
+  * 末层 Norm 无独立 γ，复用 L1.g2；GQA 映射 q 头 h → kv 头 h//4；RoPE 头内相邻维成对 (2i,2i+1)，索引 pos*8+i；
+  * EXP_LUT[d]=round(128*exp(-d/4))、SILU_LUT[g+128]=sat8(round(silu(g)))；softmax 的 p 上限天然是 64（2^30/2^24），AV 增益已由 SH_AV 吸收。
+
+备注 4（精度：int8 权重 + per-channel 重量化，任务书要求 cosine ≥ 0.98）：
+  语义：y_q[n] = sat8(rs(y32[n]*MUL[n], 7+SH[n]))，MUL∈[64,127]（Q7 尾数；TESS_Q15=1 时 16-bit Q15 尾数、SH 存 SH+8）SH∈[0,15]（Q15 时 [8,23]）；每行一组，由标定给出（见 quantize.row_tables）。
+  本版（全 int8 权重 + per-channel + emb int8）：实数口径余弦 0.9989、同网格口径 0.9980，argmax 与 fp32 一致 12/12。
+  LM Head 的逐行表恒为 (127,0) 且 RTL 不消费 —— logits 是 int32、跨行必须可比；
+  AV 仍用全局 SH（AV 上逐行表实测更差）。
+
+备注 5（int8 数据自检补充）：
+  * 总字节 w.mem 393,216 B（数据 393,216 + 零填充 0）+ γ 512 = 数据 393,728；数组边界 6×16,384 字；AN = A/4；per-tensor 19 张与 hexmem 打包还原逐位自洽（见 [int8 数据契约]）。
+  * golden：prompt 12 token（BPE 9-bit）、8 步 argmax = [98, 121, 73, 138, 183, 108, 107, 79]；board golden（48 token）：First:\n\n tokens[0]=121、ROMEO: tokens[0]=2、zzzzzzzz tokens[0..7]=[108, 95, 104, 116, 117, 80, 109, 69]。
+  * check_i8_torch：ref_int vs Torch(hard=True + int8 权重) 10240 logits（prefill 12×512 + 8 步×512）逐 logit 相等（int 权重/SH/per-channel 表一致），见 [Torch int8 对拍]。
+
+备注 6（v21 BPE 9-bit 协议，results/exp/_v21_bpe_plan.md §3/§4）：
+  * token id = 9-bit（0..511），0 = EOS（detokenize 输出 0 字节）；prompt 全部 BPE 编码：默认 prompt='It was the best of times, it was' → [39, 93, 162, 121, 62, 409, 149, 287, 355, 170, 83, 135]（12 token）；标定 prompt='calib_long_128: natural-text 128-token window (train corpus bytes [100000:100128])' → 128 token (calib_long_128)。
+  * mem/prompt.mem（十进制）、results/vectors/prompt.mem（十进制）、mem/hex/prompt.mem（3 hex/行）三处同值，均 12 行；tb_model 直接 $readmemh mem/hex/prompt.mem。
+  * mem/hex/detok.mem：512 行 × 16 hex（64-bit：word={b6..b0,len}，len=bits[7:0]∈[0,7]，byte i=bits[8*(i+1)+:8]，id0 len=0）；数据来自 bpe/tokenizer.json。
+  * golden_board_prompts.json：三 prompt 为 BPE 编码（zzzzzzzz=[86]*8、First:\n\n=[36,152,155,27,1,1]、ROMEO:=[48,45,43,35,45,27]），text=detok 解码。
+
+输出：mem/w.mem 393,216 行、mem/gamma.mem 512 行、mem/hex/w0..w5 各 16,384 行 + gram 64 行、mem/hex/prompt.mem 12 行 + detok.mem 512 行、mem/params.json、rtl/params.svh、results/vectors/golden.json、golden_board_prompts.json
+耗时：quantize 1.77s，export 0.38s，vectors+hexmem+board 1.46s，自检 13.28s，合计 16.90s
+结论：全部通过

@@ -1,0 +1,6 @@
+Exception: C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\exp\run_v34_board.ps1:10
+Line |
+  10 |  …  'COM11') { throw "COM11 不在（ports=[$($ports -join ',')]）；请先插板（供电 + JT …
+     |                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | COM11 不在（ports=[]）；请先插板（供电 + JTAG + USB 串口）
+

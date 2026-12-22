@@ -26,6 +26,13 @@ quantize → export_mem → gen_vectors → make_hexmem → gen_board_prompts �
 
 from __future__ import annotations
 
+import os
+
+# v34 生产默认：q15 重量化尾数（16-bit MUL）+ 长标定 128-token 窗，与 mem/ 里已提交的产物一致。
+# 回退 v33（L4F104，Q7 + 5-token）或 v27/L2F320 口径：显式设 TESS_Q15=0 / TESS_CALIB_LONG=0（见 README §5）。
+os.environ.setdefault("TESS_Q15", "1")
+os.environ.setdefault("TESS_CALIB_LONG", "1")
+
 import hashlib
 import json
 import re
@@ -434,8 +441,9 @@ def check_bpe(q, golden, params):
         and all(0 <= int(t) < 512 for t in PROMPT),
         f"默认 prompt = {len(PROMPT)} 个 BPE 9-bit token：{list(PROMPT)}"
         f"（{BPE.DEFAULT_TEXT!r}）")
-    req(quantize.CALIB_PROMPT == [80, 388, 96, 61, 3] and len(quantize.CALIB_PROMPT) == 5,
-        f"标定 prompt = {BPE.CALIB_TEXT!r} → BPE {quantize.CALIB_PROMPT}（list of int，9-bit）")
+    req((not quantize.CALIB_LONG and quantize.CALIB_PROMPT == [80, 388, 96, 61, 3])
+        or (quantize.CALIB_LONG and len(quantize.CALIB_PROMPT) == 128),
+        f"标定 token = {quantize._cal_desc()}（{quantize.CALIB_TEXT!r}）")
 
     # ---- golden.json meta：原文本 / tokens / 9-bit 域 / 标定 token
     md = golden["meta"]
@@ -443,7 +451,7 @@ def check_bpe(q, golden, params):
         and md.get("token_bits") == 9 and md.get("vocab") == 512 and md.get("eos_id") == 0
         and md.get("calib_tokens") == list(quantize.CALIB_PROMPT),
         "golden.json meta：prompt=原文本、tokens=12 个 BPE token、token_bits=9、"
-        "vocab=512、eos_id=0、calib_tokens=标定 5 token")
+        f"vocab=512、eos_id=0、calib_tokens=标定 {len(quantize.CALIB_PROMPT)} token")
 
     # ---- params.json：protocol + calib 字段
     prot = params.get("protocol", {})
@@ -453,10 +461,11 @@ def check_bpe(q, golden, params):
         and prot.get("default_prompt_tokens") == list(PROMPT)
         and prot.get("detok_lines") == 512
         and cal.get("tokens") == list(quantize.CALIB_PROMPT)
-        and cal.get("prompt_text") == BPE.CALIB_TEXT and cal.get("n") == 5
+        and cal.get("prompt_text") == quantize.CALIB_TEXT
+        and cal.get("n") == len(quantize.CALIB_PROMPT)
         and params.get("sh") == {k: int(q["sh"][k]) for k in R.SH_KEYS},
         "params.json：protocol（9-bit/V=512/EOS=0/默认 12 token/detok 512 行）、"
-        "calib（5 token）与标定结果一致")
+        f"calib（{len(quantize.CALIB_PROMPT)} token）与标定结果一致")
 
     # ---- prompt.mem 三处（mem/hex 3 hex/行；mem/ 与 results/vectors/ 十进制）
     hexlines = [ln for ln in (ROOT / "mem" / "hex" / "prompt.mem")
@@ -586,8 +595,8 @@ def main():
         f"int8 权重平铺 w.mem {R.WMEM_BYTES:,} B（数据 {R.WEIGHT_PARAMS:,} B + 零填充 {R.WMEM_BYTES - R.WEIGHT_PARAMS:,} B）"
         f" + gamma.mem {R.GAMMA_BYTES} B",
         "",
-        f"SH 标定（{q['iters']} 趟前向，标定 prompt={BPE.CALIB_TEXT!r} → BPE "
-        f"{quantize.CALIB_PROMPT}，{len(quantize.CALIB_PROMPT)} token；与 bpe 训练 recal 同尺）：",
+        f"SH 标定（{q['iters']} 趟前向，标定 prompt={quantize.CALIB_TEXT!r} → "
+        f"{quantize._cal_desc()}；与 bpe 训练 recal 同尺）：",
         "  " + " ".join(f"{k}={v}" for k, v in q["sh"].items()),
         "",
     ]
@@ -633,8 +642,9 @@ def main():
         "softmax 的 p 上限天然是 64（2^30/2^24），AV 增益已由 SH_AV 吸收。",
         "",
         "备注 4（精度：int8 权重 + per-channel 重量化，任务书要求 cosine ≥ 0.98）：",
-        "  语义：y_q[n] = sat8(rs(y32[n]*MUL[n], 7+SH[n]))，MUL∈[64,127]（Q7 尾数）、"
-        "SH∈[0,15]；每行一组，由标定给出（见 quantize.row_tables）。",
+        "  语义：y_q[n] = sat8(rs(y32[n]*MUL[n], 7+SH[n]))，MUL∈[64,127]（Q7 尾数；"
+        "TESS_Q15=1 时 16-bit Q15 尾数、SH 存 SH+8）"
+        "SH∈[0,15]（Q15 时 [8,23]）；每行一组，由标定给出（见 quantize.row_tables）。",
         f"  本版（全 int8 权重 + per-channel + emb int8）：实数口径余弦 {fd['cos_real']:.4f}、"
         f"同网格口径 {fd['cos_grid']:.4f}，argmax 与 fp32 一致 {fd['agree']}/{len(fd['li'])}。",
         "  LM Head 的逐行表恒为 (127,0) 且 RTL 不消费 —— logits 是 int32、跨行必须可比；",
@@ -658,7 +668,7 @@ def main():
         "备注 6（v21 BPE 9-bit 协议，results/exp/_v21_bpe_plan.md §3/§4）：",
         "  * token id = 9-bit（0..511），0 = EOS（detokenize 输出 0 字节）；prompt 全部 BPE 编码："
         f"默认 prompt={BPE.DEFAULT_TEXT!r} → {list(PROMPT)}（12 token）；"
-        f"标定 prompt={BPE.CALIB_TEXT!r} → {quantize.CALIB_PROMPT}。",
+        f"标定 prompt={quantize.CALIB_TEXT!r} → {quantize._cal_desc()}。",
         "  * mem/prompt.mem（十进制）、results/vectors/prompt.mem（十进制）、mem/hex/prompt.mem"
         "（3 hex/行）三处同值，均 12 行；tb_model 直接 $readmemh mem/hex/prompt.mem。",
         "  * mem/hex/detok.mem：512 行 × 16 hex（64-bit：word={b6..b0,len}，len=bits[7:0]∈[0,7]，"

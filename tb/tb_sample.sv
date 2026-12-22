@@ -170,10 +170,11 @@ module tb_sample;
   localparam logic [8:0] GOLD_G0 = 9'd0, GOLD_G1 = 9'd0, GOLD_G2 = 9'd0, GOLD_G3 = 9'd0;
   localparam logic [8:0] GOLD_G4 = 9'd0, GOLD_G5 = 9'd0, GOLD_G6 = 9'd0, GOLD_G7 = 9'd0;
 `else
-  // L4F104 真实权重（v30/v31 默认）：golden 来自 results/vectors/golden_v30_board.json['zzzzzzzz'] 前 8 token
+  // L4F104 默认权重（v34：q15 尾数 + 长标定；v30–v33 曾为同一 golden 来源）：
+  //   golden 来自 results/vectors/golden_v34_board.json['zzzzzzzz'] 前 8 token
   localparam bit        GOLD_READY = 1'b1;
-  localparam logic [8:0] GOLD_G0 = 9'd90, GOLD_G1 = 9'd107, GOLD_G2 = 9'd79, GOLD_G3 = 9'd120;
-  localparam logic [8:0] GOLD_G4 = 9'd237, GOLD_G5 = 9'd66, GOLD_G6 = 9'd109, GOLD_G7 = 9'd2;
+  localparam logic [8:0] GOLD_G0 = 9'd69, GOLD_G1 = 9'd179, GOLD_G2 = 9'd107, GOLD_G3 = 9'd79;
+  localparam logic [8:0] GOLD_G4 = 9'd120, GOLD_G5 = 9'd118, GOLD_G6 = 9'd1, GOLD_G7 = 9'd121;
 `endif
   integer fails = 0;
   integer cyc_g = 0, cyc_s = 0;

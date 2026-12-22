@@ -1,0 +1,197 @@
+[dev] cuda:0 NVIDIA GeForce RTX 5070 Laptop GPU (torch 2.11.0+cu130, TF32=off)
+==============================================================================
+[C-group arch ablation] variant=control  smoke=False  steps=15000  seed=20261210  n_boot=2000  device=cuda
+[time] 2026-12-22T20:27:00  torch=2.11.0+cu130  cuda=NVIDIA GeForce RTX 5070 Laptop GPU
+[gpu] used=1.08 GiB / 7.93 GiB  free=6.85 GiB
+[arch] baseline ProbeTess (L=4,FFN=104; identical to _probe_capacity.py)
+[data] BPE train=28,791,238 tok  val=435,060 tok  V=512
+[teacher] logits 逐 token std=2.699  T=1.0 alpha=0.5
+[config control] arch=baseline ProbeTess (L=4,FFN=104; identical to _probe_capacity.py)
+[config control] L=4 FFN=104 params=390,144  steps=15000  lr=0.0003  seed=20261210
+[config control] init lscale(auto)=1.0000  (baseline 1.0)
+  [control] step   100 loss 3.4202   12.9s (7.7 it/s)
+  [control] step   200 loss 3.2233   19.1s (10.5 it/s)
+  [control] step   300 loss 3.0877   25.1s (12.0 it/s)
+  [control] step   400 loss 2.7758   31.0s (12.9 it/s)
+  [control] step   500 loss 2.5763   36.6s (13.7 it/s)
+  [control] val @500 loss 4.6504 acc 10.56% best 4.6504@500  <- best
+  [control] step   600 loss 2.4496   42.7s (14.0 it/s)
+  [control] step   700 loss 2.3583   48.6s (14.4 it/s)
+  [control] step   800 loss 2.2887   54.3s (14.7 it/s)
+  [control] step   900 loss 2.2344   60.1s (15.0 it/s)
+  [control] step  1000 loss 2.1921   66.2s (15.1 it/s)
+  [control] val @1000 loss 4.0134 acc 18.19% best 4.0134@1000  <- best
+  [control] step  1100 loss 2.1563   72.4s (15.2 it/s)
+  [control] step  1200 loss 2.1239   78.3s (15.3 it/s)
+  [control] step  1300 loss 2.0980   84.0s (15.5 it/s)
+  [control] step  1400 loss 2.0799   89.8s (15.6 it/s)
+  [control] step  1500 loss 2.0619   96.0s (15.6 it/s)
+  [control] val @1500 loss 3.7712 acc 21.94% best 3.7712@1500  <- best
+  [control] step  1600 loss 2.0418  101.7s (15.7 it/s)
+  [control] step  1700 loss 2.0263  107.8s (15.8 it/s)
+  [control] step  1800 loss 2.0165  113.7s (15.8 it/s)
+  [control] step  1900 loss 1.9986  119.6s (15.9 it/s)
+  [control] step  2000 loss 1.9885  125.4s (15.9 it/s)
+  [control] val @2000 loss 3.6479 acc 23.95% best 3.6479@2000  <- best
+  [control] step  2100 loss 1.9793  131.6s (16.0 it/s)
+  [control] step  2200 loss 1.9668  137.4s (16.0 it/s)
+  [control] step  2300 loss 1.9633  143.4s (16.0 it/s)
+  [control] step  2400 loss 1.9538  149.3s (16.1 it/s)
+  [control] step  2500 loss 1.9458  155.6s (16.1 it/s)
+  [control] val @2500 loss 3.5764 acc 25.06% best 3.5764@2500  <- best
+  [control] step  2600 loss 1.9406  161.7s (16.1 it/s)
+  [control] step  2700 loss 1.9362  168.7s (16.0 it/s)
+  [control] step  2800 loss 1.9299  174.9s (16.0 it/s)
+  [control] step  2900 loss 1.9224  183.7s (15.8 it/s)
+  [control] step  3000 loss 1.9172  192.1s (15.6 it/s)
+  [control] val @3000 loss 3.5219 acc 25.89% best 3.5219@3000  <- best
+  [control] step  3100 loss 1.9132  200.5s (15.5 it/s)
+  [control] step  3200 loss 1.9093  208.8s (15.3 it/s)
+  [control] step  3300 loss 1.9036  216.9s (15.2 it/s)
+  [control] step  3400 loss 1.9035  225.6s (15.1 it/s)
+  [control] step  3500 loss 1.8992  233.2s (15.0 it/s)
+  [control] val @3500 loss 3.4821 acc 26.19% best 3.4821@3500  <- best
+  [control] step  3600 loss 1.8966  241.8s (14.9 it/s)
+  [control] step  3700 loss 1.8903  249.7s (14.8 it/s)
+  [control] step  3800 loss 1.8932  257.6s (14.7 it/s)
+  [control] step  3900 loss 1.8830  266.4s (14.6 it/s)
+  [control] step  4000 loss 1.8867  274.5s (14.6 it/s)
+  [control] val @4000 loss 3.4650 acc 26.27% best 3.4650@4000  <- best
+  [control] step  4100 loss 1.8784  282.9s (14.5 it/s)
+  [control] step  4200 loss 1.8832  290.9s (14.4 it/s)
+  [control] step  4300 loss 1.8769  299.5s (14.4 it/s)
+  [control] step  4400 loss 1.8718  307.6s (14.3 it/s)
+  [control] step  4500 loss 1.8744  315.7s (14.3 it/s)
+  [control] val @4500 loss 3.4355 acc 26.73% best 3.4355@4500  <- best
+  [control] step  4600 loss 1.8701  323.7s (14.2 it/s)
+  [control] step  4700 loss 1.8690  332.0s (14.2 it/s)
+  [control] step  4800 loss 1.8642  339.7s (14.1 it/s)
+  [control] step  4900 loss 1.8609  347.5s (14.1 it/s)
+  [control] step  5000 loss 1.8604  355.0s (14.1 it/s)
+  [control] val @5000 loss 3.4221 acc 27.20% best 3.4221@5000  <- best
+  [control] step  5100 loss 1.8547  363.3s (14.0 it/s)
+  [control] step  5200 loss 1.8606  371.2s (14.0 it/s)
+  [control] step  5300 loss 1.8544  379.6s (14.0 it/s)
+  [control] step  5400 loss 1.8499  387.3s (13.9 it/s)
+  [control] step  5500 loss 1.8541  395.3s (13.9 it/s)
+  [control] val @5500 loss 3.4063 acc 27.54% best 3.4063@5500  <- best
+  [control] step  5600 loss 1.8483  403.4s (13.9 it/s)
+  [control] step  5700 loss 1.8464  411.6s (13.8 it/s)
+  [control] step  5800 loss 1.8457  420.5s (13.8 it/s)
+  [control] step  5900 loss 1.8421  429.2s (13.7 it/s)
+  [control] step  6000 loss 1.8457  437.4s (13.7 it/s)
+  [control] val @6000 loss 3.3895 acc 27.70% best 3.3895@6000  <- best
+  [control] step  6100 loss 1.8459  446.0s (13.7 it/s)
+  [control] step  6200 loss 1.8397  454.9s (13.6 it/s)
+  [control] step  6300 loss 1.8394  462.9s (13.6 it/s)
+  [control] step  6400 loss 1.8388  470.4s (13.6 it/s)
+  [control] step  6500 loss 1.8390  478.2s (13.6 it/s)
+  [control] val @6500 loss 3.3776 acc 27.83% best 3.3776@6500  <- best
+  [control] step  6600 loss 1.8377  486.7s (13.6 it/s)
+  [control] step  6700 loss 1.8349  494.7s (13.5 it/s)
+  [control] step  6800 loss 1.8393  502.8s (13.5 it/s)
+  [control] step  6900 loss 1.8321  510.6s (13.5 it/s)
+  [control] step  7000 loss 1.8319  518.3s (13.5 it/s)
+  [control] val @7000 loss 3.3669 acc 27.93% best 3.3669@7000  <- best
+  [control] step  7100 loss 1.8338  527.4s (13.5 it/s)
+  [control] step  7200 loss 1.8318  535.7s (13.4 it/s)
+  [control] step  7300 loss 1.8290  544.0s (13.4 it/s)
+  [control] step  7400 loss 1.8300  552.9s (13.4 it/s)
+  [control] step  7500 loss 1.8309  562.0s (13.3 it/s)
+  [control] val @7500 loss 3.3583 acc 28.41% best 3.3583@7500  <- best
+  [control] step  7600 loss 1.8257  570.1s (13.3 it/s)
+  [control] step  7700 loss 1.8238  578.4s (13.3 it/s)
+  [control] step  7800 loss 1.8245  586.1s (13.3 it/s)
+  [control] step  7900 loss 1.8221  594.4s (13.3 it/s)
+  [control] step  8000 loss 1.8260  602.5s (13.3 it/s)
+  [control] val @8000 loss 3.3567 acc 28.36% best 3.3567@8000  <- best
+  [control] step  8100 loss 1.8238  610.6s (13.3 it/s)
+  [control] step  8200 loss 1.8225  618.9s (13.3 it/s)
+  [control] step  8300 loss 1.8228  626.9s (13.2 it/s)
+  [control] step  8400 loss 1.8158  634.7s (13.2 it/s)
+  [control] step  8500 loss 1.8209  642.6s (13.2 it/s)
+  [control] val @8500 loss 3.3438 acc 28.70% best 3.3438@8500  <- best
+  [control] step  8600 loss 1.8190  650.8s (13.2 it/s)
+  [control] step  8700 loss 1.8211  658.8s (13.2 it/s)
+  [control] step  8800 loss 1.8183  666.5s (13.2 it/s)
+  [control] step  8900 loss 1.8129  674.7s (13.2 it/s)
+  [control] step  9000 loss 1.8135  683.3s (13.2 it/s)
+  [control] val @9000 loss 3.3347 acc 28.61% best 3.3347@9000  <- best
+  [control] step  9100 loss 1.8157  691.7s (13.2 it/s)
+  [control] step  9200 loss 1.8128  699.9s (13.1 it/s)
+  [control] step  9300 loss 1.8091  707.9s (13.1 it/s)
+  [control] step  9400 loss 1.8131  716.7s (13.1 it/s)
+  [control] step  9500 loss 1.8135  725.4s (13.1 it/s)
+  [control] val @9500 loss 3.3313 acc 28.68% best 3.3313@9500  <- best
+  [control] step  9600 loss 1.8099  733.4s (13.1 it/s)
+  [control] step  9700 loss 1.8111  741.4s (13.1 it/s)
+  [control] step  9800 loss 1.8093  747.1s (13.1 it/s)
+  [control] step  9900 loss 1.8116  752.6s (13.2 it/s)
+  [control] step 10000 loss 1.8103  758.1s (13.2 it/s)
+  [control] val @10000 loss 3.3217 acc 28.93% best 3.3217@10000  <- best
+  [control] step 10100 loss 1.8064  764.1s (13.2 it/s)
+  [control] step 10200 loss 1.8096  770.0s (13.2 it/s)
+  [control] step 10300 loss 1.8081  775.5s (13.3 it/s)
+  [control] step 10400 loss 1.8046  781.1s (13.3 it/s)
+  [control] step 10500 loss 1.8038  786.9s (13.3 it/s)
+  [control] val @10500 loss 3.3202 acc 29.11% best 3.3202@10500  <- best
+  [control] step 10600 loss 1.8047  792.8s (13.4 it/s)
+  [control] step 10700 loss 1.8026  798.5s (13.4 it/s)
+  [control] step 10800 loss 1.8016  804.1s (13.4 it/s)
+  [control] step 10900 loss 1.8056  809.6s (13.5 it/s)
+[ERROR control] AcceleratorError: CUDA error: out of memory
+Search for `cudaErrorMemoryAllocation' in https://docs.nvidia.com/cuda/cuda-runtime-api/group__CUDART__TYPES.html for more information.
+CUDA kernel errors might be asynchronously reported at some other API call, so the stacktrace below might be incorrect.
+For debugging consider passing CUDA_LAUNCH_BLOCKING=1
+Compile with `TORCH_USE_CUDA_DSA` to enable device-side assertions.
+
+Traceback (most recent call last):
+  File "C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\exp\_probe_arch.py", line 618, in main
+    run_variant(name, a, dev, a.smoke)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\exp\_probe_arch.py", line 496, in run_variant
+    net, best_w, info = train_one(name, steps, a.seed, a.lr, dev, smoke)
+                        ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\exp\_probe_arch.py", line 296, in train_one
+    lgt = tnet(x)
+  File "C:\Users\DUANboyang\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\torch\nn\modules\module.py", line 1779, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "C:\Users\DUANboyang\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\torch\nn\modules\module.py", line 1790, in _call_impl
+    return forward_call(*args, **kwargs)
+  File "C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\tools\tessera\train_distill.py", line 152, in forward
+    q[..., 0::2] = a * cos - b * sin
+                   ~~^~~~~
+torch.AcceleratorError: CUDA error: out of memory
+Search for `cudaErrorMemoryAllocation' in https://docs.nvidia.com/cuda/cuda-runtime-api/group__CUDART__TYPES.html for more information.
+CUDA kernel errors might be asynchronously reported at some other API call, so the stacktrace below might be incorrect.
+For debugging consider passing CUDA_LAUNCH_BLOCKING=1
+Compile with `TORCH_USE_CUDA_DSA` to enable device-side assertions.
+
+
+Traceback (most recent call last):
+  File "C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\exp\_probe_arch.py", line 632, in <module>
+    main()
+    ~~~~^^
+  File "C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\exp\_probe_arch.py", line 618, in main
+    run_variant(name, a, dev, a.smoke)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\exp\_probe_arch.py", line 496, in run_variant
+    net, best_w, info = train_one(name, steps, a.seed, a.lr, dev, smoke)
+                        ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\exp\_probe_arch.py", line 296, in train_one
+    lgt = tnet(x)
+  File "C:\Users\DUANboyang\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\torch\nn\modules\module.py", line 1779, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "C:\Users\DUANboyang\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\torch\nn\modules\module.py", line 1790, in _call_impl
+    return forward_call(*args, **kwargs)
+  File "C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\tools\tessera\train_distill.py", line 152, in forward
+    q[..., 0::2] = a * cos - b * sin
+                   ~~^~~~~
+torch.AcceleratorError: CUDA error: out of memory
+Search for `cudaErrorMemoryAllocation' in https://docs.nvidia.com/cuda/cuda-runtime-api/group__CUDART__TYPES.html for more information.
+CUDA kernel errors might be asynchronously reported at some other API call, so the stacktrace below might be incorrect.
+For debugging consider passing CUDA_LAUNCH_BLOCKING=1
+Compile with `TORCH_USE_CUDA_DSA` to enable device-side assertions.
+

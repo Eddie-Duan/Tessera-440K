@@ -1,0 +1,129 @@
+#-----------------------------------------------------------
+# Vivado v2020.2 (64-bit)
+# SW Build 3064766 on Wed Nov 18 09:12:45 MST 2020
+# IP Build 3064653 on Wed Nov 18 14:17:31 MST 2020
+# Start of session at: Tue Dec 22 10:09:48 2026
+# Process ID: 12680
+# Current directory: C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K
+# Command line: vivado.exe -mode batch -source results\exp\_dsp_attr.tcl -log results\exp\_dsp_attr.log -journal results\exp\_dsp_attr.jou
+# Log file: C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K/results/exp/_dsp_attr.log
+# Journal file: C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K\results\exp\_dsp_attr.jou
+#-----------------------------------------------------------
+source {results\exp\_dsp_attr.tcl}
+# open_checkpoint C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K/prj/tessera_ps/tessera_ps.runs/impl_1/system_wrapper_routed.dcp
+Command: open_checkpoint C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K/prj/tessera_ps/tessera_ps.runs/impl_1/system_wrapper_routed.dcp
+
+Starting open_checkpoint Task
+
+Time (s): cpu = 00:00:00 ; elapsed = 00:00:00.066 . Memory (MB): peak = 1105.395 ; gain = 0.000
+INFO: [Device 21-403] Loading part xc7z020clg400-2
+Netlist sorting complete. Time (s): cpu = 00:00:00 ; elapsed = 00:00:00.432 . Memory (MB): peak = 1105.395 ; gain = 0.000
+INFO: [Netlist 29-17] Analyzing 4929 Unisim elements for replacement
+INFO: [Netlist 29-28] Unisim Transformation completed in 1 CPU seconds
+INFO: [Project 1-479] Netlist was created with Vivado 2020.2
+INFO: [Project 1-570] Preparing netlist for logic optimization
+INFO: [Timing 38-478] Restoring timing data from binary archive.
+INFO: [Timing 38-479] Binary timing data restore complete.
+INFO: [Project 1-856] Restoring constraints from binary archive.
+INFO: [Project 1-853] Binary constraint restore complete.
+Reading XDEF placement.
+Reading placer database...
+Reading XDEF routing.
+Read XDEF File: Time (s): cpu = 00:00:04 ; elapsed = 00:00:12 . Memory (MB): peak = 1648.996 ; gain = 43.051
+Restored from archive | CPU: 4.000000 secs | Memory: 0.000000 MB |
+Finished XDEF File Restore: Time (s): cpu = 00:00:04 ; elapsed = 00:00:12 . Memory (MB): peak = 1648.996 ; gain = 43.051
+Netlist sorting complete. Time (s): cpu = 00:00:00 ; elapsed = 00:00:00.009 . Memory (MB): peak = 1648.996 ; gain = 0.000
+INFO: [Project 1-111] Unisim Transformation Summary:
+  A total of 382 instances were transformed.
+  RAM32M => RAM32M (RAMD32(x6), RAMS32(x2)): 6 instances
+  RAM64M => RAM64M (RAMD64E(x4)): 356 instances
+  RAM64X1D => RAM64X1D (RAMD64E(x2)): 20 instances
+
+INFO: [Project 1-604] Checkpoint was created with Vivado v2020.2 (64-bit) build 3064766
+open_checkpoint: Time (s): cpu = 00:00:34 ; elapsed = 00:01:22 . Memory (MB): peak = 1649.578 ; gain = 544.184
+# set ds [get_cells -hier -filter {REF_NAME =~ DSP48*}]
+# set names [get_property NAME $ds]
+# puts "DSP_TOTAL=[llength $names]"
+DSP_TOTAL=74
+# foreach n $names {
+#   set parts [split $n /]
+#   set g [join [lrange $parts 5 end-1] /]
+#   puts "CELL $g"
+# }
+CELL 
+CELL 
+CELL u_gemm
+CELL u_gemm
+CELL u_gemm
+CELL u_gemm
+CELL u_gemm
+CELL u_gemm
+CELL u_gemm
+CELL u_gemm
+CELL u_gemm
+CELL u_gemm
+CELL u_gemm
+CELL u_gemm
+CELL u_gemm
+CELL u_gemm
+CELL u_gemm
+CELL u_gemm
+CELL u_norm
+CELL u_norm
+CELL u_norm
+CELL u_norm
+CELL u_norm
+CELL u_norm
+CELL u_norm
+CELL u_norm
+CELL u_norm
+CELL u_norm
+CELL u_norm
+CELL u_norm
+CELL u_norm
+CELL u_norm
+CELL u_norm
+CELL u_norm
+CELL u_norm
+CELL u_norm
+CELL u_norm
+CELL u_norm
+CELL u_norm
+CELL u_norm
+CELL u_norm
+CELL u_norm
+CELL u_rope
+CELL u_rope
+CELL u_rope
+CELL u_rope
+CELL u_rope
+CELL u_rope
+CELL u_rope
+CELL u_rope
+CELL u_rope
+CELL u_rope
+CELL u_rope
+CELL u_rope
+CELL u_rope
+CELL u_rope
+CELL u_rope
+CELL u_rope
+CELL u_sm
+CELL u_sm
+CELL u_sm
+CELL u_sm
+CELL u_sm
+CELL u_sm
+CELL u_sm
+CELL u_sm
+CELL u_sm
+CELL u_sm
+CELL u_sm
+CELL u_sm
+CELL u_sm
+CELL u_sm
+CELL u_sm
+CELL u_sm
+# close_design
+close_design: Time (s): cpu = 00:00:01 ; elapsed = 00:00:06 . Memory (MB): peak = 1649.578 ; gain = 0.000
+INFO: [Common 17-206] Exiting Vivado at Tue Dec 22 10:11:31 2026...

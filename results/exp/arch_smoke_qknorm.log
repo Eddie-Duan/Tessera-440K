@@ -1,0 +1,23 @@
+==============================================================================
+[C-group arch ablation] variant=qknorm  smoke=True  steps=300  seed=20261210  n_boot=200  device=cuda
+[time] 2026-12-22T18:05:37  torch=2.11.0+cu130  cuda=NVIDIA GeForce RTX 5070 Laptop GPU
+[gpu] used=1.08 GiB / 7.93 GiB  free=6.85 GiB
+[arch] OLMo2-style non-parametric per-head RMSNorm on q and k AFTER RoPE (eps=1e-6); 0 extra params
+[data] BPE train=28,791,238 tok  val=435,060 tok  V=512
+[teacher] logits 逐 token std=2.699  T=1.0 alpha=0.5
+[config qknorm] arch=OLMo2-style non-parametric per-head RMSNorm on q and k AFTER RoPE (eps=1e-6); 0 extra params
+[config qknorm] L=4 FFN=104 params=390,144  steps=300  lr=0.0003  seed=20261210
+[config qknorm] init lscale(auto)=1.0000  (baseline 1.0)
+  [qknorm] step   100 loss 3.4245   18.9s (5.3 it/s)
+  [qknorm] step   200 loss 3.2468   27.8s (7.2 it/s)
+  [qknorm] step   300 loss 3.1923   35.6s (8.4 it/s)
+  [qknorm] val @300 loss 5.7526 acc 1.66% best 5.7526@300  <- best
+[train qknorm] done 35.9s  best_val_loss=5.7526 @step 300
+[eval qknorm] old bpb=3.56261 CI=[3.5465,3.5822] acc=1.495% CI=[1.370,1.650] ce=5.75382 sigma=1.0 win=335 (0.36s)
+[eval qknorm] new bpb=3.56509 CI=[3.5585,3.5708] acc=1.817% CI=[1.770,1.860] ce=5.76230 sigma=1.0 win=3350 (1.93s)
+[paired vs control qknorm] old: Δbpb=-0.00020 CI=[-0.00032,-0.00008] p=0.0 sig=True | Δacc=+0.019pp CI=[-0.014,+0.049] p=0.32 sig=False
+[paired vs control qknorm] new: Δbpb=-0.00064 CI=[-0.00070,-0.00059] p=0.0 sig=True | Δacc=+0.037pp CI=[+0.026,+0.049] p=0.0 sig=True
+[delta vs probe_shapes2 L4F104 qknorm] old: Δbpb=+1.07969  Δacc=-22.120pp  (ref 2.48292 / 23.615%)
+[delta vs probe_shapes2 L4F104 qknorm] new: Δbpb=+1.25572  Δacc=-26.861pp  (ref 2.30937 / 28.678%)
+[logit_stats qknorm] {"val_maxabs_raw": 2.1593, "val_maxabs_centered": 2.3472, "val_std_mean": 0.5926, "val_n_logits": 16777216}
+[saved] results/exp/arch_smoke_qknorm.json  (variant total 43s)

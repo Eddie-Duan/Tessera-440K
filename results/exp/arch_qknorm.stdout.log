@@ -1,0 +1,182 @@
+[dev] cuda:0 NVIDIA GeForce RTX 5070 Laptop GPU (torch 2.11.0+cu130, TF32=off)
+==============================================================================
+[C-group arch ablation] variant=qknorm  smoke=False  steps=15000  seed=20261210  n_boot=2000  device=cuda
+[time] 2026-12-22T20:29:46  torch=2.11.0+cu130  cuda=NVIDIA GeForce RTX 5070 Laptop GPU
+[gpu] used=1.08 GiB / 7.93 GiB  free=6.85 GiB
+[arch] OLMo2-style non-parametric per-head RMSNorm on q and k AFTER RoPE (eps=1e-6); 0 extra params
+[data] BPE train=28,791,238 tok  val=435,060 tok  V=512
+[teacher] logits 逐 token std=2.699  T=1.0 alpha=0.5
+[config qknorm] arch=OLMo2-style non-parametric per-head RMSNorm on q and k AFTER RoPE (eps=1e-6); 0 extra params
+[config qknorm] L=4 FFN=104 params=390,144  steps=15000  lr=0.0003  seed=20261210
+[config qknorm] init lscale(auto)=1.0000  (baseline 1.0)
+  [qknorm] step   100 loss 3.4209   17.1s (5.8 it/s)
+  [qknorm] step   200 loss 3.2231   25.6s (7.8 it/s)
+  [qknorm] step   300 loss 3.0784   34.0s (8.8 it/s)
+  [qknorm] step   400 loss 2.7718   42.3s (9.5 it/s)
+  [qknorm] step   500 loss 2.5796   50.6s (9.9 it/s)
+  [qknorm] val @500 loss 4.6664 acc 10.15% best 4.6664@500  <- best
+  [qknorm] step   600 loss 2.4603   59.6s (10.1 it/s)
+  [qknorm] step   700 loss 2.3753   67.1s (10.4 it/s)
+  [qknorm] step   800 loss 2.3105   75.6s (10.6 it/s)
+  [qknorm] step   900 loss 2.2612   83.5s (10.8 it/s)
+  [qknorm] step  1000 loss 2.2217   91.5s (10.9 it/s)
+  [qknorm] val @1000 loss 4.0750 acc 16.85% best 4.0750@1000  <- best
+  [qknorm] step  1100 loss 2.1892  100.4s (11.0 it/s)
+  [qknorm] step  1200 loss 2.1594  108.5s (11.1 it/s)
+  [qknorm] step  1300 loss 2.1358  116.7s (11.1 it/s)
+  [qknorm] step  1400 loss 2.1174  124.8s (11.2 it/s)
+  [qknorm] step  1500 loss 2.1017  133.6s (11.2 it/s)
+  [qknorm] val @1500 loss 3.8531 acc 20.43% best 3.8531@1500  <- best
+  [qknorm] step  1600 loss 2.0822  141.8s (11.3 it/s)
+  [qknorm] step  1700 loss 2.0674  149.9s (11.3 it/s)
+  [qknorm] step  1800 loss 2.0598  157.7s (11.4 it/s)
+  [qknorm] step  1900 loss 2.0413  166.1s (11.4 it/s)
+  [qknorm] step  2000 loss 2.0306  173.9s (11.5 it/s)
+  [qknorm] val @2000 loss 3.7318 acc 21.77% best 3.7318@2000  <- best
+  [qknorm] step  2100 loss 2.0203  181.9s (11.5 it/s)
+  [qknorm] step  2200 loss 2.0073  189.4s (11.6 it/s)
+  [qknorm] step  2300 loss 2.0028  197.6s (11.6 it/s)
+  [qknorm] step  2400 loss 1.9947  205.6s (11.7 it/s)
+  [qknorm] step  2500 loss 1.9862  214.0s (11.7 it/s)
+  [qknorm] val @2500 loss 3.6480 acc 23.49% best 3.6480@2500  <- best
+  [qknorm] step  2600 loss 1.9803  221.9s (11.7 it/s)
+  [qknorm] step  2700 loss 1.9757  229.9s (11.7 it/s)
+  [qknorm] step  2800 loss 1.9703  237.9s (11.8 it/s)
+  [qknorm] step  2900 loss 1.9630  246.1s (11.8 it/s)
+  [qknorm] step  3000 loss 1.9574  255.2s (11.8 it/s)
+  [qknorm] val @3000 loss 3.5994 acc 24.25% best 3.5994@3000  <- best
+  [qknorm] step  3100 loss 1.9530  264.1s (11.7 it/s)
+  [qknorm] step  3200 loss 1.9490  272.3s (11.8 it/s)
+  [qknorm] step  3300 loss 1.9446  280.9s (11.7 it/s)
+  [qknorm] step  3400 loss 1.9432  290.0s (11.7 it/s)
+  [qknorm] step  3500 loss 1.9390  298.0s (11.7 it/s)
+  [qknorm] val @3500 loss 3.5568 acc 24.64% best 3.5568@3500  <- best
+  [qknorm] step  3600 loss 1.9354  305.7s (11.8 it/s)
+  [qknorm] step  3700 loss 1.9293  313.8s (11.8 it/s)
+  [qknorm] step  3800 loss 1.9321  322.0s (11.8 it/s)
+  [qknorm] step  3900 loss 1.9228  330.1s (11.8 it/s)
+  [qknorm] step  4000 loss 1.9258  338.3s (11.8 it/s)
+  [qknorm] val @4000 loss 3.5377 acc 25.15% best 3.5377@4000  <- best
+  [qknorm] step  4100 loss 1.9176  346.3s (11.8 it/s)
+  [qknorm] step  4200 loss 1.9212  354.2s (11.9 it/s)
+  [qknorm] step  4300 loss 1.9151  363.2s (11.8 it/s)
+  [qknorm] step  4400 loss 1.9102  371.3s (11.8 it/s)
+  [qknorm] step  4500 loss 1.9138  380.1s (11.8 it/s)
+  [qknorm] val @4500 loss 3.5064 acc 25.79% best 3.5064@4500  <- best
+  [qknorm] step  4600 loss 1.9087  389.1s (11.8 it/s)
+  [qknorm] step  4700 loss 1.9072  398.2s (11.8 it/s)
+  [qknorm] step  4800 loss 1.9023  406.2s (11.8 it/s)
+  [qknorm] step  4900 loss 1.8991  414.3s (11.8 it/s)
+  [qknorm] step  5000 loss 1.8973  422.1s (11.8 it/s)
+  [qknorm] val @5000 loss 3.4931 acc 26.04% best 3.4931@5000  <- best
+  [qknorm] step  5100 loss 1.8927  430.7s (11.8 it/s)
+  [qknorm] step  5200 loss 1.8981  438.8s (11.9 it/s)
+  [qknorm] step  5300 loss 1.8917  446.7s (11.9 it/s)
+  [qknorm] step  5400 loss 1.8876  455.0s (11.9 it/s)
+  [qknorm] step  5500 loss 1.8915  463.0s (11.9 it/s)
+  [qknorm] val @5500 loss 3.4724 acc 26.33% best 3.4724@5500  <- best
+  [qknorm] step  5600 loss 1.8859  471.0s (11.9 it/s)
+  [qknorm] step  5700 loss 1.8835  479.0s (11.9 it/s)
+  [qknorm] step  5800 loss 1.8837  487.1s (11.9 it/s)
+  [qknorm] step  5900 loss 1.8794  495.0s (11.9 it/s)
+  [qknorm] step  6000 loss 1.8830  502.8s (11.9 it/s)
+  [qknorm] val @6000 loss 3.4620 acc 26.59% best 3.4620@6000  <- best
+  [qknorm] step  6100 loss 1.8825  511.5s (11.9 it/s)
+  [qknorm] step  6200 loss 1.8771  520.3s (11.9 it/s)
+  [qknorm] step  6300 loss 1.8762  528.5s (11.9 it/s)
+  [qknorm] step  6400 loss 1.8761  536.5s (11.9 it/s)
+  [qknorm] step  6500 loss 1.8764  544.8s (11.9 it/s)
+  [qknorm] val @6500 loss 3.4427 acc 26.84% best 3.4427@6500  <- best
+  [qknorm] step  6600 loss 1.8754  554.2s (11.9 it/s)
+  [qknorm] step  6700 loss 1.8720  562.2s (11.9 it/s)
+  [qknorm] step  6800 loss 1.8756  570.1s (11.9 it/s)
+[ERROR qknorm] AcceleratorError: CUDA error: out of memory
+Search for `cudaErrorMemoryAllocation' in https://docs.nvidia.com/cuda/cuda-runtime-api/group__CUDART__TYPES.html for more information.
+CUDA kernel errors might be asynchronously reported at some other API call, so the stacktrace below might be incorrect.
+For debugging consider passing CUDA_LAUNCH_BLOCKING=1
+Compile with `TORCH_USE_CUDA_DSA` to enable device-side assertions.
+
+Traceback (most recent call last):
+  File "C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\exp\_probe_arch.py", line 618, in main
+    run_variant(name, a, dev, a.smoke)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\exp\_probe_arch.py", line 496, in run_variant
+    net, best_w, info = train_one(name, steps, a.seed, a.lr, dev, smoke)
+                        ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\exp\_probe_arch.py", line 299, in train_one
+    loss.backward()
+    ~~~~~~~~~~~~~^^
+  File "C:\Users\DUANboyang\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\torch\_tensor.py", line 631, in backward
+    torch.autograd.backward(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        self, gradient, retain_graph, create_graph, inputs=inputs
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\DUANboyang\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\torch\autograd\__init__.py", line 381, in backward
+    _engine_run_backward(
+    ~~~~~~~~~~~~~~~~~~~~^
+        tensors,
+        ^^^^^^^^
+    ...<5 lines>...
+        accumulate_grad=True,
+        ^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\DUANboyang\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\torch\autograd\graph.py", line 869, in _engine_run_backward
+    return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        t_outputs, *args, **kwargs
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )  # Calls into the C++ engine to run the backward pass
+    ^
+torch.AcceleratorError: CUDA error: out of memory
+Search for `cudaErrorMemoryAllocation' in https://docs.nvidia.com/cuda/cuda-runtime-api/group__CUDART__TYPES.html for more information.
+CUDA kernel errors might be asynchronously reported at some other API call, so the stacktrace below might be incorrect.
+For debugging consider passing CUDA_LAUNCH_BLOCKING=1
+Compile with `TORCH_USE_CUDA_DSA` to enable device-side assertions.
+
+
+Traceback (most recent call last):
+  File "C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\exp\_probe_arch.py", line 632, in <module>
+    main()
+    ~~~~^^
+  File "C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\exp\_probe_arch.py", line 618, in main
+    run_variant(name, a, dev, a.smoke)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\exp\_probe_arch.py", line 496, in run_variant
+    net, best_w, info = train_one(name, steps, a.seed, a.lr, dev, smoke)
+                        ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\exp\_probe_arch.py", line 299, in train_one
+    loss.backward()
+    ~~~~~~~~~~~~~^^
+  File "C:\Users\DUANboyang\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\torch\_tensor.py", line 631, in backward
+    torch.autograd.backward(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        self, gradient, retain_graph, create_graph, inputs=inputs
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\DUANboyang\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\torch\autograd\__init__.py", line 381, in backward
+    _engine_run_backward(
+    ~~~~~~~~~~~~~~~~~~~~^
+        tensors,
+        ^^^^^^^^
+    ...<5 lines>...
+        accumulate_grad=True,
+        ^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\DUANboyang\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\torch\autograd\graph.py", line 869, in _engine_run_backward
+    return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        t_outputs, *args, **kwargs
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )  # Calls into the C++ engine to run the backward pass
+    ^
+torch.AcceleratorError: CUDA error: out of memory
+Search for `cudaErrorMemoryAllocation' in https://docs.nvidia.com/cuda/cuda-runtime-api/group__CUDART__TYPES.html for more information.
+CUDA kernel errors might be asynchronously reported at some other API call, so the stacktrace below might be incorrect.
+For debugging consider passing CUDA_LAUNCH_BLOCKING=1
+Compile with `TORCH_USE_CUDA_DSA` to enable device-side assertions.
+

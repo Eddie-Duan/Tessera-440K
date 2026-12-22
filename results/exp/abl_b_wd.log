@@ -1,0 +1,26 @@
+[b] variant=wd tag=wd steps=15000 seed=20261210 lr=0.0003 device=cuda extra={'wd': 0.01} paired=True n_boot=2000 evals=('old', 'new')
+[b] started 2026-12-22 20:23:02
+[dev] cuda:0 NVIDIA GeForce RTX 5070 Laptop GPU (torch 2.11.0+cu130, TF32=off)
+[data] BPE tokens: train+val = 29,226,298 tok (val=435,060 tok, V=512, EOS id=0)
+[train] weight_decay=0.01（仅非 emb/非 γ 矩阵；emb 与 γ 的 wd=0）
+[calib] phase=float SH_ADD extra=2
+[loss] 学生 logits 逐 token std=31859.1（固定温度口径，CE 起始 ≈ 6.24）
+[teacher] logits 逐 token std=2.699；T=1.0 alpha=0.5
+[train] wd 分组: decay=28 张量(323,584 参) nodecay=9 张量(66,560 参)
+  step   100  loss 4.2571  lr 6.0e-05    21.3s (4.7 it/s)
+  step   200  loss 3.4986  lr 1.2e-04    39.6s (5.0 it/s)
+  [recal @ 250] SH_ADD extra=3
+  step   300  loss 3.1987  lr 1.8e-04    60.7s (4.9 it/s)
+  step   400  loss 2.8324  lr 2.4e-04    80.0s (5.0 it/s)
+  step   500  loss 2.5807  lr 3.0e-04    99.1s (5.0 it/s)
+  [recal @ 500] SH_ADD extra=3
+  [val @ 500] loss 4.7965 acc 5.50%  最好 4.7965  <- best（记住）
+  step   600  loss 2.4925  lr 3.0e-04   119.4s (5.0 it/s)
+  step   700  loss 2.3927  lr 3.0e-04   137.2s (5.1 it/s)
+  [recal @ 750] SH_ADD extra=2
+  step   800  loss 2.4167  lr 3.0e-04   155.4s (5.1 it/s)
+  step   900  loss 2.3371  lr 3.0e-04   172.4s (5.2 it/s)
+  step  1000  loss 2.2877  lr 3.0e-04   189.4s (5.3 it/s)
+  [recal @ 1000] SH_ADD extra=2
+  [val @ 1000] loss 4.5442 acc 10.21%  最好 4.5442  <- best（记住）
+  step  1100  loss 2.3119  lr 3.0e-04   208.0s (5.3 it/s)

@@ -1,0 +1,18 @@
+[b] variant=wd tag=wd_smoke steps=300 seed=20261210 lr=0.0003 device=cuda extra={'wd': 0.01} paired=False n_boot=200 evals=('old',)
+[b] started 2026-12-22 18:15:53
+[dev] cuda:0 NVIDIA GeForce RTX 5070 Laptop GPU (torch 2.11.0+cu130, TF32=off)
+[data] BPE tokens: train+val = 29,226,298 tok (val=435,060 tok, V=512, EOS id=0)
+[train] weight_decay=0.01（仅非 emb/非 γ 矩阵；emb 与 γ 的 wd=0）
+[calib] phase=float SH_ADD extra=2
+[loss] 学生 logits 逐 token std=31859.1（固定温度口径，CE 起始 ≈ 6.24）
+[teacher] logits 逐 token std=2.699；T=1.0 alpha=0.5
+[train] wd 分组: decay=28 张量(323,584 参) nodecay=9 张量(66,560 参)
+  step   100  loss 4.2664  lr 4.7e-05    28.2s (3.5 it/s)
+  step   200  loss 3.6721  lr 3.9e-05    54.3s (3.7 it/s)
+  [recal @ 250] SH_ADD extra=3
+  step   300  loss 3.5922  lr 1.8e-05    81.2s (3.7 it/s)
+  [val @ 300] loss 5.9137 acc 0.61%  最好 5.9137  <- best（记住）
+[distill] best val loss 6.7096  acc 0.63%  （T=1 裸 logits acc 0.63%）  300 步 / 82s
+[save] C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\tools\tessera\bpe\abl_b_wd_smoke.npz
+[b] train done wall=93.8s ckpt=C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\tools\tessera\bpe\abl_b_wd_smoke.npz
+[b] === eval main abl_b_wd_smoke.npz (sha=64a93e050e644ad3…) ===

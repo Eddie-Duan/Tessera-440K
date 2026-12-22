@@ -77,7 +77,7 @@ module tb_gemm_simple;
     // 2 token × 16 字节 = 4 个 64-bit 字，每字节 = 1
     for (i = 0; i < 4; i++) amem[100+i] = {8{8'sd1}};
     for (i = 0; i < 64; i++) begin                  // per-channel 表：MUL=127、SH=1
-      dut.mulrom[i] = 8'd127; dut.shrom[i] = 8'd1;
+      dut.mulrom[i] = 16'd127; dut.shrom[i] = 8'd1;
     end
 
     rst_n = 0; repeat (3) @(posedge clk); rst_n = 1;

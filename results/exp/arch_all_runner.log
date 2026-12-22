@@ -1,0 +1,96 @@
+[dev] cuda:0 NVIDIA GeForce RTX 5070 Laptop GPU (torch 2.11.0+cu130, TF32=off)
+==============================================================================
+[C-group arch ablation] variant=control  smoke=False  steps=15000  seed=20261210  n_boot=2000  device=cuda
+[time] 2026-12-22T18:11:40  torch=2.11.0+cu130  cuda=NVIDIA GeForce RTX 5070 Laptop GPU
+[gpu] used=1.08 GiB / 7.93 GiB  free=6.85 GiB
+[arch] baseline ProbeTess (L=4,FFN=104; identical to _probe_capacity.py)
+[data] BPE train=28,791,238 tok  val=435,060 tok  V=512
+[teacher] logits 逐 token std=2.699  T=1.0 alpha=0.5
+[config control] arch=baseline ProbeTess (L=4,FFN=104; identical to _probe_capacity.py)
+[config control] L=4 FFN=104 params=390,144  steps=15000  lr=0.0003  seed=20261210
+[config control] init lscale(auto)=1.0000  (baseline 1.0)
+  [control] step   100 loss 3.4202   17.2s (5.8 it/s)
+  [control] step   200 loss 3.2233   27.0s (7.4 it/s)
+  [control] step   300 loss 3.0877   35.2s (8.5 it/s)
+  [control] step   400 loss 2.7758   45.0s (8.9 it/s)
+  [control] step   500 loss 2.5763   55.1s (9.1 it/s)
+  [control] val @500 loss 4.6504 acc 10.56% best 4.6504@500  <- best
+  [control] step   600 loss 2.4496   63.9s (9.4 it/s)
+  [control] step   700 loss 2.3583   72.9s (9.6 it/s)
+  [control] step   800 loss 2.2887   81.9s (9.8 it/s)
+  [control] step   900 loss 2.2344   90.3s (10.0 it/s)
+  [control] step  1000 loss 2.1921   98.8s (10.1 it/s)
+  [control] val @1000 loss 4.0134 acc 18.19% best 4.0134@1000  <- best
+  [control] step  1100 loss 2.1563  108.6s (10.1 it/s)
+  [control] step  1200 loss 2.1239  118.1s (10.2 it/s)
+  [control] step  1300 loss 2.0980  127.3s (10.2 it/s)
+  [control] step  1400 loss 2.0799  136.8s (10.2 it/s)
+  [control] step  1500 loss 2.0619  146.9s (10.2 it/s)
+  [control] val @1500 loss 3.7712 acc 21.94% best 3.7712@1500  <- best
+  [control] step  1600 loss 2.0418  156.4s (10.2 it/s)
+  [control] step  1700 loss 2.0263  165.7s (10.3 it/s)
+  [control] step  1800 loss 2.0165  174.0s (10.3 it/s)
+  [control] step  1900 loss 1.9986  182.1s (10.4 it/s)
+  [control] step  2000 loss 1.9885  189.8s (10.5 it/s)
+  [control] val @2000 loss 3.6479 acc 23.95% best 3.6479@2000  <- best
+  [control] step  2100 loss 1.9793  197.4s (10.6 it/s)
+  [control] step  2200 loss 1.9668  206.6s (10.6 it/s)
+  [control] step  2300 loss 1.9633  215.9s (10.7 it/s)
+  [control] step  2400 loss 1.9538  224.6s (10.7 it/s)
+  [control] step  2500 loss 1.9458  231.1s (10.8 it/s)
+  [control] val @2500 loss 3.5764 acc 25.06% best 3.5764@2500  <- best
+  [control] step  2600 loss 1.9406  239.9s (10.8 it/s)
+  [control] step  2700 loss 1.9362  248.7s (10.9 it/s)
+  [control] step  2800 loss 1.9299  256.6s (10.9 it/s)
+  [control] step  2900 loss 1.9224  265.5s (10.9 it/s)
+  [control] step  3000 loss 1.9172  274.9s (10.9 it/s)
+  [control] val @3000 loss 3.5219 acc 25.89% best 3.5219@3000  <- best
+  [control] step  3100 loss 1.9132  284.8s (10.9 it/s)
+  [control] step  3200 loss 1.9093  293.5s (10.9 it/s)
+  [control] step  3300 loss 1.9036  303.1s (10.9 it/s)
+  [control] step  3400 loss 1.9035  313.5s (10.8 it/s)
+  [control] step  3500 loss 1.8992  322.8s (10.8 it/s)
+  [control] val @3500 loss 3.4821 acc 26.19% best 3.4821@3500  <- best
+  [control] step  3600 loss 1.8966  332.3s (10.8 it/s)
+  [control] step  3700 loss 1.8903  341.6s (10.8 it/s)
+  [control] step  3800 loss 1.8932  351.2s (10.8 it/s)
+  [control] step  3900 loss 1.8830  361.2s (10.8 it/s)
+  [control] step  4000 loss 1.8867  369.1s (10.8 it/s)
+  [control] val @4000 loss 3.4650 acc 26.27% best 3.4650@4000  <- best
+  [control] step  4100 loss 1.8784  377.8s (10.9 it/s)
+  [control] step  4200 loss 1.8832  387.3s (10.8 it/s)
+  [control] step  4300 loss 1.8769  396.7s (10.8 it/s)
+  [control] step  4400 loss 1.8718  406.6s (10.8 it/s)
+  [control] step  4500 loss 1.8744  416.5s (10.8 it/s)
+  [control] val @4500 loss 3.4355 acc 26.73% best 3.4355@4500  <- best
+  [control] step  4600 loss 1.8701  426.9s (10.8 it/s)
+  [control] step  4700 loss 1.8690  435.3s (10.8 it/s)
+  [control] step  4800 loss 1.8642  444.9s (10.8 it/s)
+  [control] step  4900 loss 1.8609  454.0s (10.8 it/s)
+  [control] step  5000 loss 1.8604  462.7s (10.8 it/s)
+  [control] val @5000 loss 3.4221 acc 27.20% best 3.4221@5000  <- best
+  [control] step  5100 loss 1.8547  471.7s (10.8 it/s)
+  [control] step  5200 loss 1.8606  477.9s (10.9 it/s)
+  [control] step  5300 loss 1.8544  484.1s (10.9 it/s)
+  [control] step  5400 loss 1.8499  490.0s (11.0 it/s)
+  [control] step  5500 loss 1.8541  497.6s (11.1 it/s)
+  [control] val @5500 loss 3.4063 acc 27.54% best 3.4063@5500  <- best
+  [control] step  5600 loss 1.8483  505.2s (11.1 it/s)
+  [control] step  5700 loss 1.8464  512.4s (11.1 it/s)
+  [control] step  5800 loss 1.8457  519.1s (11.2 it/s)
+  [control] step  5900 loss 1.8421  526.3s (11.2 it/s)
+  [control] step  6000 loss 1.8457  533.6s (11.2 it/s)
+  [control] val @6000 loss 3.3895 acc 27.70% best 3.3895@6000  <- best
+  [control] step  6100 loss 1.8459  541.0s (11.3 it/s)
+  [control] step  6200 loss 1.8397  547.9s (11.3 it/s)
+  [control] step  6300 loss 1.8394  554.1s (11.4 it/s)
+  [control] step  6400 loss 1.8388  560.0s (11.4 it/s)
+  [control] step  6500 loss 1.8390  565.9s (11.5 it/s)
+  [control] val @6500 loss 3.3776 acc 27.83% best 3.3776@6500  <- best
+  [control] step  6600 loss 1.8377  572.0s (11.5 it/s)
+  [control] step  6700 loss 1.8349  578.0s (11.6 it/s)
+  [control] step  6800 loss 1.8393  583.7s (11.6 it/s)
+  [control] step  6900 loss 1.8321  589.6s (11.7 it/s)
+  [control] step  7000 loss 1.8319  595.4s (11.8 it/s)
+  [control] val @7000 loss 3.3669 acc 27.93% best 3.3669@7000  <- best
+  [control] step  7100 loss 1.8338  601.6s (11.8 it/s)

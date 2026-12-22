@@ -1,0 +1,65 @@
+Copyright 1986-2020 Xilinx, Inc. All Rights Reserved.
+--------------------------------------------------------------------------------------------------------------------------------------------------------
+| Tool Version : Vivado v.2020.2 (win64) Build 3064766 Wed Nov 18 09:12:45 MST 2020
+| Date         : Tue Dec 22 10:08:28 2026
+| Host         : EddieDuanLegionY7000P running 64-bit major release  (build 9200)
+| Command      : report_utilization -hierarchical -hierarchical_depth 7 -file C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K/results/exp/_util_hier.rpt
+| Design       : system_wrapper
+| Device       : 7z020clg400-2
+| Design State : Routed
+--------------------------------------------------------------------------------------------------------------------------------------------------------
+
+Utilization Design Information
+
+Table of Contents
+-----------------
+1. Utilization by Hierarchy
+
+1. Utilization by Hierarchy
+---------------------------
+
++------------------------------------------------------+-------------------------------------------------------+------------+------------+---------+------+-------+--------+--------+------------+
+|                       Instance                       |                         Module                        | Total LUTs | Logic LUTs | LUTRAMs | SRLs |  FFs  | RAMB36 | RAMB18 | DSP Blocks |
++------------------------------------------------------+-------------------------------------------------------+------------+------------+---------+------+-------+--------+--------+------------+
+| system_wrapper                                       |                                                 (top) |      24739 |      23193 |    1488 |   58 | 10019 |    116 |      1 |         74 |
+|   (system_wrapper)                                   |                                                 (top) |          0 |          0 |       0 |    0 |     0 |      0 |      0 |          0 |
+|   system_i                                           |                                                system |      24739 |      23193 |    1488 |   58 | 10019 |    116 |      1 |         74 |
+|     axi_interconnect_0                               |                           system_axi_interconnect_0_0 |        377 |        320 |       0 |   57 |   462 |      0 |      0 |          0 |
+|       s00_couplers                                   |                               s00_couplers_imp_Y9JEWS |        377 |        320 |       0 |   57 |   462 |      0 |      0 |          0 |
+|         auto_pc                                      |                                      system_auto_pc_0 |        377 |        320 |       0 |   57 |   462 |      0 |      0 |          0 |
+|           inst                                       | axi_protocol_converter_v2_1_22_axi_protocol_converter |        377 |        320 |       0 |   57 |   462 |      0 |      0 |          0 |
+|             gen_axilite.gen_b2s_conv.axilite_b2s     |                    axi_protocol_converter_v2_1_22_b2s |        377 |        320 |       0 |   57 |   462 |      0 |      0 |          0 |
+|               (gen_axilite.gen_b2s_conv.axilite_b2s) |                    axi_protocol_converter_v2_1_22_b2s |          1 |          1 |       0 |    0 |     1 |      0 |      0 |          0 |
+|               RD.ar_channel_0                        |         axi_protocol_converter_v2_1_22_b2s_ar_channel |         65 |         65 |       0 |    0 |    83 |      0 |      0 |          0 |
+|               RD.r_channel_0                         |          axi_protocol_converter_v2_1_22_b2s_r_channel |         59 |         14 |       0 |   45 |    24 |      0 |      0 |          0 |
+|               SI_REG                                 |         axi_register_slice_v2_1_22_axi_register_slice |        163 |        163 |       0 |    0 |   252 |      0 |      0 |          0 |
+|               WR.aw_channel_0                        |         axi_protocol_converter_v2_1_22_b2s_aw_channel |         63 |         63 |       0 |    0 |    87 |      0 |      0 |          0 |
+|               WR.b_channel_0                         |          axi_protocol_converter_v2_1_22_b2s_b_channel |         29 |         17 |       0 |   12 |    15 |      0 |      0 |          0 |
+|     processing_system7_0                             |                         system_processing_system7_0_0 |          0 |          0 |       0 |    0 |     0 |      0 |      0 |          0 |
+|       inst                                           |            processing_system7_v5_5_processing_system7 |          0 |          0 |       0 |    0 |     0 |      0 |      0 |          0 |
+|     rst_ps7_50M                                      |                                  system_rst_ps7_50M_0 |         14 |         13 |       0 |    1 |    25 |      0 |      0 |          0 |
+|       U0                                             |                                        proc_sys_reset |         14 |         13 |       0 |    1 |    25 |      0 |      0 |          0 |
+|         (U0)                                         |                                        proc_sys_reset |          0 |          0 |       0 |    0 |     1 |      0 |      0 |          0 |
+|         EXT_LPF                                      |                                                   lpf |          4 |          3 |       0 |    1 |     9 |      0 |      0 |          0 |
+|           (EXT_LPF)                                  |                                                   lpf |          2 |          1 |       0 |    1 |     5 |      0 |      0 |          0 |
+|           ACTIVE_LOW_EXT.ACT_LO_EXT                  |                                              cdc_sync |          2 |          2 |       0 |    0 |     4 |      0 |      0 |          0 |
+|         SEQ                                          |                                          sequence_psr |         10 |         10 |       0 |    0 |    15 |      0 |      0 |          0 |
+|           (SEQ)                                      |                                          sequence_psr |          5 |          5 |       0 |    0 |     9 |      0 |      0 |          0 |
+|           SEQ_COUNTER                                |                                               upcnt_n |          5 |          5 |       0 |    0 |     6 |      0 |      0 |          0 |
+|     tess_axil_0                                      |                                  system_tess_axil_0_0 |      24348 |      22860 |    1488 |    0 |  9532 |    116 |      1 |         74 |
+|       (tess_axil_0)                                  |                                  system_tess_axil_0_0 |        649 |        649 |       0 |    0 |     0 |      0 |      0 |          0 |
+|       inst                                           |                                             tess_axil |      23724 |      22236 |    1488 |    0 |  9532 |    116 |      1 |         74 |
+|         u_core                                       |                                        tess_axil_core |      23724 |      22236 |    1488 |    0 |  9532 |    116 |      1 |         74 |
+|           (u_core)                                   |                                        tess_axil_core |       1099 |        987 |     112 |    0 |   734 |    114 |      1 |          0 |
+|           u_detok                                    |                                             tok_detok |        113 |        113 |       0 |    0 |    76 |      1 |      0 |          0 |
+|           u_lcd                                      |                                              lcd_text |        261 |        261 |       0 |    0 |    74 |      1 |      0 |          0 |
+|           u_sched                                    |                                                 sched |      22263 |      20887 |    1376 |    0 |  8648 |      0 |      0 |         74 |
+|             (u_sched)                                |                                                 sched |       6444 |       6444 |       0 |    0 |  3252 |      0 |      0 |          2 |
+|             u_gemm                                   |                                              gemm_row |       9400 |       8024 |    1376 |    0 |  1737 |      0 |      0 |         16 |
+|             u_norm                                   |                                              norm_rms |        930 |        930 |       0 |    0 |   293 |      0 |      0 |         24 |
+|             u_rope                                   |                                                  rope |       1316 |       1316 |       0 |    0 |   139 |      0 |      0 |         16 |
+|             u_sm                                     |                                           softmax_row |       4181 |       4181 |       0 |    0 |  3227 |      0 |      0 |         16 |
++------------------------------------------------------+-------------------------------------------------------+------------+------------+---------+------+-------+--------+--------+------------+
+* Note: The sum of lower-level cells may be larger than their parent cells total, due to cross-hierarchy LUT combining
+
+

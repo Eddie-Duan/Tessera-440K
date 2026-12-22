@@ -1,0 +1,126 @@
+#-----------------------------------------------------------
+# Vivado v2020.2 (64-bit)
+# SW Build 3064766 on Wed Nov 18 09:12:45 MST 2020
+# IP Build 3064653 on Wed Nov 18 14:17:31 MST 2020
+# Start of session at: Tue Dec 22 10:14:25 2026
+# Process ID: 56292
+# Current directory: C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K
+# Command line: vivado.exe -mode batch -source results\exp\_dsp_attr2.tcl -log results\exp\_dsp_attr2.log -journal results\exp\_dsp_attr2.jou
+# Log file: C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K/results/exp/_dsp_attr2.log
+# Journal file: C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K\results\exp\_dsp_attr2.jou
+#-----------------------------------------------------------
+source {results\exp\_dsp_attr2.tcl}
+# open_checkpoint C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K/prj/tessera_ps/tessera_ps.runs/impl_1/system_wrapper_routed.dcp
+Command: open_checkpoint C:/Users/DUANboyang/Desktop/HNLPU/Tessera-440K/prj/tessera_ps/tessera_ps.runs/impl_1/system_wrapper_routed.dcp
+
+Starting open_checkpoint Task
+
+Time (s): cpu = 00:00:00 ; elapsed = 00:00:00.049 . Memory (MB): peak = 1105.328 ; gain = 0.000
+INFO: [Device 21-403] Loading part xc7z020clg400-2
+Netlist sorting complete. Time (s): cpu = 00:00:01 ; elapsed = 00:00:00.283 . Memory (MB): peak = 1105.328 ; gain = 0.000
+INFO: [Netlist 29-17] Analyzing 4929 Unisim elements for replacement
+INFO: [Netlist 29-28] Unisim Transformation completed in 0 CPU seconds
+INFO: [Project 1-479] Netlist was created with Vivado 2020.2
+INFO: [Project 1-570] Preparing netlist for logic optimization
+INFO: [Timing 38-478] Restoring timing data from binary archive.
+INFO: [Timing 38-479] Binary timing data restore complete.
+INFO: [Project 1-856] Restoring constraints from binary archive.
+INFO: [Project 1-853] Binary constraint restore complete.
+Reading XDEF placement.
+Reading placer database...
+Reading XDEF routing.
+Read XDEF File: Time (s): cpu = 00:00:05 ; elapsed = 00:00:14 . Memory (MB): peak = 1650.977 ; gain = 43.141
+Restored from archive | CPU: 5.000000 secs | Memory: 0.000000 MB |
+Finished XDEF File Restore: Time (s): cpu = 00:00:05 ; elapsed = 00:00:14 . Memory (MB): peak = 1650.977 ; gain = 43.141
+Netlist sorting complete. Time (s): cpu = 00:00:00 ; elapsed = 00:00:00.008 . Memory (MB): peak = 1650.977 ; gain = 0.000
+INFO: [Project 1-111] Unisim Transformation Summary:
+  A total of 382 instances were transformed.
+  RAM32M => RAM32M (RAMD32(x6), RAMS32(x2)): 6 instances
+  RAM64M => RAM64M (RAMD64E(x4)): 356 instances
+  RAM64X1D => RAM64X1D (RAMD64E(x2)): 20 instances
+
+INFO: [Project 1-604] Checkpoint was created with Vivado v2020.2 (64-bit) build 3064766
+open_checkpoint: Time (s): cpu = 00:00:33 ; elapsed = 00:01:09 . Memory (MB): peak = 1651.469 ; gain = 546.141
+# set ds [get_cells -hier -filter {REF_NAME =~ DSP48*}]
+# set names [get_property NAME $ds]
+# puts "DSP_TOTAL=[llength $names]"
+DSP_TOTAL=74
+# foreach n $names {
+#   puts "CELL $n"
+# }
+CELL system_i/tess_axil_0/inst/u_core/u_sched/r_thr1
+CELL system_i/tess_axil_0/inst/u_core/u_sched/r_thr_reg
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_gemm/(null)[0].x
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_gemm/(null)[0].x__0
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_gemm/(null)[0].x__1
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_gemm/(null)[0].x__10
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_gemm/(null)[0].x__11
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_gemm/(null)[0].x__12
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_gemm/(null)[0].x__13
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_gemm/(null)[0].x__14
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_gemm/(null)[0].x__2
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_gemm/(null)[0].x__3
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_gemm/(null)[0].x__4
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_gemm/(null)[0].x__5
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_gemm/(null)[0].x__6
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_gemm/(null)[0].x__7
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_gemm/(null)[0].x__8
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_gemm/(null)[0].x__9
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_norm/(null)[0].x0
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_norm/(null)[0].x0__0
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_norm/(null)[0].x0__1
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_norm/(null)[0].x0__2
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_norm/(null)[0].x0__3
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_norm/(null)[0].x0__4
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_norm/(null)[0].x0__5
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_norm/(null)[0].x0__6
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_norm/(null)[0].x2
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_norm/(null)[0].x2__0
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_norm/(null)[0].x2__1
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_norm/(null)[0].x2__2
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_norm/(null)[0].x2__3
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_norm/(null)[0].x2__4
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_norm/(null)[0].x2__5
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_norm/(null)[0].x2__6
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_norm/(null)[0].x3
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_norm/(null)[0].x3__0
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_norm/(null)[0].x3__1
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_norm/(null)[0].x3__2
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_norm/(null)[0].x3__3
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_norm/(null)[0].x3__4
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_norm/(null)[0].x3__5
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_norm/(null)[0].x3__6
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_rope/(null)[0].x0
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_rope/(null)[0].x0__0
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_rope/(null)[0].x0__1
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_rope/(null)[0].x0__2
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_rope/f_rsh1_return0
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_rope/f_rsh1_return0__0
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_rope/f_rsh1_return0__1
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_rope/f_rsh1_return0__10
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_rope/f_rsh1_return0__2
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_rope/f_rsh1_return0__3
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_rope/f_rsh1_return0__4
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_rope/f_rsh1_return0__5
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_rope/f_rsh1_return0__6
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_rope/f_rsh1_return0__7
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_rope/f_rsh1_return0__8
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_rope/f_rsh1_return0__9
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_sm/(null)[0].x0
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_sm/(null)[0].x0__0
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_sm/(null)[0].x0__0__0
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_sm/(null)[0].x0__1
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_sm/(null)[0].x0__10
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_sm/(null)[0].x0__11
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_sm/(null)[0].x0__12
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_sm/(null)[0].x0__13
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_sm/(null)[0].x0__2
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_sm/(null)[0].x0__3
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_sm/(null)[0].x0__4
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_sm/(null)[0].x0__5
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_sm/(null)[0].x0__6
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_sm/(null)[0].x0__7
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_sm/(null)[0].x0__8
+CELL system_i/tess_axil_0/inst/u_core/u_sched/u_sm/(null)[0].x0__9
+# close_design
+INFO: [Common 17-206] Exiting Vivado at Tue Dec 22 10:15:55 2026...

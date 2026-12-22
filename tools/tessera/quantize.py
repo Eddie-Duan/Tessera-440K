@@ -39,8 +39,25 @@ import ref_int as R
 SEED = 20261207
 W_SIGMA = 0.02
 # 标定用 prompt（BPE 9-bit 协议）：b"tessera!" → [80, 388, 96, 61, 3]
-CALIB_PROMPT = BPE.encode_text(BPE.CALIB_TEXT)
-assert CALIB_PROMPT == [80, 388, 96, 61, 3], CALIB_PROMPT
+# TESS_CALIB_LONG=1：改用自然文本 128-token 窗（bpe/calib_long_128.npy，与 _ablate_struct
+# calib_long / _run_abc_train.py 的 TD.load_tokens()[100000:100128] 同一序列；id 0..255 =
+# 原始字节值，" was really because he knew fairies..."）——部署长标定训练的 ckpt 时必须用它。
+CALIB_LONG = os.environ.get("TESS_CALIB_LONG", "0") == "1"
+if CALIB_LONG:
+    CALIB_TEXT = "calib_long_128: natural-text 128-token window (train corpus bytes [100000:100128])"
+    CALIB_PROMPT = [int(x) for x in np.load(Path(__file__).resolve().parent / "bpe" / "calib_long_128.npy").tolist()]
+    assert len(CALIB_PROMPT) == 128, len(CALIB_PROMPT)
+else:
+    CALIB_TEXT = BPE.CALIB_TEXT
+    CALIB_PROMPT = BPE.encode_text(CALIB_TEXT)
+    assert CALIB_PROMPT == [80, 388, 96, 61, 3], CALIB_PROMPT
+
+
+def _cal_desc():
+    """日志/注释用的标定 token 描述（短列表直接打印；128 长标定只给长度）。"""
+    if len(CALIB_PROMPT) <= 8:
+        return f"BPE {CALIB_PROMPT}, {len(CALIB_PROMPT)} token"
+    return f"{len(CALIB_PROMPT)} token (calib_long_128)"
 # 残差加数额外右移的选取准则：残差流 rms 上限。
 # Pow2-RMSNorm 的指数取半之后（k=(bitlen-7)>>1，CONTRACT §2.4），norm 输出幅度 ≈ γ，
 # 后级 per-channel 表又把分支输出归一化到满量程，所以残差 add 仍然需要一点压缩：
@@ -131,18 +148,30 @@ def build_weights():
 
 
 # ---------------------------------------------------------------- SH 标定
+# Q15 尾数模式（TESS_Q15=1）：MUL 用 16-bit 尾数（≈127·2^(15+SH)/M），SH 字段存 SH+8，
+# 这样 ref_int/训练的 "7+SH" 语义不变（7+(SH+8) = 15+SH）；RTL gemm_row 的乘法为 32×16→48 位。
+# 默认 0 = Q7 尾数（8-bit，MUL∈[64,127]）——与 v21–v33 完全一致。
+Q15 = os.environ.get("TESS_Q15", "0") == "1"
+
+
 def row_tables(m):
     """逐输出行的 (MUL, SH) 表：把 127/M 表示成 MUL·2^-(7+SH)。
 
-    MUL ∈ [64,127]（Q7 尾数，8 位有符号可装），SH ≥ 0（uint8）。
-      SH  = max(0, bitlen(M) - 8)  →  2^(7+SH) ≤ M，于是 127*2^(7+SH)/M ∈ (63.5, 127]；
-      MUL = round(127 * 2^(7+SH) / M)（四舍五入的整数版），再 clamp 到 [64,127]。
+    Q7（默认）：MUL ∈ [64,127] 8-bit 尾数；SH = max(0, bitlen(M)-8)，
+      MUL = round(127·2^(7+SH)/M) 再 clamp 到 [64,127]。
+    Q15（TESS_Q15=1）：MUL ∈ [1,65535] 16-bit 尾数（同 SH 起点），
+      MUL = round(127·2^(15+SH)/M) clamp [1,65535]，SH 字段存 SH+8（使 7+SH_q15 = 15+SH）。
     有效增益 MUL/2^(7+SH) ≈ 127/M，与"per-row 浮点 scale"等价，但只需一次整数乘
-    加一次移位；M=0（整行全零）时退化成 (127, 0)，输出恒为 0。
+    加一次移位；M=0（整行全零）时退化成 (127,0)（Q7）/(65535,8)（Q15），输出恒为 0。
     """
     M = np.maximum(np.asarray(m, dtype=np.int64), 1)
     SH = np.array([max(0, R.bitlen(int(v)) - 8) for v in M], dtype=np.int64)
     one = np.int64(1)
+    if Q15:
+        num = 127 * np.left_shift(one, 15 + SH)     # 127 * 2^(15+SH)
+        MUL = (num + (M >> 1)) // M                 # round-half-up
+        return (np.clip(MUL, 1, 65535).astype(np.int64),
+                (SH + 8).astype(np.int64))
     num = 127 * np.left_shift(one, 7 + SH)          # 127 * 2^(7+SH)
     MUL = (num + (M >> 1)) // M                     # round-half-up
     return np.clip(MUL, 64, 127).astype(np.int64), SH.astype(np.int64)
@@ -228,9 +257,10 @@ def write_svh(sh, maxabs, iters, extra=0, tables=None, path=SVH):
         "// Tessera-440K 量化参数 —— 由 tools/tessera/quantize.py 自动生成，勿手改",
         "`ifndef TESS_PARAMS_SVH",
         "`define TESS_PARAMS_SVH",
-        f"// {WEIGHT_SOURCE or f'seed={SEED}'}, 标定 prompt={BPE.CALIB_TEXT!r} "
-        f"(BPE {CALIB_PROMPT}, {len(CALIB_PROMPT)} token), 标定前向 {iters} 趟",
+        f"// {WEIGHT_SOURCE or f'seed={SEED}'}, 标定 prompt={CALIB_TEXT!r} "
+        f"({_cal_desc()}), 标定前向 {iters} 趟",
         "// 语义（有 per-channel 表时）：y_q[n] = sat8(rs(y32[n]*MUL[n], 7+SH[n]))",
+        f"// per-channel MUL：{'16-bit Q15 尾数（TESS_Q15=1）' if Q15 else '8-bit Q7 尾数（MUL∈[64,127]）'}",
         "// 语义（无表 / 兜底）：y_q = sat8(rs(y32, SH))；SH = max(0, bitlen(max|y32|) - 7)",
         "// 残差：r = sat8(x + rs(y_q, SH_ADD))，加数就是上一步的 y_q",
         "",
@@ -274,7 +304,7 @@ def write_svh(sh, maxabs, iters, extra=0, tables=None, path=SVH):
         key = nm.replace('.', '_').upper()
         lines.append(f"localparam int T_{key:<9s} = {b:5d};   // +{rows} 行")
         b += rows
-    lines.append(f"localparam int T_TOTAL   = {R.TABLE_TOTAL};   // 表行数（MUL/SH 各这么多字节）")
+    lines.append(f"localparam int T_TOTAL   = {R.TABLE_TOTAL};   // 表行数（MUL/SH 各这么多行；MUL 16-bit 时 hex 每行 4 hex）")
     lines.append(f"// LM Head 不用 per-channel（logits 跨行必须可比，逐行缩放会改 argmax）；"
                  f"T_LM 那 512 行在表里恒为 (MUL=127, SH=0)，RTL 不消费。")
     lines += ["", "`endif  // TESS_PARAMS_SVH"]

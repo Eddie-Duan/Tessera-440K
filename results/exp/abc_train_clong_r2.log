@@ -1,0 +1,28 @@
+[data] data\corpus_en.txt 21,501,242 B  EOS(0x02)=44,513 ���ĵ�  �� ASCII=0  alphabet=88
+[abc] mode=clong seed=20261210 steps=30000 lr=0.0003 calib_len=128
+[dev] cuda:0 NVIDIA GeForce RTX 5070 Laptop GPU (torch 2.11.0+cu130, TF32=off)
+[data] BPE tokens: train+val = 29,226,298 tok (val=435,060 tok, V=512, EOS id=0)
+[calib] phase=float SH_ADD extra=1
+[loss] ѧ�� logits �� token std=31865.1���̶��¶ȿھ���CE ��ʼ �� 6.24��
+[teacher] logits �� token std=2.699��T=1.0 alpha=0.5
+Traceback (most recent call last):
+  File "C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\exp\_run_abc_train.py", line 78, in <module>
+    main()
+    ~~~~^^
+  File "C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\exp\_run_abc_train.py", line 60, in main
+    meta, net = TD.run_distill(ns)
+                ~~~~~~~~~~~~~~^^^^
+  File "C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\tools\tessera\train_distill.py", line 498, in run_distill
+    loss = args.alpha * ce + (1.0 - args.alpha) * kd_loss(
+                                                  ~~~~~~~^
+        lg, lgt, lscale, tscale, args.T)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\tools\tessera\train_distill.py", line 258, in kd_loss
+    logp_s = F.log_softmax(zs / Tk, dim=-1)
+                           ~~~^~~~
+torch.AcceleratorError: CUDA error: out of memory
+Search for `cudaErrorMemoryAllocation' in https://docs.nvidia.com/cuda/cuda-runtime-api/group__CUDART__TYPES.html for more information.
+CUDA kernel errors might be asynchronously reported at some other API call, so the stacktrace below might be incorrect.
+For debugging consider passing CUDA_LAUNCH_BLOCKING=1
+Compile with `TORCH_USE_CUDA_DSA` to enable device-side assertions.
+

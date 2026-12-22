@@ -1,0 +1,108 @@
+{
+ "variant": "swa",
+ "source_variant": "ema_smoke",
+ "source_json": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\results\\exp\\abl_b_ema_smoke.json",
+ "note": "SWA(last N steps) 与 EMA 来自同一次 15k 训练（同一 run 的最后一步权重路径）；对照 ckpt 为 run_distill 的 best-val 主 ckpt 与 abl_fp_base.npz。",
+ "seed": 20261210,
+ "steps": 300,
+ "lr": 0.0003,
+ "ckpt_main": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\bpe\\abl_b_ema_smoke.npz",
+ "ckpt_main_sha256": "4c236db53152cb63a9c3c465d4a466154b8170c09851003c55675f5af6eb5c8a",
+ "main_eval": {
+  "load_s": 0.3,
+  "old": {
+   "acc_pct": 0.415,
+   "acc_ci_pct": [
+    0.32,
+    0.53
+   ],
+   "bpb": 4.35108,
+   "bpb_ci": [
+    4.3324,
+    4.3757
+   ],
+   "sigma": 28812.9,
+   "ce_cal": 7.02725,
+   "seconds": 3.6
+  }
+ },
+ "base": null,
+ "delta_main_vs_base": null,
+ "swa_runs": [
+  {
+   "kind": "swa",
+   "param": 150,
+   "path": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\bpe\\abl_b_ema_smoke_swa150.npz",
+   "sha256": "af64d643112ec3fd79c44dc7acdda652e0eb14a962e6fef523b5f119c265b59c",
+   "eval": {
+    "load_s": 0.3,
+    "old": {
+     "acc_pct": 0.415,
+     "acc_ci_pct": [
+      0.32,
+      0.53
+     ],
+     "bpb": 4.86175,
+     "bpb_ci": [
+      4.842,
+      4.8882
+     ],
+     "sigma": 30414.5,
+     "ce_cal": 7.85201,
+     "seconds": 2.9
+    }
+   }
+  },
+  {
+   "kind": "swa",
+   "param": 300,
+   "path": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\bpe\\abl_b_ema_smoke_swa300.npz",
+   "sha256": "f7a6f4bb9bbacb9c82c8aad0068416e04a47894dc43b8bb720661318eedf664f",
+   "eval": {
+    "load_s": 0.2,
+    "old": {
+     "acc_pct": 0.415,
+     "acc_ci_pct": [
+      0.32,
+      0.53
+     ],
+     "bpb": 4.13066,
+     "bpb_ci": [
+      4.1111,
+      4.154
+     ],
+     "sigma": 30429.3,
+     "ce_cal": 6.67125,
+     "seconds": 2.9
+    }
+   }
+  }
+ ],
+ "last_step": [
+  {
+   "kind": "last",
+   "param": 0,
+   "path": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\bpe\\abl_b_ema_smoke_last.npz",
+   "sha256": "4c236db53152cb63a9c3c465d4a466154b8170c09851003c55675f5af6eb5c8a",
+   "eval": {
+    "load_s": 0.2,
+    "old": {
+     "acc_pct": 0.415,
+     "acc_ci_pct": [
+      0.32,
+      0.53
+     ],
+     "bpb": 4.35108,
+     "bpb_ci": [
+      4.3324,
+      4.3757
+     ],
+     "sigma": 28812.9,
+     "ce_cal": 7.02725,
+     "seconds": 2.9
+    }
+   }
+  }
+ ],
+ "created": "2026-12-22 18:21:12"
+}

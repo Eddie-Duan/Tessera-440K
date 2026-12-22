@@ -1,0 +1,164 @@
+{
+ "group": "C",
+ "variant": "control",
+ "arch": "baseline ProbeTess (L=4,FFN=104; identical to _probe_capacity.py)",
+ "smoke": true,
+ "seed": 20261210,
+ "steps": 300,
+ "lr": 0.0003,
+ "batch": 32,
+ "seq": 128,
+ "n_boot": 200,
+ "boot_seed": 20261215,
+ "device": "cuda",
+ "created": "2026-12-22T18:04:59",
+ "params": 390144,
+ "train_seconds": 34.0,
+ "best_val_loss": 5.75429,
+ "best_step": 300,
+ "lscale": 1.0,
+ "tscale": 2.6993,
+ "ckpt": null,
+ "ckpt_sha256": null,
+ "windows_npz": "results/exp/arch_smoke_control_windows.npz",
+ "eval": {
+  "old": {
+   "seq": 128,
+   "n_windows": 335,
+   "n_tokens": 42880,
+   "target_bytes": 99912,
+   "avg_bytes_per_token": 2.330037,
+   "sigma_own": 1.0,
+   "sigma_raw": 0.5966,
+   "acc_pct": 1.476,
+   "acc_ci_pct": [
+    1.34,
+    1.63
+   ],
+   "ce_cal": 5.75414,
+   "ce_cal_ci": [
+    5.7469,
+    5.7605
+   ],
+   "bpb": 3.5628,
+   "bpb_ci": [
+    3.5467,
+    3.5823
+   ],
+   "seconds": 0.47,
+   "xcheck_eval_stream": {
+    "match": true,
+    "bpb": 3.5628,
+    "bpb_ci": [
+     3.5467,
+     3.5823
+    ],
+    "acc_pct": 1.476,
+    "acc_ci_pct": [
+     1.34,
+     1.63
+    ],
+    "sigma_own": 1.0
+   }
+  },
+  "new": {
+   "seq": 128,
+   "n_windows": 3350,
+   "n_tokens": 428800,
+   "target_bytes": 999896,
+   "avg_bytes_per_token": 2.331847,
+   "sigma_own": 1.0,
+   "sigma_raw": 0.5965,
+   "acc_pct": 1.78,
+   "acc_ci_pct": [
+    1.73,
+    1.82
+   ],
+   "ce_cal": 5.76334,
+   "ce_cal_ci": [
+    5.7607,
+    5.7654
+   ],
+   "bpb": 3.56573,
+   "bpb_ci": [
+    3.5591,
+    3.5714
+   ],
+   "seconds": 1.67,
+   "xcheck_eval_stream": {
+    "match": true,
+    "bpb": 3.56573,
+    "bpb_ci": [
+     3.5591,
+     3.5714
+    ],
+    "acc_pct": 1.78,
+    "acc_ci_pct": [
+     1.73,
+     1.82
+    ],
+    "sigma_own": 1.0
+   }
+  }
+ },
+ "paired_vs_control": null,
+ "baseline_ref": {
+  "source": "results/exp/probe_shapes2.json configs.L4F104",
+  "params": 390144,
+  "steps": 15000,
+  "seconds": 882.2,
+  "best_val_loss": 3.2956,
+  "lscale": 1.0,
+  "tscale": 2.699,
+  "acc_ci_pct": null,
+  "note": "原 baseline JSON 未记录 acc CI；acc_pct/bpb 为 eval_stream(own sigma) 口径",
+  "old": {
+   "n_windows": 335,
+   "n_tokens": 42880,
+   "acc_pct": 23.615,
+   "ce_cal": 4.01007,
+   "bpb": 2.48292,
+   "bpb_ci": [
+    2.4673,
+    2.5027
+   ],
+   "sigma": 1.3013
+  },
+  "new": {
+   "n_windows": 3350,
+   "n_tokens": 428800,
+   "acc_pct": 28.678,
+   "ce_cal": 3.73267,
+   "bpb": 2.30937,
+   "bpb_ci": [
+    2.3044,
+    2.3147
+   ],
+   "sigma": 1.2954
+  }
+ },
+ "delta_vs_ref": {
+  "old": {
+   "delta_bpb": 1.07988,
+   "delta_acc_pct": -22.139
+  },
+  "new": {
+   "delta_bpb": 1.25636,
+   "delta_acc_pct": -26.898
+  }
+ },
+ "logit_stats": {
+  "val_maxabs_raw": 2.1421,
+  "val_maxabs_centered": 2.3342,
+  "val_std_mean": 0.5943,
+  "val_n_logits": 16777216
+ },
+ "deploy_cost": {
+  "verdict_basis": "对照（baseline 已部署）",
+  "rtl_change": "无",
+  "new_rom_lut": "无",
+  "bram_wrom": "无变化",
+  "export_chain": "无变化",
+  "effort": "0"
+ }
+}
