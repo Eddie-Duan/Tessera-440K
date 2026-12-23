@@ -1,0 +1,82 @@
+{
+ "n_boot": 2000,
+ "seq": 128,
+ "calib": "long128",
+ "q15": true,
+ "method": "paired window bootstrap (var - base), own-sigma temperature",
+ "ckpts": {
+  "v34": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\bpe\\trained_bpe_i8_q15clong.npz",
+  "ema997": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\bpe\\trained_bpe_i8_v35ema_997.npz",
+  "main": "C:\\Users\\DUANboyang\\Desktop\\HNLPU\\Tessera-440K\\tools\\tessera\\bpe\\trained_bpe_i8_v35ema.npz"
+ },
+ "evals": {
+  "old": {
+   "ema997": {
+    "bpb": 2.58117,
+    "acc_pct": 20.459,
+    "delta_bpb": -0.00866,
+    "delta_ci": [
+     -0.01041,
+     -0.00694
+    ],
+    "sig": true,
+    "delta_acc_pp": -0.086,
+    "delta_acc_ci": [
+     -0.35,
+     0.18
+    ],
+    "sig_acc": false
+   },
+   "main": {
+    "bpb": 2.58984,
+    "acc_pct": 20.546,
+    "delta_bpb": 0.0,
+    "delta_ci": [
+     0.0,
+     0.0
+    ],
+    "sig": false,
+    "delta_acc_pp": 0.0,
+    "delta_acc_ci": [
+     0.0,
+     0.0
+    ],
+    "sig_acc": false
+   }
+  },
+  "new": {
+   "ema997": {
+    "bpb": 2.4515,
+    "acc_pct": 23.728,
+    "delta_bpb": -0.01444,
+    "delta_ci": [
+     -0.01504,
+     -0.01386
+    ],
+    "sig": true,
+    "delta_acc_pp": 0.202,
+    "delta_acc_ci": [
+     0.126,
+     0.279
+    ],
+    "sig_acc": true
+   },
+   "main": {
+    "bpb": 2.46594,
+    "acc_pct": 23.526,
+    "delta_bpb": 0.0,
+    "delta_ci": [
+     0.0,
+     0.0
+    ],
+    "sig": false,
+    "delta_acc_pp": 0.0,
+    "delta_acc_ci": [
+     0.0,
+     0.0
+    ],
+    "sig_acc": false
+   }
+  }
+ }
+}

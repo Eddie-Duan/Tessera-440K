@@ -20,13 +20,20 @@ import train_distill as TD  # noqa: E402
 LONG = ",".join(str(x) for x in TD.load_tokens()[100000:100128].tolist())
 
 tags = sys.argv[1:] or ["clong", "q15clong"]
+# tag -> (ckpt 文件名, TESS_Q15)：v35ema 评的是 EMA 影子权重（_997 = decay 0.997），与部署口径一致
+TAGMAP = {
+    "clong": ("trained_bpe_i8_clong.npz", "0"),
+    "q15clong": ("trained_bpe_i8_q15clong.npz", "1"),
+    "v35ema": ("trained_bpe_i8_v35ema_997.npz", "1"),
+}
 for tag in tags:
-    ck = BPE / f"trained_bpe_i8_{tag}.npz"
+    ckname, q15 = TAGMAP.get(tag, (f"trained_bpe_i8_{tag}.npz", "1" if tag.startswith("q15") or tag.startswith("v35") else "0"))
+    ck = BPE / ckname
     out = REPO / "results" / "exp" / f"eval_abc_{tag}.json"
     env = dict(os.environ)
     env["TESS_LAYERS"] = "4"
     env["TESS_FFN"] = "104"
-    env["TESS_Q15"] = "1" if tag == "q15clong" else "0"
+    env["TESS_Q15"] = q15
     env["TESS_CALIB_LONG"] = "1"
     cmd = [
         sys.executable, str(BPE / "eval_bpe_i8.py"),
