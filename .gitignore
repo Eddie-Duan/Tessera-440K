@@ -97,3 +97,4 @@ results/exp/_p1_tools_l4_artifacts/
 results/exp/_p1_tools_l4_dummy.npz
 results/exp/_p1_tools_l4_train_smoke.npz
 results/exp/_preview_l4f104_10k.npz
+results/exp/arch_*.npz
