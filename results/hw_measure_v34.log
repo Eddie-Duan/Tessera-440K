@@ -1,0 +1,249 @@
+
+### [P1_a] rep=1 send=19:13:12.004
+a
+[3] enter pressed, n=1 token(s), prompt=1 byte(s)
+[enc] ids=[61]
+[4] start, CTRL=0x00000001 mode=greedy
+[5] done, cycles=2862145 (57.242 ms @50MHz)
+[perf] TTFT=1.037ms TPOT=1.094ms decode=913.7 tok/s e2e=914.7 tok/s (48 tok, 52.474ms)
+[out] id the most fathers of a\nside of such creature, but the most father, but the most month\nmade the most fathers 
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 BPE tokens, Enter to run; \n = newline):
+> 
+### [P1_a] rep=2 send=19:13:13.609
+a
+[3] enter pressed, n=1 token(s), prompt=1 byte(s)
+[enc] ids=[61]
+[4] start, CTRL=0x00000001 mode=greedy
+[5] done, cycles=2862145 (57.242 ms @50MHz)
+[perf] TTFT=1.037ms TPOT=1.094ms decode=913.7 tok/s e2e=914.7 tok/s (48 tok, 52.474ms)
+[out] id the most fathers of a\nside of such creature, but the most father, but the most month\nmade the most fathers 
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 BPE tokens, Enter to run; \n = newline):
+> 
+### [P2_ab] rep=1 send=19:13:15.168
+ab
+[3] enter pressed, n=1 token(s), prompt=2 byte(s)
+[enc] ids=[205]
+[4] start, CTRL=0x00000001 mode=greedy
+[5] done, cycles=2862145 (57.242 ms @50MHz)
+[perf] TTFT=1.037ms TPOT=1.094ms decode=913.7 tok/s e2e=914.7 tok/s (48 tok, 52.474ms)
+[out] le, but the most moon, but the moon, but the most father\nmade the most father, but the most father, but the most serv
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 BPE tokens, Enter to run; \n = newline):
+> 
+### [P2_ab] rep=2 send=19:13:16.744
+ab
+[3] enter pressed, n=1 token(s), prompt=2 byte(s)
+[enc] ids=[205]
+[4] start, CTRL=0x00000001 mode=greedy
+[5] done, cycles=2862145 (57.242 ms @50MHz)
+[perf] TTFT=1.037ms TPOT=1.094ms decode=913.7 tok/s e2e=914.7 tok/s (48 tok, 52.474ms)
+[out] le, but the most moon, but the moon, but the most father\nmade the most father, but the most father, but the most serv
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 BPE tokens, Enter to run; \n = newline):
+> 
+[tick] 10 s alive
+> 
+### [P3_abc] rep=1 send=19:13:18.323
+abc
+[3] enter pressed, n=2 token(s), prompt=3 byte(s)
+[enc] ids=[205,63]
+[4] start, CTRL=0x00000001 mode=greedy
+[5] done, cycles=2873987 (57.479 ms @50MHz)
+[perf] TTFT=1.140ms TPOT=1.096ms decode=911.7 tok/s e2e=910.9 tok/s (48 tok, 52.691ms)
+[out] ordings of patience, but the most most\nstill, but the most father, but the most father, but the most service 
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 BPE tokens, Enter to run; \n = newline):
+> 
+### [P3_abc] rep=2 send=19:13:19.884
+abc
+[3] enter pressed, n=2 token(s), prompt=3 byte(s)
+[enc] ids=[205,63]
+[4] start, CTRL=0x00000001 mode=greedy
+[5] done, cycles=2873987 (57.479 ms @50MHz)
+[perf] TTFT=1.140ms TPOT=1.096ms decode=911.7 tok/s e2e=910.9 tok/s (48 tok, 52.691ms)
+[out] ordings of patience, but the most most\nstill, but the most father, but the most father, but the most service 
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 BPE tokens, Enter to run; \n = newline):
+> 
+### [P4_abcd] rep=1 send=19:13:21.447
+abcd
+[3] enter pressed, n=3 token(s), prompt=4 byte(s)
+[enc] ids=[205,63,64]
+[4] start, CTRL=0x00000001 mode=greedy
+[5] done, cycles=2885957 (57.719 ms @50MHz)
+[perf] TTFT=1.246ms TPOT=1.099ms decode=909.7 tok/s e2e=907.1 tok/s (48 tok, 52.911ms)
+[out] end the most moon, the moon, and\nstill, but the most father, but the most service of course, and\nstill see 
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 BPE tokens, Enter to run; \n = newline):
+> 
+### [P4_abcd] rep=2 send=19:13:23.036
+abcd
+[3] enter pressed, n=3 token(s), prompt=4 byte(s)
+[enc] ids=[205,63,64]
+[4] start, CTRL=0x00000001 mode=greedy
+[5] done, cycles=2885957 (57.719 ms @50MHz)
+[perf] TTFT=1.246ms TPOT=1.099ms decode=909.7 tok/s e2e=907.1 tok/s (48 tok, 52.911ms)
+[out] end the most moon, the moon, and\nstill, but the most father, but the most service of course, and\nstill see 
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 BPE tokens, Enter to run; \n = newline):
+> 
+### [P5_romeo] rep=1 send=19:13:24.600
+ROMEO:
+[3] enter pressed, n=6 token(s), prompt=6 byte(s)
+[enc] ids=[48,45,43,35,45,27]
+[4] start, CTRL=0x00000001 mode=greedy
+[5] done, cycles=2922635 (58.452 ms @50MHz)
+[perf] TTFT=1.577ms TPOT=1.106ms decode=903.7 tok/s e2e=895.7 tok/s (48 tok, 53.583ms)
+[out]  In the same moon, I would be still\nthe most father, but the most fathers of some days of such\nservice 
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 BPE tokens, Enter to run; \n = newline):
+> 
+### [P5_romeo] rep=2 send=19:13:26.161
+ROMEO:
+[3] enter pressed, n=6 token(s), prompt=6 byte(s)
+[enc] ids=[48,45,43,35,45,27]
+[4] start, CTRL=0x00000001 mode=greedy
+[5] done, cycles=2922635 (58.452 ms @50MHz)
+[perf] TTFT=1.577ms TPOT=1.106ms decode=903.7 tok/s e2e=895.7 tok/s (48 tok, 53.583ms)
+[out]  In the same moon, I would be still\nthe most father, but the most fathers of some days of such\nservice 
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 BPE tokens, Enter to run; \n = newline):
+> 
+### [P6_zzz] rep=1 send=19:13:27.708
+zzzzzzzz
+[3] enter pressed, n=8 token(s), prompt=8 byte(s)
+[enc] ids=[86,86,86,86,86,86,86,86]
+[4] start, CTRL=0x00000001 mode=greedy
+[5] done, cycles=2957327 (59.146 ms @50MHz)
+[perf] TTFT=1.985ms TPOT=1.111ms decode=899.8 tok/s e2e=885.2 tok/s (48 tok, 54.219ms)
+[out] ily and still\nthe most father, but the most father, but the most service of the\nsame moon, but the most service 
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 BPE tokens, Enter to run; \n = newline):
+> 
+[tick] 20 s alive
+> 
+### [P6_zzz] rep=2 send=19:13:29.267
+zzzzzzzz
+[3] enter pressed, n=8 token(s), prompt=8 byte(s)
+[enc] ids=[86,86,86,86,86,86,86,86]
+[4] start, CTRL=0x00000001 mode=greedy
+[5] done, cycles=2957327 (59.146 ms @50MHz)
+[perf] TTFT=1.985ms TPOT=1.111ms decode=899.8 tok/s e2e=885.2 tok/s (48 tok, 54.219ms)
+[out] ily and still\nthe most father, but the most father, but the most service of the\nsame moon, but the most service 
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 BPE tokens, Enter to run; \n = newline):
+> 
+### [P7_itwas] rep=1 send=19:13:30.816
+It was the best of times, it was
+[3] enter pressed, n=12 token(s), prompt=32 byte(s)
+[enc] ids=[39,93,162,121,62,409,149,287,355,170,83,135]
+[4] start, CTRL=0x00000001 mode=greedy
+[5] done, cycles=3032423 (60.648 ms @50MHz)
+[perf] TTFT=2.907ms TPOT=1.121ms decode=892.0 tok/s e2e=863.3 tok/s (48 tok, 55.596ms)
+[out] , but the most month came in\nthe most far of the most father, but the most service of course of the\nsame moon, but 
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 BPE tokens, Enter to run; \n = newline):
+> 
+### [P7_itwas] rep=2 send=19:13:32.390
+It was the best of times, it was
+[3] enter pressed, n=12 token(s), prompt=32 byte(s)
+[enc] ids=[39,93,162,121,62,409,149,287,355,170,83,135]
+[4] start, CTRL=0x00000001 mode=greedy
+[5] done, cycles=3032423 (60.648 ms @50MHz)
+[perf] TTFT=2.907ms TPOT=1.121ms decode=892.0 tok/s e2e=863.3 tok/s (48 tok, 55.596ms)
+[out] , but the most month came in\nthe most far of the most father, but the most service of course of the\nsame moon, but 
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 BPE tokens, Enter to run; \n = newline):
+> 
+### [P8_the10] rep=1 send=19:13:33.949
+the the the the the the the the the the
+[3] enter pressed, n=11 token(s), prompt=39 byte(s)
+[enc] ids=[121,121,121,121,121,121,121,121,121,91,65]
+[4] start, CTRL=0x00000001 mode=greedy
+[5] done, cycles=3013449 (60.268 ms @50MHz)
+[perf] TTFT=2.673ms TPOT=1.118ms decode=893.9 tok/s e2e=868.7 tok/s (48 tok, 55.248ms)
+[out] y\nstill, but the most service of course of such called in\nthe most father, but the most service of course, 
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 BPE tokens, Enter to run; \n = newline):
+> 
+### [P8_the10] rep=2 send=19:13:35.506
+the the the the the the the the the the
+[3] enter pressed, n=11 token(s), prompt=39 byte(s)
+[enc] ids=[121,121,121,121,121,121,121,121,121,91,65]
+[4] start, CTRL=0x00000001 mode=greedy
+[5] done, cycles=3013449 (60.268 ms @50MHz)
+[perf] TTFT=2.673ms TPOT=1.118ms decode=893.9 tok/s e2e=868.7 tok/s (48 tok, 55.248ms)
+[out] y\nstill, but the most service of course of such called in\nthe most father, but the most service of course, 
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 BPE tokens, Enter to run; \n = newline):
+> 
+### [P9_the20] rep=1 send=19:13:37.078
+the the the the the the the the the the the the the the the the the the the the
+[3] enter pressed, n=21 token(s), prompt=79 byte(s)
+[enc] ids=[121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,91,65]
+[4] start, CTRL=0x00000001 mode=greedy
+[5] done, cycles=3209077 (64.181 ms @50MHz)
+[perf] TTFT=5.122ms TPOT=1.142ms decode=875.0 tok/s e2e=815.8 tok/s (48 tok, 58.834ms)
+[out] y\nstill see of course of cours.  It was not a father, but the matter\nand the most father, but the most servic
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 BPE tokens, Enter to run; \n = newline):
+> 
+[tick] 30 s alive
+> 
+### [P9_the20] rep=2 send=19:13:38.649
+the the the the the the the the the the the the the the the the the the the the
+[3] enter pressed, n=21 token(s), prompt=79 byte(s)
+[enc] ids=[121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,91,65]
+[4] start, CTRL=0x00000001 mode=greedy
+[5] done, cycles=3209077 (64.181 ms @50MHz)
+[perf] TTFT=5.122ms TPOT=1.142ms decode=875.0 tok/s e2e=815.8 tok/s (48 tok, 58.834ms)
+[out] y\nstill see of course of cours.  It was not a father, but the matter\nand the most father, but the most servic
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 BPE tokens, Enter to run; \n = newline):
+> 
+### [P10_the32] rep=1 send=19:13:40.217
+the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the
+[3] enter pressed, n=33 token(s), prompt=127 byte(s)
+[warn] prompt encodes to 33 tokens (> 32), truncated to first 32
+[enc] ids=[121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,91]
+[4] start, CTRL=0x00000001 mode=greedy
+[5] done, cycles=3439487 (68.789 ms @50MHz)
+[perf] TTFT=8.095ms TPOT=1.169ms decode=855.1 tok/s e2e=761.1 tok/s (48 tok, 63.059ms)
+[out] ings of his father\nmade the most service of course, but the most service of the\nsame moon, but the most servic
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 BPE tokens, Enter to run; \n = newline):
+> 
+### [P10_the32] rep=2 send=19:13:41.771
+the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the
+[3] enter pressed, n=33 token(s), prompt=127 byte(s)
+[warn] prompt encodes to 33 tokens (> 32), truncated to first 32
+[enc] ids=[121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,121,91]
+[4] start, CTRL=0x00000001 mode=greedy
+[5] done, cycles=3439487 (68.789 ms @50MHz)
+[perf] TTFT=8.095ms TPOT=1.169ms decode=855.1 tok/s e2e=761.1 tok/s (48 tok, 63.059ms)
+[out] ings of his father\nmade the most service of course, but the most service of the\nsame moon, but the most servic
+[tok] 48 token(s) popped, FIFO now empty
+
+prompt (<= 32 BPE tokens, Enter to run; \n = newline):
+> 

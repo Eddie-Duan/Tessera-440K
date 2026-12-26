@@ -1,0 +1,25 @@
+警告: 参数 'NoTypeInformation' 已过时。This parameter is obsolete and has no effect. The default behavior is to not include type information. Use -IncludeTypeInformation to include type information.
+
+prompt    np rep ttft_ms tpot_ms decode_toks   eos
+------    -- --- ------- ------- -----------   ---
+P1_a       1   1    1.04    1.09          48 False
+P1_a       1   2    1.04    1.09          48 False
+P2_ab      1   1    1.04    1.09          48 False
+P2_ab      1   2    1.04    1.09          48 False
+P3_abc     2   1    1.14    1.10          48 False
+P3_abc     2   2    1.14    1.10          48 False
+P4_abcd    3   1    1.25    1.10          48 False
+P4_abcd    3   2    1.25    1.10          48 False
+P5_romeo   6   1    1.58    1.11          48 False
+P5_romeo   6   2    1.58    1.11          48 False
+P6_zzz     8   1    1.99    1.11          48 False
+P6_zzz     8   2    1.99    1.11          48 False
+P7_itwas  12   1    2.91    1.12          48 False
+P7_itwas  12   2    2.91    1.12          48 False
+P8_the10  11   1    2.67    1.12          48 False
+P8_the10  11   2    2.67    1.12          48 False
+P9_the20  21   1    5.12    1.14          48 False
+P9_the20  21   2    5.12    1.14          48 False
+P10_the32 32   1    8.10    1.17          48 False
+P10_the32 32   2    8.10    1.17          48 False
+

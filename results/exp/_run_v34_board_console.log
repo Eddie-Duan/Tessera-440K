@@ -1,6 +1,22 @@
-Exception: C:\Users\DUANboyang\Desktop\HNLPU\Tessera-440K\results\exp\run_v34_board.ps1:10
-Line |
-  10 |  …  'COM11') { throw "COM11 不在（ports=[$($ports -join ',')]）；请先插板（供电 + JT …
-     |                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-     | COM11 不在（ports=[]）；请先插板（供电 + JTAG + USB 串口）
+[1/5] 烧写 v34（_program_v34.tcl）...
+      OK（_prog_v34.log）
+[2/5] 上板对拍（_v34_board_all.tcl：5 greedy + T1/T2）...
+      OK（hw_v34_all.log）
+[3/5] 校验（_v34_verify_board.py）...
+greedy_FirstNL: OK 48/48  n=48
+greedy_ROMEO: OK 48/48  n=48
+greedy_zzzzzzzz: OK 48/48  n=48
+greedy_ItWas: OK 48/48  n=48
+greedy_tessera: OK 48/48  n=48
+greedy: 5/5 -> ALL 48/48
+sample T1 deterministic: True first8: [75, 98, 248, 121, 73, 109, 71, 94]
+sample T2 first8: [144, 76, 215, 94, 169, 72, 176, 85]
+T1 == tb RUN1: True | T2 == tb RUN3: True
+T1 differs greedy: True | T2 differs greedy: True
+all tokens 0..511: True
 
+[4/5] 重烧 + E1/E2（run_e1e2_v34.ps1 -Port COM11，约 2 分钟）...
+      OK（hw_measure_v34.csv/log）
+[5/5] 合并 hw_measure.csv ...
+hw_measure.csv: v34 rows +21 (total 233)
+DONE：v34 上板数据就绪（hw_v34_all.log / hw_v34_verify.log / hw_measure_v34.csv / hw_measure.csv）。

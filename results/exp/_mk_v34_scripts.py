@@ -115,6 +115,9 @@ def main():
     for f in ("_program_v34.tcl", "_v34_board_all.tcl"):
         s = (T / f).read_text(encoding="utf-8", errors="replace")
         assert "ps7_init_v34.tcl" in s and "v34" in s, f"{f}: 路径没换成功"
+        # v34 构建走了独立工程 prj/tessera_ps_v34，bit 归档在 results/bit_v34/（board_all 不再引用 prj/tessera_ps/）
+        s = s.replace("prj/tessera_ps/tessera_ps_v34.bit", "results/bit_v34/tessera_ps_v34.bit")
+        (T / f).write_text(s, encoding="utf-8")
 
     # ---- 5) verify script（全部 5 个 prompt 从新 golden 读，不再硬编码）
     ver = '''# -*- coding: utf-8 -*-
