@@ -380,3 +380,8 @@ CONFIG.PCW_UART0_BAUD_RATE {115200}
 - 实际：20:39 synth；20:54 synth 完（post-synth WNS +3.307，dcp 落盘）；批处理卡 `wait_on_run` 至 21:17 手动重启 → `scripts/bd_v34_impl.tcl`（open_checkpoint → opt/place/route → write_bitstream → write_xsa）21:17:39 → 21:27:15 → 21:28:38。
 - impl **WNS +0.831 / WHS +0.053**（0 违例）；LUT 26,047（48.96%）、FF 10,164（9.55%）、BRAM 116.5、DSP 74；bit `results/bit_v34/tessera_ps_v34.bit`（SHA256 `73D31193…`）；xsa 1,517,296 B（SHA256 `C5067143…`）。
 - 上板（待板卡）：`_program_v34.tcl`（source `results\exp\ps7_init_v34.tcl`，从新 XSA 解出）→ `_v34_board_all.tcl` → `_v34_verify_board.py` → 重烧 → `run_e1e2_v34.ps1 -Port COM11` → `_merge_hw_measure_v34.py`；一键 `run_v34_board.ps1`。
+
+## 25. v35（v34 权重 + EMA 0.997 影子权重）构建与上板（12/26 19:27–19:54；上板待板卡）
+- `scripts/bd_v35.tcl` / `scripts/bd_v35_impl.tcl`（复制 v34 版，`proj_name tessera_ps_v35`）→ synth 19:28:04–19:39:45（post-synth WNS +3.307）、impl 19:40:10–19:53:39（`BD_V35_IMPL_EXIT=0`）。
+- impl **WNS +1.002 / WHS +0.060**（0 违例；42,763 endpoints）；LUT 26,084（49.03%）、FF 10,165（9.55%）、BRAM 116.5、DSP 74；bit `results/bit_v35/tessera_ps_v35.bit`（SHA256 `AB3E00F313E72AAF1F2A55AB0DA985D52F89648540F2845F55052F79D16EB249`，4,045,674 B）、xsa `results/bit_v35/tessera_ps_v35.xsa`（1,511,878 B）；`prj/tessera_ps/` 副本。
+- 上板（待板卡）：`run_v35_board.ps1`（`_program_v35.tcl` source `results\exp\ps7_init_v35.tcl` → `_v35_board_all.tcl` → `_v35_verify_board.py` → 重烧 → `run_e1e2_v35.ps1` → `_merge_hw_measure_v35.py`）。

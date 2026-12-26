@@ -696,7 +696,8 @@ v16 判平（old 略正、new 略负）；且 F448_30k 不及 F448_8k（new128 �
 | 103 | v34：q15 重量化尾数 + 128-token 自然窗标定（30k 重训 + RTL/工具链 + 构建 + sim；**上板已验 12/26**）（12/22 15:00–21:28） | `rtl/gemm_row.sv`、`rtl/tess_pkg.svh`、`rtl/params.svh`、`mem/`、`tools/tessera/{quantize,export_mem,make_hexmem,gen_vectors,run_all}.py`、`_run_abc_train.py`、`_eval_abc.py`、`_audit_temp.py`、`_mk_v34_scripts.py`、`_fill_v34_tb_golden.py`、`_fill_v34_tb_axil.py`、`scripts/bd_v34.tcl`、`scripts/bd_v34_impl.tcl`、`results/bit_v34/`、`results/vectors/golden_v34_board.json`、`results/exp/v34_sim.log`、`_default_runall_v34.log`、`eval_abc_{clong,q15clong}.json`、`audit_temp.json` | clong 30k 负（2.65797/2.53350）；**q15clong 30k：old 2.58984 / new 2.46594（−0.0597/−0.0558 vs v33，CI 不重叠；acc +2.47/+2.12 pt）**；固定温度审计全网格胜；sim 10/10；构建 WNS +0.831@54.545 MHz、LUT 26,047；**上板已验（12/26 19:10–19:14：5/5 贪心 48/48 无 RETRY、E1/E2 20 次确定）** | `docs/90` §34.7 | 12/26 19:15 | 
 | 104 | 12/22 夜实验：B 组 EMA/SWA/WD（15k）+ C 组 qknorm/softcap/resscale（fp32 代理 15k）+ own-σ 审计 | `results/exp/abl_b_*.json`、`_run_b_train.py`、`abl_b_REPORT.md`、`arch_*.json`、`_probe_arch.py`、`arch_REPORT.md`、`_audit_temp.py`、`arch_posthoc.py`、`audit_temp.json` | B：**EMA 0.997 唯一明确赢**（old −0.0230 / new −0.0244 bpb，acc +0.40/+0.55 pt，CI 全显著；SWA 小赢；wd 不一致；ema0.999/last 差）；C：qknorm 负、softcap10/30 无净益、resscale ≈0 → 全灭；own-σ bpb 受 logit 标度影响（协议效应）；v34 审计全 τ 胜 | `docs/90` §35 | 12/22 22:58 | 
 | 105 | v35ema：q15clong + EMA 0.997 30k（12/22 22:44–12/23 08:38；评测 + 配对 CI） | `abc_train_v35ema.log/.json`、`eval_abc_v35ema.json/.log`、`ema_paired.json/.log`、`_paired_ema.py`、`bpe/trained_bpe_i8_v35ema{,_997}.npz` | EMA 影子 old 2.58117 [2.5623,2.5991] acc 20.459%、new 2.45150 [2.4459,2.4572] acc 23.728%；配对 vs v34：Δold −0.00866 [−0.01041,−0.00694]、Δnew −0.01444 [−0.01504,−0.01386]、new acc +0.202 pp [+0.126,+0.279]（均显著）；main=v34 逐位同（Δ=0）；EMA 0.997 30k 仍显著正（约 15k 收益一半）→ v35 部署候选，待授权+板卡 | `docs/90` §35.4/§35.5 | 12/23 09:00 |
-| — | **未执行/未做** | ① S0-30k 对照（大概率复现 v16）；★ 精确 RMSNorm 已做（v27，§21/§22）；② byte-on-corpus_v2 对照（BPE 归因）；③ 更强 seq128 teacher / 更大模型；④ FFN>320（int8 下 ROM 393,216 B = 6×16,384×32 已满，需重排/外挂）；⑤ `docs/50` E0–E7：E1/E2 已测（§14.1）、v22 流水化（§14）、E6 双缓冲（v23，§15）、E5 行并行（v24，§16）、LM Head 流水（v25，§17）、softmax 流水（v26，§18）、**C 64-bit 权重口已构建（v28，§23）**、**B attn/SwiGLU 流水已做并上板（v31，§30）**；E7 合并、attn 行并行（行 D）未做；⑥ 板级 v28 上板验收（12/17 22:08 已完成）；⑦ 板级采样温度复核（v21 沿用 v18 shift 11/12，tb/板已一致）；**⑧ 精度方向容量/结构探针已做（§20）**；**v27/v30 精度部署已完成（§21/§22、§29）**；**形状多种子已确证 L4F104/L3F176（§27.4c2）；L4F104 int8 重训 + RTL 层循环（P1）已做并上板（v30，§29）；L3F176 int8 实验（12/19）负 → 关闭；v30 上 attn/SwiGLU 流水已做并上板（v31，§30）；**P1 softmax 流水 + P2 FIFO 反压/token 计数已做并上板（v32，§31）**；**int4 大形状 fp32 代理扫描 + 定点税细项消融（q15 正、exp8/rope17 负）已完成（§33，int4 实训练证/q15 部署未做）**；**q15+长标定已部署 v34（§34）；12/22 夜 B/C 消融 + own-σ 审计已完成（§35）；v35ema 已出结果（正：−0.0087/−0.0144 bpb，§35.4）；**v34 上板已验证（12/26 19:10：5/5 48/48 + E1/E2）；v35 部署候选待授权** | — | 留给下一轮，按需授权 | `docs/50_technique.md`、`docs/65` §3.6 |
+| 106 | v35：v34 权重 + EMA 0.997 影子权重部署（12/26 19:27–19:54；重导 + sim + 构建） | `trained_bpe_i8_v35ema_997.npz`、`results/exp/deploy_v35_run_all.log`、`golden_v35_board.json`、`_fill_v35_tb_golden.py`、`results/exp/v35_sim.log`、`results/exp/bd_v35_synth_console.log`、`results/exp/bd_v35_impl_console.log`、`results/bit_v35/tessera_ps_v35.{bit,xsa}`、`scripts/bd_v35.tcl`、`scripts/bd_v35_impl.tcl`、`results/exp/_mk_v35_scripts.py`、`_mk_v35_gen.py`、`_patch_sec36.py` | 精度沿用 §35.4（old 2.58117 / new 2.45150；配对 Δ −0.00866/−0.01444 显著）；run_all 裸跑 15.01 s 11/11 PASS；sim 10/10 ALL PASS；构建 post-synth **+3.307**、impl **WNS +1.002 / WHS +0.060**、LUT 26,084（49.03%）、FF 10,165、BRAM 116.5、DSP 74；bit SHA256 `AB3E00F313E72AAF1F2A55AB0DA985D52F89648540F2845F55052F79D16EB249`（4,045,674 B）；xsa `8130C8F7…8940`；**上板待板卡接入** | `docs/90` §36 | 12/26 19:56 |
+| — | **未执行/未做** | ① S0-30k 对照（大概率复现 v16）；★ 精确 RMSNorm 已做（v27，§21/§22）；② byte-on-corpus_v2 对照（BPE 归因）；③ 更强 seq128 teacher / 更大模型；④ FFN>320（int8 下 ROM 393,216 B = 6×16,384×32 已满，需重排/外挂）；⑤ `docs/50` E0–E7：E1/E2 已测（§14.1）、v22 流水化（§14）、E6 双缓冲（v23，§15）、E5 行并行（v24，§16）、LM Head 流水（v25，§17）、softmax 流水（v26，§18）、**C 64-bit 权重口已构建（v28，§23）**、**B attn/SwiGLU 流水已做并上板（v31，§30）**；E7 合并、attn 行并行（行 D）未做；⑥ 板级 v28 上板验收（12/17 22:08 已完成）；⑦ 板级采样温度复核（v21 沿用 v18 shift 11/12，tb/板已一致）；**⑧ 精度方向容量/结构探针已做（§20）**；**v27/v30 精度部署已完成（§21/§22、§29）**；**形状多种子已确证 L4F104/L3F176（§27.4c2）；L4F104 int8 重训 + RTL 层循环（P1）已做并上板（v30，§29）；L3F176 int8 实验（12/19）负 → 关闭；v30 上 attn/SwiGLU 流水已做并上板（v31，§30）；**P1 softmax 流水 + P2 FIFO 反压/token 计数已做并上板（v32，§31）**；**int4 大形状 fp32 代理扫描 + 定点税细项消融（q15 正、exp8/rope17 负）已完成（§33，int4 实训练证/q15 部署未做）**；**q15+长标定已部署 v34（§34）；12/22 夜 B/C 消融 + own-σ 审计已完成（§35）；v35ema 已出结果（正：−0.0087/−0.0144 bpb，§35.4）；**v35 已部署（12/26 19:27–19:54；EMA 影子权重，sim 10/10 + 构建完）；v35 上板待板卡接入** | — | 留给下一轮，按需授权 | `docs/50_technique.md`、`docs/65` §3.6 |
 
 ---
 
@@ -2191,3 +2192,33 @@ TTFT(ms)：NP1 **2.114**、NP2 2.235、NP3 2.358、NP6 2.748、NP8 3.358、NP11 
 - 18:22 重启（clong r2 OOM、q15clong r2 跑）；18:31 clong r4 起；20:04 clong 完、20:22 q15clong 完。
 - B 组 ema+wd 20:26:41 卡死（commit 耗尽；白跑 1100 步）；21:41 重起 ema、21:51 起 wd，均成功。
 - 教训：训练前查 `FreeVirtualMemory`/残留 python；用 WMI `Terminate` 杀僵尸；Vivado build 与训练别同跑（build ~7 GB commit）。
+
+
+## 36. v35：v34 权重 + EMA 0.997 影子权重部署（12/26 19:27–19:54；构建/仿真完，上板待板卡接入）
+
+### 36.1 来源与改动清单
+- 来源：§35.4 —— 12/22 夜 B 组 EMA 消融显示 decay 0.997 在 30k 级仍显著为正（old −0.0087 / new −0.0144 bpb，new acc +0.20 pp）→ 12/26 用户上电后授权/决定部署 v35。
+- 权重：`tools/tessera/bpe/trained_bpe_i8_v35ema_997.npz` → `tools/tessera/trained.npz` 与 `trained_distill.npz`（sha256 `22D9BE45B021B152CCDB481D54E359A112B325589EF416CEF984701C5F2749E8`）。
+- 工具链/默认：`run_all.py` 默认 `TESS_Q15=1`、`TESS_CALIB_LONG=1` 不变；裸 `python tools\tessera\run_all.py` 即以 v35 权重重导全部 mem/golden（`results/exp/deploy_v35_run_all.log`：exit 0、15.01 s、11/11 PASS；标定 prompt=calib_long_128）。
+- 无 RTL/语义/形状改动：`rtl/`、`rtl/params.svh` 布局、`mem/` 位宽同 v34；仅权重数值与表值变化（mul 16-bit 表、SH 同 v34）。
+- golden/仿真：`results/vectors/golden_v35_board.json`（`_mk_v35_scripts.py --golden-only`）；tb_sample/tb_axil 已填（`_fill_v35_tb_golden.py`：`GOLD_G0..7=69,179,107,121,73,100,232,149`；`GOLD_FIRST0/1=39,117`、`GOLD_ROMEO0/1=2,39`）；tb_sample T1 first8 [150,94,149,66,135,80,137,121]、T2 first8 [157,69,389,78,129,90,143,111]。
+- 构建脚本：`scripts/bd_v35.tcl` / `scripts/bd_v35_impl.tcl`（复制 v34 版，`proj_name tessera_ps_v35`，隔离工程 `prj/tessera_ps_v35`）；`_mk_v35_scripts.py` 从 `_mk_v35_gen.py` 生成，解出 `ps7_init_v35.tcl`（XSA 中 FCLK 54545456 不变）并生成 `_program_v35.tcl`、`_v35_board_all.tcl`、`_v35_verify_board.py`、`run_e1e2_v35.ps1`、`run_v35_board.ps1`、`_merge_hw_measure_v35.py`。
+
+### 36.2 默认复现（`run_all.py`）
+- 裸跑：`python -X utf8 tools\tessera\run_all.py` → exit 0，15.01 s，全部通过（`results/exp/deploy_v35_run_all.log`）；`trained.npz` = `trained_distill.npz` = `_997` 权重。
+- 8 步 argmax golden：`[98,248,121,62,114,227,2,190]`；board golden（`golden_v35_board.json`）：`zzzzzzzz` [69,179,107,121,73,100,232,149]、`First:\n\n` [39,117,61,345,121,62,114,227]、`ROMEO:` [2,39,74,111,79,330,73,100]、`tessera!` [4,0,4,39,93,162,198,165]、`ItWas...` [98,248,121,62,114,227,2,190]。
+
+### 36.3 仿真（xsim，`results/exp/v35_sim.log`）
+- `pwsh -NoProfile -File scripts/sim.ps1` → **ALL PASS 10/10**：tb_axil 117/117、tb_gemm_row 840/840 cycles=1715、tb_gemm_simple 16/16 cycles=28、tb_kv 4096/4096、tb_lcd_text 16/16、tb_model E2E PASS（8 步 × 512 logits 逐值相等）、tb_norm 84/84 cycles=387、tb_sample PASS（greedy == golden zzzzzzzz[0..7]）、tb_softmax phase1 16/16 cycles=86、tb_uart 5/5。
+
+### 36.4 构建（隔离工程 `tessera_ps_v35`）
+- synth：19:28:04–19:39:45（`scripts/bd_v35.tcl -tclargs synth`，post-synth WNS **+3.307**，`$readmem check PASSED`）；impl：19:40:10–19:53:39（`scripts/bd_v35_impl.tcl`）→ **WNS +1.002 / WHS +0.060**（TNS/THS 0，42,763 endpoints；clk_fpga_0 18.333 ns = 54.546 MHz）。
+- 资源：LUT **26,084**（49.03%；v34 26,047）、FF **10,165**（9.55%）、BRAM **116.5**（83.21%，RAMB36 116 + RAMB18 1）、DSP **74**（33.64%）。
+- 产物：`results/bit_v35/tessera_ps_v35.bit`（4,045,674 B，SHA256 `AB3E00F313E72AAF1F2A55AB0DA985D52F89648540F2845F55052F79D16EB249`）、`results/bit_v35/tessera_ps_v35.xsa`（1,511,878 B，SHA256 `8130C8F77CA2906CE9B6266AF1CF8E1AEC46128716534E1AC9B53F021F368940`）；`prj/tessera_ps/` 副本。
+
+### 36.5 上板验收：⏳ 待板卡
+- 12/26 19:14 v34 上板验收完成后板卡断电（19:40 / 19:55 两次检查 COM11 缺席、`GetPortNames()` 空）；`run_v35_board.ps1`（5 步：烧写 → 5 greedy 48/48 + T1/T2 → 校验 → 重烧 + E1/E2 → 合并 hw_measure）已就绪，板回电即跑。
+- 待回填：5/5 贪心 48/48、T1/T2 对拍、`hw_measure.csv` v35 行、板级 cycles。
+
+### 36.6 结论
+- v35 = v34 + EMA 0.997 影子权重：精度 old 2.58117 / new 2.45150 bpb、acc 20.459/23.728%（v34 2.58984/2.46594、20.546/23.526%；配对 old −0.00866、new −0.01444 bpb、new acc +0.202 pp 均显著）；拍数/时序/资源同 v34；上板待板卡。

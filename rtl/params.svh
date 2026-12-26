@@ -7,38 +7,38 @@
 // 语义（无表 / 兜底）：y_q = sat8(rs(y32, SH))；SH = max(0, bitlen(max|y32|) - 7)
 // 残差：r = sat8(x + rs(y_q, SH_ADD))，加数就是上一步的 y_q
 
-localparam int SH_WQ_L0      = 11;   // max|y32| = 209232
-localparam int SH_WK_L0      = 11;   // max|y32| = 216821
-localparam int SH_WV_L0      = 11;   // max|y32| = 237098
-localparam int SH_WO_L0      = 11;   // max|y32| = 1400848
-localparam int SH_GATE_L0    = 10;   // max|y32| = 107983
-localparam int SH_UP_L0      = 10;   // max|y32| = 120549
-localparam int SH_DOWN_L0    =  8;   // max|y32| = 62688
-localparam int SH_WQ_L1      = 13;   // max|y32| = 760542
-localparam int SH_WK_L1      = 11;   // max|y32| = 224172
-localparam int SH_WV_L1      =  9;   // max|y32| = 49541
-localparam int SH_WO_L1      = 10;   // max|y32| = 173944
-localparam int SH_GATE_L1    = 11;   // max|y32| = 205974
-localparam int SH_UP_L1      = 11;   // max|y32| = 193060
-localparam int SH_DOWN_L1    =  5;   // max|y32| = 35808
-localparam int SH_WQ_L2      = 12;   // max|y32| = 398340
-localparam int SH_WK_L2      = 11;   // max|y32| = 211940
-localparam int SH_WV_L2      = 10;   // max|y32| = 181215
-localparam int SH_WO_L2      = 11;   // max|y32| = 332104
-localparam int SH_GATE_L2    = 11;   // max|y32| = 319522
-localparam int SH_UP_L2      = 11;   // max|y32| = 373389
-localparam int SH_DOWN_L2    =  5;   // max|y32| = 53499
-localparam int SH_WQ_L3      = 11;   // max|y32| = 341548
-localparam int SH_WK_L3      = 12;   // max|y32| = 366054
-localparam int SH_WV_L3      = 11;   // max|y32| = 142146
-localparam int SH_WO_L3      =  9;   // max|y32| = 134363
-localparam int SH_GATE_L3    = 12;   // max|y32| = 462665
-localparam int SH_UP_L3      = 12;   // max|y32| = 544543
-localparam int SH_DOWN_L3    =  6;   // max|y32| = 87840
+localparam int SH_WQ_L0      = 11;   // max|y32| = 209020
+localparam int SH_WK_L0      = 11;   // max|y32| = 215688
+localparam int SH_WV_L0      = 11;   // max|y32| = 231238
+localparam int SH_WO_L0      = 11;   // max|y32| = 1387011
+localparam int SH_GATE_L0    = 10;   // max|y32| = 108148
+localparam int SH_UP_L0      = 10;   // max|y32| = 134841
+localparam int SH_DOWN_L0    =  8;   // max|y32| = 64392
+localparam int SH_WQ_L1      = 13;   // max|y32| = 793222
+localparam int SH_WK_L1      = 11;   // max|y32| = 227287
+localparam int SH_WV_L1      =  9;   // max|y32| = 46970
+localparam int SH_WO_L1      = 10;   // max|y32| = 177063
+localparam int SH_GATE_L1    = 11;   // max|y32| = 203168
+localparam int SH_UP_L1      = 11;   // max|y32| = 194154
+localparam int SH_DOWN_L1    =  5;   // max|y32| = 39769
+localparam int SH_WQ_L2      = 12;   // max|y32| = 393868
+localparam int SH_WK_L2      = 11;   // max|y32| = 209199
+localparam int SH_WV_L2      = 10;   // max|y32| = 180026
+localparam int SH_WO_L2      = 11;   // max|y32| = 318474
+localparam int SH_GATE_L2    = 11;   // max|y32| = 335522
+localparam int SH_UP_L2      = 11;   // max|y32| = 345549
+localparam int SH_DOWN_L2    =  5;   // max|y32| = 54457
+localparam int SH_WQ_L3      = 11;   // max|y32| = 347721
+localparam int SH_WK_L3      = 12;   // max|y32| = 345518
+localparam int SH_WV_L3      = 11;   // max|y32| = 146545
+localparam int SH_WO_L3      =  9;   // max|y32| = 131848
+localparam int SH_GATE_L3    = 12;   // max|y32| = 452883
+localparam int SH_UP_L3      = 12;   // max|y32| = 554701
+localparam int SH_DOWN_L3    =  6;   // max|y32| = 88138
 
 localparam int SH_AV_L0      =  6;   // max|AV y32| = 16129
 localparam int SH_AV_L1      =  6;   // max|AV y32| = 16129
-localparam int SH_AV_L2      =  6;   // max|AV y32| = 16129
+localparam int SH_AV_L2      =  6;   // max|AV y32| = 16256
 localparam int SH_AV_L3      =  6;   // max|AV y32| = 16129
 localparam int SH_ADD_L0     =  2;   // 公式值 0 + 残差分辨率修正 2（加数 max|y_q| = 127）
 localparam int SH_ADD_L1     =  2;   // 公式值 0 + 残差分辨率修正 2（加数 max|y_q| = 127）

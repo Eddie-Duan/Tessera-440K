@@ -582,3 +582,7 @@ int8→int4 的收益与代价（v20 构建、cycles、板级复核）见 `docs/
 - 数据通路：`gemm_row` 行尾 `qb[j] = sat8(f_rshmul(acc[j], MUL16, 15+SH))` — 32-bit 累加 × 16-bit MUL = 48-bit 积（`f_rshmul`）；`mul_b/shn_b` 16-bit；`mulrom/mul_b` 7→16 bit；`shrom` 仍 8-bit。
 - 表：`mul_*.mem` 16-bit（Q15，3,136 行），`sh_*.mem` = SH 绝对值（shq+8）；`mem/` 重导（w.mem/emb/gamma 同形；ROM 容量不变）。
 - 拍数/流水不变（q15 不改状态机/流水）：prefill 158,568、decode 58,506 拍/词；WNS +0.831 @54.545 MHz（v33 为 +1.256）；LUT +1,308（16-bit 表/乘法器）。见 `docs/90` §34。
+
+## 26. v35：v34 权重 + EMA 0.997 影子权重（12/26）
+- 架构与 v34 完全相同（L4F104、q15 16-bit 重量化、长标定、v31 流水、P1/P2、P3 54.545 MHz）；无 RTL/状态机/布局改动。
+- 只有权重集换了（EMA 0.997 影子：`trained_bpe_i8_v35ema_997.npz` → `trained.npz`）→ `mem/`、`rtl/params.svh`、golden 重导；拍数同 v34（prefill 158,568、decode 58,506 拍/词）；WNS +1.002 @54.545 MHz（v34 +0.831）；LUT 26,084、FF 10,165、BRAM 116.5、DSP 74。见 `docs/90` §36。

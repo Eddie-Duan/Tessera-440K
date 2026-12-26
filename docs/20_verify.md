@@ -405,3 +405,9 @@ GEMM 输出上，救不了起点精度；emb 占参数量的 16.6%，留 int8 �
 - 仿真：`pwsh -File scripts/sim.ps1` → **ALL PASS**（10/10，`results/exp/v34_sim.log`）；golden `golden_v34_board.json`；tb_axil 117/117、tb_model 8 步 568,103 拍（不变）；tb_sample golden 换 v34。
 - 构建（`scripts/bd_v34.tcl` 隔离工程 `tessera_ps_v34`，因 `prj/tessera_ps` 被 Vivado GUI 占用）：post-synth **+3.307**；impl **WNS +0.831 / WHS +0.053**（0 违例）；LUT 26,047（48.96%）、FF 10,164、BRAM 116.5、DSP 74；bit `results/bit_v34/tessera_ps_v34.bit`（SHA256 `73D31193…3035`，4,045,674 B）。
 - 上板：⏳ 待板卡接入（12/22 21:30 起 COM11 缺席；`run_v34_board.ps1` 就绪）。
+
+## 24. v35（v34 权重 + EMA 0.997 影子权重）仿真 + 构建（12/26 19:27–19:54；上板待板卡接入）
+- 权重/工具链：`trained_bpe_i8_v35ema_997.npz` → `trained.npz`/`trained_distill.npz`（sha256 `22D9BE45…`）；裸 `run_all.py`（TESS_Q15=1、TESS_CALIB_LONG=1）exit 0（`results/exp/deploy_v35_run_all.log`，15.01 s、11/11 PASS）；golden `golden_v35_board.json`；tb_sample/tb_axil 已填（`_fill_v35_tb_golden.py`）。
+- 仿真：`pwsh -File scripts/sim.ps1` → **ALL PASS**（10/10，`results/exp/v35_sim.log`）；tb_axil 117/117、tb_model 8 步 E2E PASS、tb_sample PASS（T1 first8 [150,94,149,66,135,80,137,121]、T2 [157,69,389,78,129,90,143,111]）。
+- 构建（`scripts/bd_v35.tcl` 隔离工程 `tessera_ps_v35` + `bd_v35_impl.tcl`）：post-synth **+3.307**；impl **WNS +1.002 / WHS +0.060**（0 违例）；LUT **26,084**（49.03%）、FF 10,165、BRAM 116.5、DSP 74；bit `results/bit_v35/tessera_ps_v35.bit`（SHA256 `AB3E00F3…EB249`，4,045,674 B）。
+- 上板：⏳ 待板卡接入（19:40/19:55 COM11 缺席；`run_v35_board.ps1` 就绪）。
